@@ -145,7 +145,7 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Put cards back', click: () => { cfg.moved = {}; for (const c in spots) delete spots[c]; save(); place(); } },
   { label: 'Take work from my meetings', type: 'checkbox', checked: !!cfg.meetings, click: () => hearMeetings(!cfg.meetings) },
   { label: 'Stay behind other windows', type: 'checkbox', checked: !!cfg.behind, click: () => { cfg.behind = !cfg.behind; save(); } },
-  { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'Open Orca', click: () => openOrca() }, { label: 'Read usage again', click: readUsage },
+  { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = path.join(REAL, 'papers', 'ready'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, { label: 'Open Orca', click: () => openOrca() }, { label: 'Read usage again', click: readUsage },
   { type: 'separator' }, { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
 
 async function make(c) {
@@ -160,12 +160,12 @@ async function make(c) {
 }
 
 app.whenReady().then(() => {
-  resetDemo(); orca = new Orca(); core = new Core(REAL, orca); core.meetings = new Meetings({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push() }); core.on('data', push);
+  resetDemo(); orca = new Orca(); core = new Core(REAL, orca); core.meetings = new Meetings({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push(), opened: ({ file, link }) => (link.startsWith('https://mail.google.com/') ? shell.openExternal(link) : shell.showItemInFolder(file)) }); core.on('data', push);
   try { core.start(); core.papers.recover(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
-  ipcMain.handle('answer', (_e, id, c, n) => { const r = core.answer(id, c, n); if (r.ready) shell.showItemInFolder(r.ready); return r; }); ipcMain.on('open-paper', (_e, id) => { try { shell.openPath(core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
+  ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
   acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]) });
