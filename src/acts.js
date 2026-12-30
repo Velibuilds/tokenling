@@ -20,7 +20,8 @@ Documents: ${this.core.papers && this.core.papers.kinds().join(', ') || 'none, t
 Documents waiting on Your yes (id | what | still needs):\n${or(this.core.papers ? this.core.papers.waiting().slice(0, 8).map((p) => `${p.id} | ${p.kind}: ${flat(p.name, 90)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
 Invites and messages waiting on Your yes (id | what | still needs):\n${or(O ? O.waiting().slice(0, 8).map((p) => `${p.id} | ${O.label(p)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
 People: ${O && Object.values(O.people()).slice(0, 60).map((p) => `${p.name} (${[p.email && 'email', p.phone && 'WhatsApp'].filter(Boolean).join(', ')})`).join(', ') || 'none saved yet'}
-Calendars: ${O && Object.keys(O.calendars()).join(', ') || 'none connected, an invite opens in their own calendar app'}
+${this.core.keepers ? `Project health, from the Caretaker (project | state | when | note):\n${or(this.core.keepers.notes().slice(0, 12).map((h) => `${h.project} | ${h.health} | ${new Date(h.at).toLocaleDateString('en-GB')} | ${flat(h.note, 200)}`), 'nothing checked yet')}
+Ideas waiting on Your yes:\n${or(s.approvals.filter((a) => a.idea).map((a) => `${a.project}: ${a.title}`), 'none')}\n` : ''}Calendars: ${O && Object.keys(O.calendars()).join(', ') || 'none connected, an invite opens in their own calendar app'}
 Agents in Orca waiting for the person:\n${or((s.needs || []).map((n) => `${n.project}: ${n.title}: ${flat(n.text.slice(-300), 300)}`), 'none')}
 Other busy agents in Orca:\n${or((s.chats || []).filter((c) => c.state === 'working').map((c) => `${c.project}: ${c.title}: ${flat(c.step, 100)}`), 'none')}
 Open widgets: ${this.open().join(', ') || 'none'}`;
@@ -30,6 +31,7 @@ Open widgets: ${this.open().join(', ') || 'none'}`;
   async act(o, said = '') {
     try {
       if (o.do === 'paper') { if (!this.core.papers) return 'I can’t make documents here.'; if (!String(o.about || '').trim()) return 'Say what it is about.'; this.core.papers.create({ kind: String(o.kind), about: o.about + (said ? '\n\nIn their own words: ' + said : '') }); return ''; }
+      if (o.do === 'check' || o.do === 'improve') { const K = this.core.keepers; if (!K) return 'I can’t do that here.'; let n = ''; if (o.do === 'check' && o.project) { const f = this.project(o.project); if (f.length !== 1) return f.length ? `There is more than one ${f[0].name}.` : `I couldn’t find a project called ${flat(o.project, 60)}.`; n = f[0].name; } K.run(o.do === 'check' ? 'caretaker' : 'improver', n); return ''; }
       if (o.do === 'invite' || o.do === 'message') { if (!this.core.outbox) return 'I can’t do that here.'; this.core.outbox.create(o.do, o, said); return ''; }
       if (o.do === 'change' && String(o.job).startsWith('out-')) { if (!String(o.text || '').trim()) return 'Say what to change.'; return (await this.core.amend(String(o.job), said ? `${said} (${String(o.text).trim()})` : String(o.text).trim())) ? '' : 'That isn’t waiting any more.'; }
       if (o.do === 'change' && String(o.job).startsWith('paper-')) { if (!String(o.text || '').trim()) return 'Say what to change.'; return (await this.core.amend(String(o.job), String(o.text).trim())) ? '' : 'That document isn’t waiting any more.'; }

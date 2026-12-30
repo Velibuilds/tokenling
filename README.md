@@ -131,6 +131,17 @@ With a `documents` folder in the Tokenling folder, a finished meeting also gets 
 
 The folder is yours and isn't part of this repository. **My documents folder** in My setup makes a plain one to start from: put your name in `brands` and your bank details in `private`. It needs `make.js`, which is run as `make.js <document.json> --out <folder>`, writes a PDF with the same name, and prints `DRAFT, still needs: a, b` when something is missing. It also needs one example of each kind in `samples` (JSON with a `kind`) and a file per sender in `brands` (JSON with a `name`). Without the folder, all of this stays off.
 
+### Two agents that keep going
+
+Both are off until you switch them on under **Agents that keep going** in the right-click menu. Each looks once a day, when nothing else is running, and also when you ask: "check the web shop now", "what should we improve?"
+
+- **The Improver** makes Tokenling itself better. It reads which jobs failed, what the check agent found, what you changed or refused, and errors. Then it suggests at most three improvements.
+- **The Caretaker** looks after your projects, one a day, starting with the one you used last. It checks for work that isn't saved or pushed, old branches, the last online build and a missing README. Then it builds and opens the project out of sight at phone and desktop size, looks at the pictures, and suggests at most two improvements to the order, the steps or the look. It keeps to each project's own design.
+
+They only read and suggest. An idea waits on Your yes with the reason and how it will be checked. **Start it** sends it down the same pipeline as any other task, so you are asked again before anything is pushed. What you refuse isn't suggested again, and with four ideas waiting they stop looking.
+
+In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must stay out of, and `"sites": {"Web shop": "https://example.com"}` gives it a page to open when a project can't start by itself.
+
 ### Calls
 
 The microphone is only on from the moment you press the shortcut until you hang up, or after 90 seconds of quiet. Speech is turned into text on your own computer and the sound is never saved or sent. The speech model is downloaded once, about 560 MB with a graphics card. Windows reads the answer out, so a language needs a Windows voice; without one the answer is only on the card.
@@ -147,6 +158,7 @@ The microphone is only on from the moment you press the shortcut until you hang 
 - Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
 - Everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Those rules are for Claude Code. Codex and Gemini run behind their own limits instead. Codex can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
+- The Caretaker runs a project's own build and start commands in a throwaway copy, without `.env` files and without your other environment variables. It is still that project's code running under your account, with internet. Leave out projects you don't trust.
 - Agents you start in Orca yourself don't get these rules.
 - Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
 - Work taken from a meeting starts from what other people said. The agent gets a rewritten task and the quote, in the same separate copy and with the same rules.
@@ -174,7 +186,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the eight parts needs Linux or macOS.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the nine parts needs Linux or macOS.
 
 ## Thanks
 

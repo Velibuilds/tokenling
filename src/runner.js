@@ -45,8 +45,10 @@ class Runner {
 
   async carry(t, job, note) {
     // Orca runs Claude Code, with Tokenling's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
-    if (t.dir || (this.orca && agents.chosen(this.root).id === 'claude')) return this.inOrca(t, job, note);
-    const wd = this.copy(t.id), check = () => { if (job.stop) throw new Error('stopped'); };
+    // A project that isn't in Orca runs here as well.
+    if (t.dir) return this.inOrca(t, job, note); const wd = this.copy(t.id);
+    if (this.orca && !isDir(wd) && agents.chosen(this.root).id === 'claude') { this.save(t, { stage: 'planned', agent: 'Orca', step: 'Opening Orca' }); await this.orca.ready(); if (job.stop) throw new Error('stopped'); if (this.orca.repo(t.folder)) return this.inOrca(t, job, note); }
+    const check = () => { if (job.stop) throw new Error('stopped'); };
     if (!isDir(wd)) {
       this.save(t, { stage: 'planned', agent: 'Planner', step: 'Making a safe copy of the project' }); fs.mkdirSync(path.dirname(wd), { recursive: true });
       t.base = await git(t.folder, ['rev-parse', 'HEAD']); t.branch = 'tokenling/' + t.id; await git(t.folder, ['worktree', 'add', '-b', t.branch, wd, t.base], 120000); check();

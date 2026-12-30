@@ -1,7 +1,7 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('./core'), { Runner } = require('./runner'), { Ask } = require('./ask'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), agents = require('./agents'), projects = require('./projects'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
+const { Core } = require('./core'), { Runner } = require('./runner'), { Ask } = require('./ask'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 // Claude is the only card that is always there. The pipeline and Your yes come by themselves, the rest when you ask.
 const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
@@ -129,11 +129,13 @@ async function phoneStep() {
 const media2 = (c) => { if (['play', 'next', 'prev'].includes(c)) tell(c); };
 const openOrca = () => { const e = orca.exe(); if (e) shell.openPath(e); };
 const openLink = (u) => { try { const x = new URL(String(u)); if (x.protocol === 'https:' && x.hostname === 'github.com') shell.openExternal(x.href); } catch {} };
+// A picture that belongs to an idea on Your yes, small enough for a phone.
+const picture = (id) => { try { const i = nativeImage.createFromPath(core.keepers.picture(String(id))), s = i.getSize(); return 'data:image/jpeg;base64,' + i.crop({ x: 0, y: 0, width: s.width, height: Math.min(s.height, Math.round(s.width * 1.6)) }).resize({ width: Math.min(s.width, 640), quality: 'best' }).toJPEG(80).toString('base64'); } catch { return ''; } };
 const needAnswer = async (id, text) => { try { await orca.reply(id, text); return { ok: true }; } catch (e) { return { ok: false, error: e.message.slice(0, 160) }; } };
 async function startPhone() {
   phone = new Phone({ core, devices: cfg.devices || [], saveDevices: (l) => { cfg.devices = l; save(); }, api: {
     get: () => core.state(), usage: () => index || { reading: true }, me: () => mine(), answer: (a) => core.answer(String(a.id), a.choice, a.note), task: (a) => core.task(String(a.project), a.dir ? String(a.dir) : '', a.text), stop: (a) => core.stopTask(a.id), orcareply: (a) => needAnswer(String(a.id), a.text), orcalater: (a) => orca.later(String(a.id)),
-    media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => ask.view(), askstop: () => ask.stop(), askclear: () => ask.clear() }, port: +process.env.TOKENLING_PORT || 4713 });
+    picture: (a) => picture(a.id), media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => ask.view(), askstop: () => ask.stop(), askclear: () => ask.clear() }, port: +process.env.TOKENLING_PORT || 4713 });
   phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
 }
 
@@ -150,6 +152,7 @@ function setup() {
     { label: 'Open settings.json', click: () => { if (!fs.existsSync(path.join(REAL, 'settings.json'))) set({}); shell.openPath(path.join(REAL, 'settings.json')); } }];
 }
 
+const keeping = () => { const s = settings.read(REAL), go = (who) => { try { core.keepers.run(who); } catch (e) { dialog.showErrorBox('Tokenling', e.message + '.'); } }; return [['improver', 'Improver: ideas for Tokenling, once a day'], ['caretaker', 'Caretaker: checks one project a day']].map(([who, label]) => ({ label, type: 'checkbox', checked: s[who] === true, click: () => set({ [who]: s[who] !== true }) })).concat([{ type: 'separator' }, { label: 'Look for improvements now', enabled: !core.keepers.now.has('improver'), click: () => go('improver') }, { label: 'Check the next project now', enabled: !core.keepers.now.has('caretaker'), click: () => go('caretaker') }]); };
 const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '..')}"`] });
 const menu = () => Menu.buildFromTemplate([
   { label: 'Bring to front or hide (Ctrl+Alt+E)', click: toggle },
@@ -161,6 +164,7 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Put cards back', click: () => { cfg.moved = {}; for (const c in spots) delete spots[c]; save(); place(); } },
   { label: 'Take work from my meetings', type: 'checkbox', checked: !!cfg.meetings, click: () => hearMeetings(!cfg.meetings) },
   { label: 'My setup', submenu: setup() },
+  { label: 'Agents that keep going', submenu: keeping() },
   { label: 'Stay behind other windows', type: 'checkbox', checked: !!cfg.behind, click: () => { cfg.behind = !cfg.behind; save(); } },
   { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = path.join(REAL, 'papers', 'ready'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: addProject }, { label: 'Read usage again', click: readUsage },
   { type: 'separator' }, { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
@@ -180,13 +184,14 @@ app.whenReady().then(() => {
   resetDemo(); orca = new Orca(); core = new Core(REAL, orca.cli() ? orca : null); whatsapp = new WhatsApp({ root: REAL, chats: () => { const l = settings.read(REAL).whatsapp; return cfg.meetings && Array.isArray(l) ? l : []; } });
   core.outbox = new Outbox({ root: REAL, runner: core.runner, changed: () => core.push(), open: async ({ link, file }) => { if (link) return shell.openExternal(link); const e = await shell.openPath(file); if (e) throw new Error(e); } });
   core.meetings = new Meetings({ root: REAL, whatsapp, invite: (o, m, key) => core.outbox.create('invite', o, m.text, { from: m.title, key }), runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push(), opened: ({ file, link }) => (link.startsWith('https://mail.google.com/') ? shell.openExternal(link) : shell.showItemInFolder(file)) }); core.on('data', push);
+  core.keepers = new Keepers({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), view: (u, d) => view(BrowserWindow, u, d), changed: () => core.push(), log: path.join(app.getPath('userData'), 'log.txt'), busy: () => { const s = core.state(); return !!(ask && ask.now && ask.now.busy) || (caller && caller.state !== 'idle') || s.tasks.some((t) => t.runner && board.BUSY.includes(t.stage)) || s.hearing.length > 0 || s.chats.some((c) => c.state === 'working'); } });
   try { core.start(); core.papers.recover(); core.outbox.recover(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
-  ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
+  ipcMain.handle('picture', (_e, id) => picture(id)); ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
   acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]) });
   ask = new Ask({ runner: core.runner, changed: tellAsk, about: () => acts.about(cfg.project), act: (o) => acts.act(o, ask.now && ask.now.q) }); setInterval(() => { refresh(); layer(); }, 1000);
   ipcMain.on('close-me', (e) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes'));
@@ -198,6 +203,7 @@ app.whenReady().then(() => {
   ipcMain.on('open-project', (_e, p) => { if (index && index.projects.some((x) => x.path === p) && desk.isDir(p)) shell.openPath(p); });
   ipcMain.on('height', (e, h) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c && h > 100 && h < 1200 && high[c] !== h) { high[c] = h; place(); } });
   setInterval(() => whatsapp.look(), 4000); hearMeetings(!!cfg.meetings); setInterval(() => core.meetings.look().catch((e) => console.error('meetings:', e.message)), 20000);
+  setInterval(() => { if (!demo) try { core.keepers.look(); } catch (e) { console.error('keepers:', e.message); } }, 60000);
   takeKey(); make('claude').then(() => { begun = true; startHelper(); startPhone(); collector.load().then(readUsage); refresh(); });
   screen.on('display-metrics-changed', place); screen.on('display-removed', place); screen.on('display-added', place);
   const px = Buffer.alloc(16 * 16 * 4); for (let i = 0; i < 256; i++) { const x = i % 16, y = i >> 4, on = x > 1 && x < 14 && y > 2 && y < 13, eye = on && (x === 5 || x === 10) && y > 5 && y < 9; px.set(eye ? [19, 20, 20, 255] : on ? [87, 119, 217, 255] : [0, 0, 0, 0], i * 4); }
