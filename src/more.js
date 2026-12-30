@@ -52,29 +52,43 @@ if (CARD === 'phone') {
 }
 
 if (CARD === 'talk') {
-  // Your voice becomes text on the phone, Claude Code on the PC answers, and the phone reads it out.
-  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, LANG = [['en-US', 'English'], ['ar', 'العربية'], ['tr-TR', 'Türkçe']]; let on = false, state = 'off', who = '', li = 0, heard = '', reply2 = '', task = '', rec = null, err = '', wake = null;
-  try { li = +localStorage.getItem('lang') || 0; who = localStorage.getItem('who') || who; } catch {}
-  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  const T = { off: ['Talk to Claude', 'About your projects, hands free'], listen: ['Listening...', 'Say it, then pause'], think: ['Thinking...', 'Reading the project on your PC'], speak: ['Claude', 'Tap Skip to answer now'] };
+  // The same Claude, in the same chat, as the card on your PC. Type, or call: your voice becomes text on the phone and the phone reads the answer out.
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, LANG = [['en-US', 'English'], ['ar', 'العربية'], ['tr-TR', 'Türkçe']]; let on = false, state = 'off', li = 0, heard = '', rec = null, err = '', wake = null, A = null, quiet = 0;
+  try { li = +localStorage.getItem('lang') || 0; } catch {}
+  const T = { listen: ['Listening...', 'Say it, then pause'], think: ['Thinking...', 'Claude on your PC is on it'], speak: ['Claude', 'Tap Skip to answer now'] };
+  const input = el('input'), h = el('h1', 'm'), sub = el('div', 'sub'), you = el('p', 'you'), out = el('pre', 'nodrag said'), field = el('div', 'field', you, out), foot = el('div'), row = el('div', 'row callrow'); input.placeholder = 'What are we making?'; input.setAttribute('aria-label', 'Tell Claude'); input.maxLength = 4000; input.dir = out.dir = 'auto';
+  const ask = async () => { const q = input.value.trim(); if (!q) return; err = ''; const was = A; A = { q, busy: true, steps: ['Sent to your PC'], text: '' }; draw(); try { const r = await window.live.ask(q); if (r.ok) { input.value = ''; input.blur(); } else { err = r.error; A = was; } } catch { err = 'Your PC can’t be reached'; A = was; } draw(); };
+  input.onkeydown = (e) => { if (e.key === 'Enter') ask(); }; const typed = el('div', 'askrow', input, btn('Ask', 'hot', ask));
   const draw = () => {
-    const p = S && S.projects ? S.projects : []; if (!p.some((x) => x.id === who)) who = p[0] ? p[0].id : ''; const sel = el('select'); sel.setAttribute('aria-label', 'Project'); p.forEach((x) => { const o = el('option', '', x.name); o.value = x.id; o.selected = x.id === who; sel.append(o); }); sel.onchange = () => { who = sel.value; keep('who', who); }; sel.disabled = on;
-    const lang = btn(LANG[li][1], '', () => { li = (li + 1) % LANG.length; keep('lang', li); draw(); }, 'Language: ' + LANG[li][1]); lang.disabled = on;
-    const callB = el('button', 'hot' + (on ? ' live' : ''), sprite('phone', 3, '#141413'), el('span', '', on ? 'Hang up' : 'Call')); callB.onclick = () => (on ? end() : start()); callB.disabled = !Rec && !on;
-    show(el('div', 'top', sprite('mic', 7), el('div', 't', el('h1', 'm', T[state][0]), el('div', 'sub', T[state][1]))), heard || reply2 ? el('div', 'field', heard ? el('p', 'you', heard) : null, reply2 ? el('h2', '', reply2) : null) : null,
-      task ? el('div', 'field', el('p', '', 'Start this task?'), el('h2', '', task), el('div', 'row', btn('Start it', 'hot', async () => { const r = await window.live.task(who, '', task); err = r.ok ? 'An agent has it' : r.error; task = ''; draw(); }), btn('Not now', '', () => { task = ''; draw(); }))) : null,
-      on ? null : el('div', 'row pickrow', sel, lang), el('div', 'row callrow', callB, on && state === 'speak' ? btn('Skip', '', () => { speechSynthesis.cancel(); }) : null), note(on ? 'on' : '', err || (!Rec ? 'This browser can’t listen. Use Chrome.' : on ? 'Claude can read the project, not change it' : 'Uses your phone’s own voice typing')));
+    [h.textContent, sub.textContent] = on ? T[state] : A && A.busy ? ['On it...', 'Claude on your PC is on it'] : ['Talk to Claude', 'All your projects, one chat']; typed.hidden = on; const q = on ? heard : A && A.q, t = on && state === 'listen' ? '' : !A ? '' : A.busy ? A.steps.map((s) => '> ' + s).join('\n') : A.text; field.hidden = !q && !t; you.textContent = q || ''; you.hidden = !q; out.textContent = t || ''; out.hidden = !t;
+    const lang = btn(LANG[li][1], '', () => { li = (li + 1) % LANG.length; try { localStorage.setItem('lang', li); } catch {} draw(); }, 'Language: ' + LANG[li][1]), callB = el('button', 'hot' + (on ? ' live' : ''), sprite('phone', 3, '#141413'), el('span', '', on ? 'Hang up' : 'Call')); callB.onclick = () => (on ? end() : start()); callB.disabled = !Rec && !on;
+    row.replaceChildren(...[callB, on && state === 'speak' ? btn('Skip', '', () => speechSynthesis.cancel()) : null, on ? null : lang, !on && A && A.busy ? btn('Stop', '', () => window.live.askStop()) : null, !on && A && !A.busy ? btn('New chat', '', () => window.live.askClear()) : null].filter(Boolean));
+    foot.replaceChildren(note(on || (A && A.busy) ? 'on' : '', err || (!Rec ? 'To call, open this in Chrome' : on ? 'Approving is still a button' : 'Say or type what to start, change or stop'))); fit();
   };
   const listen = () => {
-    if (!on) return; state = 'listen'; draw(); let text = '', stopErr = ''; rec = new Rec(); rec.lang = LANG[li][0]; rec.interimResults = true; rec.continuous = false;
+    if (!on) return; state = 'listen'; heard = ''; draw(); let text = '', stopErr = ''; rec = new Rec(); rec.lang = LANG[li][0]; rec.interimResults = true; rec.continuous = false;
     rec.onresult = (e) => { text = [...e.results].map((r) => r[0].transcript).join(' ').trim(); heard = text; draw(); };
     rec.onerror = (e) => { stopErr = e.error; }; rec.onend = () => { rec = null; if (!on) return; if (['not-allowed', 'service-not-allowed'].includes(stopErr)) { err = 'Allow the microphone for this page, then call again'; return end(); } if (stopErr === 'network') { err = 'No connection for voice typing'; return end(); } if (text) return send(text); quiet++; if (quiet > 5) { err = 'Hung up, it was quiet'; return end(); } listen(); };
     try { rec.start(); } catch { setTimeout(listen, 400); }
   };
-  let quiet = 0;
-  const send = async (text) => { quiet = 0; state = 'think'; reply2 = ''; err = ''; draw(); let r; try { r = await window.live.talk(who, text); } catch { r = { ok: false, error: 'Your PC can’t be reached' }; } if (!on) return; if (!r.ok) { err = r.error; return speak('Sorry. ' + r.error); } task = r.task || task; reply2 = r.text; speak(r.text || 'Here is the task. Tap start if you want it.'); };
+  const send = async (text) => { quiet = 0; state = 'think'; err = ''; draw(); let r; try { r = await window.live.ask(text, true); } catch { r = { ok: false, error: 'Your PC can’t be reached' }; } if (!on) return; if (!r.ok) err = r.error; speak(r.ok ? r.text : 'Sorry. ' + r.error); };
   const speak = (t) => { state = 'speak'; draw(); const u = new SpeechSynthesisUtterance(t), g = LANG[li][0]; u.lang = g; const v = speechSynthesis.getVoices().find((x) => x.lang.replace('_', '-').startsWith(g.slice(0, 2))); if (v) u.voice = v; let done = false; const next = () => { if (!done) { done = true; clearTimeout(k); listen(); } }, k = setTimeout(next, 4000 + t.length * 120); u.onend = next; u.onerror = next; speechSynthesis.speak(u); };
-  const start = async () => { on = true; quiet = 0; heard = reply2 = task = err = ''; speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); try { wake = await navigator.wakeLock.request('screen'); } catch {} listen(); };
-  const end = () => { on = false; state = 'off'; if (rec) rec.abort(); speechSynthesis.cancel(); if (wake) { wake.release().catch(() => {}); wake = null; } window.live.endTalk(); draw(); };
-  const t4 = (d) => { S = d; if (!shown) { shown = '1'; draw(); } }; window.live.onData(t4); document.fonts.ready.then(() => window.live.get()).then(t4);
+  const start = () => { on = true; quiet = 0; err = ''; speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { if (on) wake = w; else w.release(); }).catch(() => {}); listen(); }; // a call never waits for that
+  const end = () => { on = false; state = 'off'; if (rec) rec.abort(); speechSynthesis.cancel(); if (wake) { wake.release().catch(() => {}); wake = null; } draw(); };
+  const take4 = (a) => { A = a; draw(); }; show(el('div', 'top', sprite('mic', 7), el('div', 't', h, sub)), field, typed, row, foot); draw(); window.live.onAsk(take4); document.fonts.ready.then(() => window.live.askNow()).then(take4);
+}
+
+if (CARD === 'board') {
+  // Every task on one board. Tap one to see where it stands.
+  const COLS = [['To do', ['heard', 'planned']], ['Working', ['working', 'qa']], ['Your yes', ['waiting']], ['Done', ['done', 'stopped']]]; let pick = '';
+  const all = (s) => {
+    const day = (t) => Date.now() - Date.parse(t.updated) < 864e5, l = s.tasks.filter((t) => (t.runner || s.demo) && (!['done', 'stopped'].includes(t.stage) || day(t))).map((t) => ({ id: t.id, title: t.title, from: t.project, stage: t.stage, step: t.step, stop: t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) }));
+    for (const a of s.approvals) if (!l.some((x) => x.id === a.id)) l.push({ id: a.id, title: a.title, from: a.project || a.kind, stage: 'waiting', step: a.detail }); for (const h of s.hearing || []) if (!l.some((x) => x.id === h.id)) l.push({ id: h.id, title: h.title, from: h.step || 'Reading a meeting', stage: h.lane || 'heard', step: h.why || h.step }); return l;
+  };
+  const draw = () => {
+    const l = all(S), old = box.querySelector('.board'), x = old ? old.scrollLeft : 0, on = l.filter((t) => ['planned', 'working', 'qa'].includes(t.stage)).length, yes = l.filter((t) => t.stage === 'waiting').length, p = l.find((t) => t.id === pick);
+    const b = el('div', 'board', ...COLS.map(([name, k]) => { const c = l.filter((t) => k.includes(t.stage)), s = el('section', c.length ? 'has' + (name === 'Your yes' ? ' you' : '') : '', el('h2', '', el('span', '', name), el('span', '', String(c.length)))); for (const t of c.slice(0, 6)) { const e = el('button', '', el('b', '', t.title), el('small', '', join(t.from, { qa: 'QA', stopped: 'stopped' }[t.stage]))); e.onclick = () => { if (t.stage === 'waiting') return window.live.go('yes'); pick = pick === t.id ? '' : t.id; draw(); }; s.append(e); } if (c.length > 6) s.append(el('small', '', c.length - 6 + ' more')); return s; })); b.tabIndex = 0; b.setAttribute('aria-label', 'Tasks');
+    show(el('div', 'top', sprite('bot', 7), el('div', 't', el('h1', 'm', 'Tasks'), el('div', 'sub', join(on ? on + ' moving' : '', yes ? yes + (yes === 1 ? ' needs' : ' need') + ' your yes' : '') || (l.length ? 'Nothing moving right now' : 'Tell Claude what to work on')))), b, p ? el('div', 'field', el('h2', '', p.title), el('p', '', p.step || ''), p.stop ? el('div', 'row', btn('Stop it', '', () => { window.live.stopTask(p.id); pick = ''; draw(); })) : null) : null, note(on ? 'on' : '', demoNote() || 'Done ones stay here for a day')); b.scrollLeft = x;
+  };
+  const take5 = (d) => { S = d; const k = JSON.stringify([d.tasks, d.approvals, d.hearing]); if (k !== shown) { shown = k; draw(); } }; window.live.onData(take5); document.fonts.ready.then(() => window.live.get()).then(take5);
 }

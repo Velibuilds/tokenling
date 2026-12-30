@@ -14,8 +14,10 @@ function guess() {
 function load(root) {
   let l = null; try { l = JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code !== 'ENOENT') return []; }
   if (!Array.isArray(l)) { l = guess(); if (l.length) try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify(l, null, 2), { flag: 'wx' }); } catch {} }
-  return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).slice(0, 4).map((p) => ({ ...p, name: p.name || p.id }));
+  return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).map((p) => ({ ...p, name: p.name || p.id }));
 }
+// A folder you picked yourself, for when Orca isn't there to list your projects.
+function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [dir] }], null, 2)); }
 // Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
 const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim().split('\n').pop())) : ok(String(out).trimEnd()))));
 async function info(dir) {
@@ -38,7 +40,7 @@ function tail(f, size, n) { const fd = fs.openSync(f, 'r'); try { const b = Buff
 function readChat(f, st) {
   const l = tail(f, st.size, 262144).split('\n'), o = { id: path.basename(f, '.jsonl'), at: st.mtimeMs, title: '', step: '', state: 'working' }; let done = false;
   for (let i = l.length - 1; i >= 0; i--) {
-    let e; try { e = JSON.parse(l[i]); } catch { continue; } if (e.isSidechain) return null; if (e.cwd && !o.cwd) o.cwd = e.cwd;
+    let e; try { e = JSON.parse(l[i]); } catch { continue; } if (e.isSidechain) return null; if (e.entrypoint === 'sdk-cli') o.helper = true; if (e.cwd && !o.cwd) o.cwd = e.cwd;
     if (!o.title && (e.aiTitle || e.customTitle)) o.title = words(e.customTitle || e.aiTitle);
     const m = e.message, c = m && (Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]); if (!c) continue;
     if (!done && (e.type === 'assistant' || e.type === 'user')) { done = true; const t = c.find((x) => x.type === 'tool_use'), x = c.find((y) => y.type === 'text'); if (e.type === 'assistant') { if (t) o.step = toolText(t); else if (x) { o.step = words(x.text).slice(0, 140); if (m.stop_reason !== 'tool_use') o.state = 'waiting'; } } }
@@ -59,4 +61,4 @@ function chats(now = Date.now()) {
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, info, git, chats, inside, isDir, words, toolText };

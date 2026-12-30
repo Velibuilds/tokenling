@@ -3,7 +3,7 @@
 // The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve,
 // and even then only that branch is pushed, never main.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-const { git, isDir, toolText } = require('./projects');
+const { git, isDir, toolText } = require('./projects'), agents = require('./agents');
 const LOOK = ['Read', 'Glob', 'Grep', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git status *)'];
 const CHECK = ['Bash(npm ci)', 'Bash(npm run build *)', 'Bash(npm run build)', 'Bash(npm run lint)', 'Bash(npm run typecheck)', 'Bash(npm test)', 'Bash(npm run test)', 'Bash(yarn install --frozen-lockfile)', 'Bash(yarn build)', 'Bash(yarn lint)', 'Bash(yarn test)', 'Bash(yarn tsc --noEmit)', 'Bash(npx tsc --noEmit)', 'Bash(flutter analyze)', 'Bash(flutter test)', 'Bash(pnpm install --frozen-lockfile)', 'Bash(pnpm build)', 'Bash(pnpm lint)', 'Bash(pnpm test)'];
 const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)', 'Bash(git reset *)', 'Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*creds*)', 'Read(**/*credential*)', 'Read(**/*password*)', 'Read(**/*.pem)', 'Edit(**/.env*)', 'WebFetch', 'WebSearch'];
@@ -26,7 +26,7 @@ class Runner {
 
   create({ project, folder, text, from }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
-    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0], 80), ask: text, project, folder, stage: 'heard', agent: '', model: 'Claude', runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}) };
+    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0], 80), ask: text, project, folder, stage: 'heard', agent: '', model: agents.chosen(this.root).name, runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}) };
     fs.mkdirSync(this.dir(id), { recursive: true }); this.save(t); this.next(); return t;
   }
   next() {
@@ -44,7 +44,8 @@ class Runner {
   stopAll() { for (const id of this.live.keys()) this.stop(id); }
 
   async carry(t, job, note) {
-    if (this.orca) return this.inOrca(t, job, note);
+    // Orca runs Claude Code, with Tokenling's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
+    if (t.dir || (this.orca && agents.chosen(this.root).id === 'claude')) return this.inOrca(t, job, note);
     const wd = this.copy(t.id), check = () => { if (job.stop) throw new Error('stopped'); };
     if (!isDir(wd)) {
       this.save(t, { stage: 'planned', agent: 'Planner', step: 'Making a safe copy of the project' }); fs.mkdirSync(path.dirname(wd), { recursive: true });
@@ -61,7 +62,8 @@ class Runner {
       const w = await this.claude(t, job, wd, 'acceptEdits', [...LOOK, 'Edit', 'Write', ...CHECK], 80, `Do this task in this project.\n\nTask:\n${want(t)}\n\nPlan:\n${fs.readFileSync(plan, 'utf8')}\n${fix ? `\nThe work so far is already in this folder. Change this now:\n${fix}\n` : ''}\nFollow the project's own rules. Change only what the task needs. Do not commit or push. Finish with two or three plain sentences saying what changed for someone using it.`); check();
       t.summary = w.text.slice(-1200); const changes = await this.changes(wd); if (!changes.length) return void this.save(t, { stage: 'done', agent: '', step: 'Nothing needed changing. ' + w.text.slice(0, 200) });
       this.save(t, { stage: 'qa', agent: 'QA', step: 'Checking the work' });
-      const q = await this.claude(t, job, wd, 'dontAsk', [...LOOK, ...CHECK], 40, `You are QA. Someone else did this work and you have not seen it before. Do not change any files.\n\nTask:\n${want(t)}\n\nThe plan was:\n${fs.readFileSync(plan, 'utf8')}\n\nLook at the changes with git diff and git status. Review twice, in this order. First, only against the task and plan: is everything asked for there, and nothing extra? Then the quality: do they follow the project's rules, read clearly, hold up on mobile and with Arabic if there is a screen, and that lint, types, tests and build pass where the project has them. Say which checks you ran and which you could not.\n\nEnd with one line, exactly "VERDICT: PASS" or "VERDICT: FAIL", and before it a short list of what you found.`); check();
+      const seen = agents.chosen(this.root).id === 'claude' ? '' : `\n\nThe changes, from git (new files are only named, open them to read them):\n${changes.join('\n')}\n\n${(await git(wd, ['diff', 'HEAD', '--', '.', OURS]).catch(() => '')).slice(0, 60000)}`;
+      const q = await this.claude(t, job, wd, 'dontAsk', [...LOOK, ...CHECK], 40, `You are QA. Someone else did this work and you have not seen it before. Do not change any files.\n\nTask:\n${want(t)}\n\nThe plan was:\n${fs.readFileSync(plan, 'utf8')}\n\nLook at the changes with git diff and git status. Review twice, in this order. First, only against the task and plan: is everything asked for there, and nothing extra? Then the quality: do they follow the project's rules, read clearly, hold up on mobile and with Arabic if there is a screen, and that lint, types, tests and build pass where the project has them. Say which checks you ran and which you could not.\n\nEnd with one line, exactly "VERDICT: PASS" or "VERDICT: FAIL", and before it a short list of what you found.${seen}`); check();
       fs.writeFileSync(path.join(this.dir(t.id), `QA-${round + 1}.md`), q.text); const pass = /VERDICT:\s*PASS\s*$/i.test(q.text.trim());
       if (pass || round >= 1) return this.askYou(t, changes, pass, q.text); fix = 'QA found these problems:\n' + q.text;
     }
@@ -121,12 +123,19 @@ class Runner {
     } catch (e) { this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }); }
   }
   static exe() { const l = [process.env.TOKENLING_CLAUDE, path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')]; return l.find((p) => p && fs.existsSync(p)) || 'claude'; }
-  // One Claude Code run without a window. No connected apps (mail, calendar, drive) are available to it.
+  // Installed by npm, Claude Code is a script that needs its own program in front.
+  static cmd() { const e = Runner.exe(); return e === 'claude' ? agents.find('claude') || [e] : [e]; }
+  // One run of the AI you chose, without a window. No connected apps (mail, calendar, drive) are available to it.
   claude(t, job, cwd, mode, allow, turns, prompt, resume) {
+    const a = agents.chosen(this.root);
+    if (a.id !== 'claude') {
+      const log = t && fs.createWriteStream(path.join(this.dir(t.id), 'log.jsonl'), { flags: 'a' }), saw = (u) => { if (job && job.saw) job.saw({ message: { content: [{ type: 'tool_use', ...u }] } }); else if (t) this.save(t, { step: toolText(u) }); };
+      return agents.run(a, { level: agents.level(mode, allow), cwd, prompt, resume, job, saw, log: (d) => log && log.write(d) }).finally(() => log && log.end());
+    }
     return new Promise((ok, no) => {
       const env = { ...process.env }; for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'ELECTRON_RUN_AS_NODE']) delete env[k];
-      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode, '--max-turns', String(turns), '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', ...(allow.length ? ['--allowedTools', allow.join(',')] : ['--tools', '']), '--disallowedTools', NEVER.join(',')]; if (resume) args.push('--resume', resume);
-      const c = spawn(Runner.exe(), args, { cwd, env, windowsHide: true }); if (job) job.child = c; let buf = '', err = '', res = null; const log = t && fs.createWriteStream(path.join(this.dir(t.id), 'log.jsonl'), { flags: 'a' });
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode, '--max-turns', String(turns), '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', ...(allow.length ? ['--allowedTools', allow.join(',')] : ['--tools', '']), '--disallowedTools', NEVER.join(','), ...(a.model ? ['--model', a.model] : [])]; if (resume) args.push('--resume', resume);
+      const cmd = Runner.cmd(), c = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, env, windowsHide: true }); if (job) job.child = c; let buf = '', err = '', res = null; const log = t && fs.createWriteStream(path.join(this.dir(t.id), 'log.jsonl'), { flags: 'a' });
       const time = setTimeout(() => { err = 'It took too long'; c.kill(); }, 45 * 6e4); c.stdout.setEncoding('utf8'); c.stdin.on('error', () => {}); c.stdin.end(prompt);
       c.stdout.on('data', (d) => { if (log) log.write(d); buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let e; try { e = JSON.parse(l); } catch { continue; } if (e.type === 'result') res = e; else if (job && job.saw && e.type === 'assistant' && e.message && Array.isArray(e.message.content)) job.saw(e); else if (t && e.type === 'assistant' && e.message && Array.isArray(e.message.content)) { const u = e.message.content.find((x) => x.type === 'tool_use'); if (u && Date.now() - (this.at || 0) > 700) { this.at = Date.now(); this.save(t, { step: toolText(u) }); } } } });
       c.stderr.on('data', (d) => { err = (err + d).slice(-500); });

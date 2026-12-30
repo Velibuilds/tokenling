@@ -1,0 +1,30 @@
+{
+  "kind": "invoice",
+  "client": {
+    "name": "Blue Door Bakery",
+    "contact": "Mina Hart",
+    "email": "mina@bluedoor.example"
+  },
+  "number": "INV-0000",
+  "date": "2027-01-18",
+  "currency": "USD",
+  "tax": 20,
+  "items": [
+    {
+      "name": "Deposit, 50%",
+      "note": "Website and ordering",
+      "rate": 2500
+    }
+  ],
+  "pay": [
+    [
+      "Bank",
+      "Example Bank"
+    ],
+    [
+      "IBAN",
+      "XX00 0000 0000 0000"
+    ]
+  ],
+  "notes": "Please use the invoice number as the payment reference."
+}

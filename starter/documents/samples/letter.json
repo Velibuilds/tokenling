@@ -1,0 +1,15 @@
+{
+  "kind": "letter",
+  "client": {
+    "name": "Blue Door Bakery",
+    "contact": "Mina Hart",
+    "email": "mina@bluedoor.example"
+  },
+  "date": "2027-01-20",
+  "title": "New opening hours",
+  "body": [
+    "Hi Mina,",
+    "From February we answer messages between nine and five.",
+    "Thanks,"
+  ]
+}

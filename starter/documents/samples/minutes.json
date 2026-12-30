@@ -1,0 +1,31 @@
+{
+  "kind": "minutes",
+  "client": {
+    "name": "Blue Door Bakery",
+    "contact": "Mina Hart",
+    "email": "mina@bluedoor.example"
+  },
+  "date": "2027-01-11",
+  "title": "Kickoff: website",
+  "summary": "We agreed to launch online ordering before the spring menu.",
+  "decisions": [
+    {
+      "text": "Customers pay when they order, by card.",
+      "quote": "Let us take the payment up front."
+    },
+    {
+      "text": "Pickup only at launch.",
+      "then": "Delivery after the first month."
+    }
+  ],
+  "actions": [
+    {
+      "what": "Send the menu with prices",
+      "who": "Mina",
+      "when": "2027-01-15"
+    }
+  ],
+  "questions": [
+    "Who answers messages on Sundays?"
+  ]
+}

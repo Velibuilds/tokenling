@@ -1,0 +1,27 @@
+{
+  "kind": "quote",
+  "client": {
+    "name": "Blue Door Bakery",
+    "contact": "Mina Hart",
+    "email": "mina@bluedoor.example"
+  },
+  "number": "QUO-0000",
+  "date": "2027-01-12",
+  "summary": "Website and online ordering.",
+  "currency": "USD",
+  "tax": 0,
+  "items": [
+    {
+      "name": "Website",
+      "rate": 3000
+    },
+    {
+      "name": "Photo day",
+      "qty": 2,
+      "rate": 400
+    }
+  ],
+  "payment": [
+    "Half before we start, half at launch"
+  ]
+}

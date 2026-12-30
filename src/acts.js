@@ -12,10 +12,15 @@ class Acts {
   // What Claude is told about right now, with every message.
   about(picked) {
     const s = this.core.state(), l = this.core.list || [], p = l.find((x) => x.folders.includes(picked)), or = (a, none) => (a.length ? a.join('\n') : none);
-    return `Projects (name | folder):\n${or(l.map((x) => `${x.name} | ${x.folders[0]}${x.kind && x.kind !== 'git' ? ' | plain folder, agents can’t work here' : ''}`), 'none, Orca is closed')}\n${p ? `Selected on the card: ${p.name}. Use it when no project is named.\n` : ''}
+    const now = new Date(), O = this.core.outbox;
+    return `Now: ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${now.toTimeString().slice(0, 5)}
+Projects (name | folder):\n${or(l.map((x) => `${x.name} | ${x.folders[0]}${x.kind && x.kind !== 'git' ? ' | plain folder, agents can’t work here' : ''}`), this.core.orca ? 'none, Orca is closed' : 'none yet, they can add a folder in the right-click menu')}\n${p ? `Selected on the card: ${p.name}. Use it when no project is named.\n` : ''}
 Jobs (id | project | state | asked for | result):\n${or(this.jobs(s).map((t) => `${t.id} | ${t.project} | ${t.stage === 'waiting' ? 'finished, waiting for Approve on Your yes' : t.stage + ', ' + flat(t.step, 120)} | ${flat(t.ask, 200)} | ${flat(t.summary, 300)}`), 'none')}
 Documents: ${this.core.papers && this.core.papers.kinds().join(', ') || 'none, there is no documents folder'}
 Documents waiting on Your yes (id | what | still needs):\n${or(this.core.papers ? this.core.papers.waiting().slice(0, 8).map((p) => `${p.id} | ${p.kind}: ${flat(p.name, 90)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
+Invites and messages waiting on Your yes (id | what | still needs):\n${or(O ? O.waiting().slice(0, 8).map((p) => `${p.id} | ${O.label(p)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
+People: ${O && Object.values(O.people()).slice(0, 60).map((p) => `${p.name} (${[p.email && 'email', p.phone && 'WhatsApp'].filter(Boolean).join(', ')})`).join(', ') || 'none saved yet'}
+Calendars: ${O && Object.keys(O.calendars()).join(', ') || 'none connected, an invite opens in their own calendar app'}
 Agents in Orca waiting for the person:\n${or((s.needs || []).map((n) => `${n.project}: ${n.title}: ${flat(n.text.slice(-300), 300)}`), 'none')}
 Other busy agents in Orca:\n${or((s.chats || []).filter((c) => c.state === 'working').map((c) => `${c.project}: ${c.title}: ${flat(c.step, 100)}`), 'none')}
 Open widgets: ${this.open().join(', ') || 'none'}`;
@@ -25,6 +30,8 @@ Open widgets: ${this.open().join(', ') || 'none'}`;
   async act(o, said = '') {
     try {
       if (o.do === 'paper') { if (!this.core.papers) return 'I can’t make documents here.'; if (!String(o.about || '').trim()) return 'Say what it is about.'; this.core.papers.create({ kind: String(o.kind), about: o.about + (said ? '\n\nIn their own words: ' + said : '') }); return ''; }
+      if (o.do === 'invite' || o.do === 'message') { if (!this.core.outbox) return 'I can’t do that here.'; this.core.outbox.create(o.do, o, said); return ''; }
+      if (o.do === 'change' && String(o.job).startsWith('out-')) { if (!String(o.text || '').trim()) return 'Say what to change.'; return (await this.core.amend(String(o.job), said ? `${said} (${String(o.text).trim()})` : String(o.text).trim())) ? '' : 'That isn’t waiting any more.'; }
       if (o.do === 'change' && String(o.job).startsWith('paper-')) { if (!String(o.text || '').trim()) return 'Say what to change.'; return (await this.core.amend(String(o.job), String(o.text).trim())) ? '' : 'That document isn’t waiting any more.'; }
       if (o.do === 'work') {
         const f = this.project(o.project || ''); if (!f.length) return `I couldn’t find a project called ${flat(o.project, 60) || 'that'}.`; if (f.length > 1) return `There is more than one ${f[0].name}. Say the folder name.`;

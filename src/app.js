@@ -33,7 +33,7 @@ const views = {
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
       out.push(t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
+      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : a.yes || 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
       if (a.more) out.push(el('div', 'row', a.pdf && window.live.openPaper ? btn('See PDF', '', () => window.live.openPaper(a.id)) : null, a.pdf && a.email && window.live.openPaper ? btn('See email', '', () => window.live.openPaper(a.id, 'email')) : null, btn(more === a.id ? 'Close details' : a.email ? 'Details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
     }
@@ -43,10 +43,11 @@ const views = {
     const w = busyNow(S), eq = el('div', 'eq'); for (let i = 0; i < 8; i++) eq.append(el('i'));
     const f = w[0], out = [head('bot', el('h1', 'm', f ? f.title : 'Nobody working'), el('div', 'sub', f ? f.step || '' : 'Agents show up here'), eq)];
     if (f) out[0].querySelector('.t').append(el('div', 'sub', join(f.project, f.agent, f.model)));
-    out.push(el('div', 'line', ...S.stages.map((k) => { const n = S.tasks.filter((t) => t.stage === k).length, b = el('div', 'bar'); for (let i = 0; i < 4; i++) b.append(el('i')); return el('div', 'st' + (n ? ' has' : ''), b, el('b', '', String(n)), el('span', '', NAMES[k])); })));
+    const web = document.documentElement.classList.contains('web'), many = web ? 8 : 2; // the phone has its own board
+    if (!web) out.push(el('div', 'line', ...S.stages.map((k) => { const n = S.tasks.filter((t) => t.stage === k).length, b = el('div', 'bar'); for (let i = 0; i < 4; i++) b.append(el('i')); return el('div', 'st' + (n ? ' has' : ''), b, el('b', '', String(n)), el('span', '', NAMES[k])); })));
     if (f && f.runner) out.push(el('div', 'row', btn('Stop this one', '', () => window.live.stopTask(f.id)))); const cut = !f && S.tasks.find((t) => t.stage === 'stopped' && Date.now() - Date.parse(t.updated) < 864e5); if (cut) out.push(el('div', 'field', el('h2', '', cut.title), el('p', '', cut.step)));
-    if (w.length > 1) out.push(el('div', 'list', ...w.slice(1, 2).map((t) => el('div', 'li one', el('b', '', t.title), el('small', '', join(t.project, t.agent))))));
-    out.push(note(w.length ? 'on' : '', join(!w.length ? 'Waiting for work' : w.length === 1 ? '1 agent working' : w.length + ' agents working', w.length > 2 ? w.length - 2 + ' not shown' : '', f && ago(f.updated), S.demo ? 'demo' : ''))); return out;
+    if (w.length > 1) out.push(el('div', 'list', ...w.slice(1, many).map((t) => el('div', 'li one', el('b', '', t.title), el('small', '', join(t.project, t.agent))))));
+    out.push(note(w.length ? 'on' : '', join(!w.length ? 'Waiting for work' : w.length === 1 ? '1 agent working' : w.length + ' agents working', w.length > many ? w.length - many + ' not shown' : '', f && ago(f.updated), S.demo ? 'demo' : ''))); return out;
   },
   notes() {
     const W = { active: 'in force', trial: 'trying first', next: 'next to try' }, d = S.decisions.filter((x) => x.status !== 'replaced');
@@ -65,6 +66,7 @@ function render() {
 }
 const take = (d) => { S = d; const k = JSON.stringify({ ...d, at: 0 }); if (k !== shown) { shown = k; render(); } };
 function fit() { const h = document.getElementById('card').offsetHeight + 10; if (h !== lastH) { lastH = h; window.live.height(h); } }
+if (document.documentElement.classList.contains('web')) new ResizeObserver(() => fit()).observe(document.getElementById('card')); // turning the phone, or letters that load late
 if (views[CARD]) {
   window.live.onData(take); document.fonts.ready.then(() => window.live.get()).then(take);
   if (CARD === 'work') setInterval(() => { tick++; bars(); }, 100); setInterval(() => { if (!editing) render(); }, 30000);

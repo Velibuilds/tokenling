@@ -1,0 +1,31 @@
+{
+  "kind": "proposal",
+  "client": {
+    "name": "Blue Door Bakery",
+    "contact": "Mina Hart",
+    "email": "mina@bluedoor.example"
+  },
+  "number": "PRO-0000",
+  "date": "2027-01-12",
+  "title": "Website and ordering",
+  "summary": "A small website where people order ahead and pick up in the shop.",
+  "scope": [
+    "Home, menu and contact pages",
+    "Ordering with card payment"
+  ],
+  "currency": "USD",
+  "tax": 0,
+  "items": [
+    {
+      "name": "Website",
+      "rate": 3000
+    },
+    {
+      "name": "Ordering",
+      "rate": 2000
+    }
+  ],
+  "payment": [
+    "Half before we start, half at launch"
+  ]
+}
