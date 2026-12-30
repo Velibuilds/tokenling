@@ -1,7 +1,7 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('./core'), { Ask } = require('./ask'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
+const { Core } = require('./core'), { Ask } = require('./ask'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 // Claude is the only card that is always there. The pipeline and Your yes come by themselves, the rest when you ask.
 const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
@@ -160,16 +160,16 @@ async function make(c) {
 }
 
 app.whenReady().then(() => {
-  resetDemo(); orca = new Orca(); core = new Core(REAL, orca); core.meetings = new Meetings({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push() }); core.on('data', push);
-  try { core.start(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
+  resetDemo(); orca = new Orca(); core = new Core(REAL, orca); core.meetings = new Meetings({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push() }); core.on('data', push);
+  try { core.start(); core.papers.recover(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
-  ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
+  ipcMain.handle('answer', (_e, id, c, n) => { const r = core.answer(id, c, n); if (r.ready) shell.showItemInFolder(r.ready); return r; }); ipcMain.on('open-paper', (_e, id) => { try { shell.openPath(core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
   acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]) });
-  ask = new Ask({ runner: core.runner, changed: tellAsk, about: () => acts.about(cfg.project), act: (o) => acts.act(o) }); setInterval(() => { refresh(); layer(); }, 1000);
+  ask = new Ask({ runner: core.runner, changed: tellAsk, about: () => acts.about(cfg.project), act: (o) => acts.act(o, ask.now && ask.now.q) }); setInterval(() => { refresh(); layer(); }, 1000);
   ipcMain.on('close-me', (e) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes'));
   caller = new Call({ tell: (state, status) => tellMe({ call: state, status }), send: talk, lang: cfg.lang }); ipcMain.on('call-lang', () => { cfg.lang = caller.language(); save(); tellMe({}); });
   ipcMain.handle('ask', (_e, q) => { if (!String(q || '').trim() || (ask.now && ask.now.busy)) return false; askNow(q); return true; });

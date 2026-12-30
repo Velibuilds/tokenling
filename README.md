@@ -70,6 +70,16 @@ Right-click the card and switch on **Take work from my meetings**. It is off unt
 
 The transcript and the list of tasks are kept in `meetings` in the Tokenling folder. Text files you put in `meetings\inbox`, such as notes or an exported WhatsApp chat, are read the same way. Transcripts are sent to Claude to be read, so tell the people you meet.
 
+### Documents wait for your yes
+
+With a `documents` folder in the Tokenling folder, a finished meeting also gets its minutes drafted, and you can ask for the rest: "make a proposal for the bakery, 3,400 for the site". The PDF waits on Your yes, where you can read it, change it in your own words, approve it or drop it.
+
+- The Claude that writes it has no tools. Quotes, document numbers, tax, email addresses and bank details are dropped if they aren't in the words it was given, and amounts that aren't there are pointed out.
+- If something is missing, the PDF is marked Draft and can't be approved until you add it.
+- Approve keeps the finished PDF in `papers\ready`. Nothing is sent to anyone.
+
+The folder is yours and isn't part of this repository. It needs `make.js`, which is run as `make.js <document.json> --out <folder>`, writes a PDF with the same name, and prints `DRAFT, still needs: a, b` when something is missing. It also needs one example of each kind in `samples` (JSON with a `kind`) and a file per sender in `brands` (JSON with a `name`). Without the folder, all of this stays off.
+
 ### Calls
 
 The microphone is only on from the moment you press the shortcut until you hang up, or after 90 seconds of quiet. Speech is turned into text on your own computer and the sound is never saved or sent. The speech model is downloaded once, about 560 MB with a graphics card. Windows reads the answer out, so a language needs a Windows voice; without one the answer is only on the card.

@@ -6,6 +6,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (t, c, ...kids) => { const e = document.createElement(t); if (c) e.className = c; kids.forEach((k) => k != null && k !== '' && e.append(k)); if (/^(H1|H2|P|B|SMALL)$/.test(e.tagName) || c === 'sub') e.dir = 'auto'; return e; };
 const btn = (label, c, fn, name) => { const b = el('button', c, label); b.onclick = fn; b.disabled = busy; if (name) b.setAttribute('aria-label', name); return b; };
 const ago = (d) => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return !Number.isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
+const arr = (x) => (Array.isArray(x) ? x : []);
 const join = (...a) => a.filter(Boolean).join(' · ');
 const head = (s, a, b, extra) => el('div', 'top', sprite(s, 7), el('div', 't', a, b), extra);
 const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text), CARD !== 'claude' && window.live.closeMe ? btn('Close', 'tiny', () => window.live.closeMe()) : null);
@@ -32,8 +33,8 @@ const views = {
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
       out.push(t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : btn(a.ask ? 'Start it' : 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', a.ask && !a.project ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
-      if (a.more) out.push(el('div', 'row', btn(more === a.id ? 'Close details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
+      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
+      if (a.more) out.push(el('div', 'row', a.pdf && window.live.openPaper ? btn('See PDF', '', () => window.live.openPaper(a.id)) : null, btn(more === a.id ? 'Close details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
     }
     out.push(note(a.urgent ? 'on' : 'ok', flash || join(n > 1 ? `${at + 1} of ${n}` : '', a.project, a.kind, a.urgent ? 'urgent' : '', S.demo ? 'demo' : ''))); return out;

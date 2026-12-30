@@ -11,7 +11,7 @@ function pipeline(s, mem, now = Date.now()) {
     if (!mem.ends.has(t.id)) continue; if (!mem.ends.get(t.id)) mem.ends.set(t.id, now); // finished before Tokenling started: old news
     if (now - mem.ends.get(t.id) < (AFTER[t.stage] || 0)) bot(t.id, t.project, t.stage === 'done' ? 'done' : mem.lanes.get(t.id) || 'working', t.stage, t.step, true);
   }
-  for (const h of s.hearing || []) bot(h.id, h.title, 'heard', h.failed ? 'stopped' : 'busy', h.failed ? 'Couldn’t read it: ' + h.why : 'Reading the meeting');
+  for (const h of s.hearing || []) bot(h.id, h.title, h.lane || 'heard', h.failed ? 'stopped' : 'busy', h.step ? h.step : h.failed ? 'Couldn’t read it: ' + h.why : 'Reading the meeting');
   for (const a of s.approvals) if (!s.tasks.some((t) => t.id === a.id)) bot(a.id, a.project || 'No project yet', 'waiting', 'waiting', a.title);
   for (const c of s.chats || []) if (c.state === 'working') mem.agents.set(c.id, { project: c.project, step: c.step, at: now }); else if (c.state === 'waiting') mem.agents.delete(c.id);
   const needs = s.needs || []; for (const n of needs) { mem.agents.delete(n.id); bot(n.id, n.project, 'waiting', 'waiting', n.title); }
