@@ -1,12 +1,12 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('./core'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
+const { Core } = require('./core'), { Ask } = require('./ask'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 const CARDS = { claude: 'Claude', music: 'Music', work: 'The work', yes: 'Your yes', notes: 'Decisions', stats: 'Usage', p1: 'Project 1', p2: 'Project 2', p3: 'Project 3', p4: 'Project 4', orca: 'Orca', phone: 'Phone and tablet' };
 const KEYS = Object.keys(CARDS), SETS = [[['claude', 'music', 'work'], ['yes', 'notes', 'stats']], [['p1', 'p2', 'p3'], ['p4', 'orca', 'phone']]], SECOND = SETS[1].flat(), W = 650, GAP = 26, TALLEST = 1054;
 const high = { claude: 340, music: 224, work: 345, yes: 388, notes: 314, stats: 300, p1: 330, p2: 330, p3: 330, p4: 330, orca: 250, phone: 300 }, wins = {};
-let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, collector, core, phone, link = { tail: 'missing' };
+let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, ask = null, asked = '', collector, core, phone, link = { tail: 'missing' };
 let cfg = { moved: {}, hidden: {}, behind: true }, me = { call: 'idle', status: 'Voice call in Claude Code' }, media = { has: false }, art = '';
 const nameOf = (c) => { const p = /^p\d$/.test(c) && core && core.list && core.list[c[1] - 1]; return (p && p.name) || CARDS[c]; };
 const cfgFile = () => path.join(app.getPath('userData'), 'cards.json');
@@ -70,6 +70,7 @@ function mine() {
   return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), project: desk.isDir(cfg.project) ? path.basename(cfg.project) : r ? 'All projects' : 'Choose folder' };
 }
 const tellMe = (o) => { Object.assign(me, o); send('claude', 'me', mine()); };
+const tellAsk = () => { const v = ask.view(), k = JSON.stringify(v); if (k !== asked) { asked = k; send('claude', 'asked', v); } };
 async function chooseFolder() {
   const r = await dialog.showOpenDialog({ title: 'Choose the folder that holds all your projects', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return ''; cfg.projectsRoot = r.filePaths[0]; cfg.project = ''; save(); tellMe({}); return cfg.projectsRoot;
@@ -153,7 +154,13 @@ app.whenReady().then(() => {
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
-  ipcMain.handle('ask', async (_e, q) => { q = String(q || '').trim().slice(0, 4000); try { await shell.openExternal(desk.askLink(q)); tellMe({ status: q ? 'In Claude now: press Enter to send' : 'Opened Claude' }); return true; } catch { tellMe({ status: 'Couldn’t open the Claude app' }); return false; } });
+  ask = new Ask(core.runner, tellAsk); setInterval(tellAsk, 1000);
+  ipcMain.handle('ask', async (_e, q) => {
+    if (!String(q || '').trim() || (ask.now && ask.now.busy)) return false; const r = desk.projectsRoot(cfg), folder = desk.isDir(cfg.project) ? cfg.project : r || await chooseFolder(); if (!folder) return false;
+    const all = [...new Set([...(desk.isDir(cfg.project) ? [cfg.project] : []), ...core.list.flatMap((p) => p.folders), ...desk.listProjects(desk.projectsRoot(cfg))])].filter((d) => fs.existsSync(path.join(d, '.git')));
+    ask.ask(q, folder, all); return true;
+  });
+  ipcMain.handle('ask-now', () => ask.view()); ipcMain.on('ask-stop', () => ask.stop()); ipcMain.on('ask-clear', () => ask.clear());
   ipcMain.on('project', projectMenu); ipcMain.on('call', call); ipcMain.on('media', (_e, c) => media2(c));
   ipcMain.on('open-project', (_e, p) => { if (index && index.projects.some((x) => x.path === p) && desk.isDir(p)) shell.openPath(p); });
   ipcMain.on('height', (e, h) => { const c = KEYS.find((x) => wins[x] && wins[x].webContents === e.sender); if (c && h > 100 && h < 1200 && high[c] !== h) { high[c] = h; place(); } });
@@ -175,4 +182,4 @@ app.whenReady().then(() => {
   setInterval(settle, 1500); setInterval(() => tellMe({}), 60000); setInterval(readUsage, 5 * 60000);
 });
 app.on('before-quit', () => { app.quitting = true; }); app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopCaller(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopCaller(); if (ask) ask.stopAsk(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });

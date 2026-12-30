@@ -43,7 +43,7 @@ You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [
 
 | Card | What it does |
 |---|---|
-| Claude | Ask, pick a project, start a voice call in the Claude app |
+| Claude | Ask Claude Code or hand it work and watch each step on the card, pick a project, start a voice call in the Claude app |
 | Music | Whatever Windows is playing |
 | The work | Agents and Claude Code chats that are busy now |
 | Your yes | One approval at a time: Approve, Change it, No |

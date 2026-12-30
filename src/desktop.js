@@ -24,23 +24,30 @@ function listProjects(root) {
   }
   return (git.length ? git : plain).sort((a, b) => path.basename(a).localeCompare(path.basename(b), undefined, { sensitivity: 'base' })).slice(0, 45);
 }
-const askLink = (q) => 'claude://claude.ai/new?q=' + encodeURIComponent(q);
 const codeLink = (folder) => 'claude://code/new' + (folder ? '?folder=' + encodeURIComponent(folder) : '');
-module.exports = { run, isDir, oldSettings, projectsRoot, listProjects, askLink, codeLink };
+module.exports = { run, isDir, oldSettings, projectsRoot, listProjects, codeLink };
 
 // ---- Orca and Tailscale, through their own commands
 const { execFile } = require('child_process');
 const cmd = (exe, args, ms = 12000) => new Promise((ok) => execFile(exe, args, { timeout: ms, windowsHide: true, maxBuffer: 1 << 24 }, (e, out, err) => ok({ ok: !e, missing: !!e && (e.code === 'ENOENT' || /not recognized/i.test(String(err))), out: String(out || ''), err: String(err || '') })));
 const first = (l) => l.find((p) => p && fs.existsSync(p)) || '';
 const parse = (s) => { try { return JSON.parse(s); } catch { try { return JSON.parse(s.slice(s.indexOf('{'))); } catch { return null; } } };
-// The command can be a .cmd file, which Windows only runs through cmd.exe. The words here are fixed, never typed text.
-const orcaCmd = (args) => (process.platform === 'win32' ? cmd('cmd.exe', ['/d', '/c', 'orca', ...args]) : cmd(process.env.TOKENLING_ORCA || 'orca-ide', args));
+// Orca's installer doesn't always put its command on the PATH, so look beside the app first. Otherwise it can be a .cmd file,
+// which Windows only runs through cmd.exe. The words here are fixed, never typed text.
+const orcaDirs = () => [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Orca'), 'C:\\Program Files\\Orca'];
+const orcaCli = () => first(orcaDirs().map((d) => path.join(d, 'resources', 'bin', 'orca.exe')));
+const orcaCmd = (args) => { if (process.env.TOKENLING_ORCA) return cmd(process.env.TOKENLING_ORCA, args); if (process.platform !== 'win32') return cmd('orca-ide', args); const e = orcaCli(); return e ? cmd(e, args) : cmd('cmd.exe', ['/d', '/c', 'orca', ...args]); };
 async function orca() {
-  const s = await orcaCmd(['status', '--json']); if (s.missing) return { found: false }; const j = parse(s.out); if (!s.ok || !j || j.ok === false) return { found: true, running: false };
-  const t = parse((await orcaCmd(['orchestration', 'task-list', '--json'])).out), r = t && t.result, l = Array.isArray(r) ? r : r && (r.tasks || r.items || r.rows); if (!Array.isArray(l)) return { found: true, running: true, tasks: [], note: t && t.ok === false ? 'Turn on Orchestration in Settings, Experimental' : '' };
-  return { found: true, running: true, tasks: l.slice(-60).map((x) => ({ id: String(x.id || x.task_id || x.taskId || ''), title: String(x.title || x.task_title || x.taskTitle || x.spec || 'Task').split('\n')[0].slice(0, 80), status: String(x.status || '') })) };
+  const s = await orcaCmd(['status', '--json']); if (s.missing) return { found: false }; const j = parse(s.out), up = (j && j.result) || {};
+  // Orca answers "ok" even when it is closed, so ask whether the app itself can be reached.
+  if (!s.ok || !j || j.ok === false || (up.app && up.app.running === false) || (up.runtime && up.runtime.reachable === false)) return { found: true, running: false };
+  // Listing tasks without a run only works inside an Orca terminal, so take the runs first, then the tasks of each.
+  const l = parse((await orcaCmd(['orchestration', 'run-list', '--limit', '3', '--json'])).out), runs = l && l.result && l.result.runs;
+  if (!Array.isArray(runs)) { const m = String((l && l.error && l.error.message) || ''); return { found: true, running: true, tasks: [], note: /experimental|disabled|not enabled|turn(ed)? o/i.test(m) ? 'Turn on Orchestration in Settings, Experimental' : 'Couldn’t read its jobs' }; }
+  const all = await Promise.all(runs.filter((r) => /^[\w:-]+$/.test(r.id)).map(async (r) => { const t = parse((await orcaCmd(['orchestration', 'task-list', '--run', r.id, '--json'])).out); return (t && t.result && t.result.tasks) || []; }));
+  return { found: true, running: true, tasks: all.flat().slice(0, 60).map((x) => ({ id: String(x.id || ''), title: String(x.title || 'Task').split('\n')[0].slice(0, 80), status: String(x.status || '') })) };
 }
-const orcaExe = () => first([path.join(process.env.LOCALAPPDATA || '', 'Programs', 'orca', 'Orca.exe'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Orca', 'Orca.exe'), 'C:\\Program Files\\Orca\\Orca.exe']);
+const orcaExe = () => first(orcaDirs().map((d) => path.join(d, 'Orca.exe')));
 
 const tailExe = () => process.env.TOKENLING_TAILSCALE || first(['C:\\Program Files\\Tailscale\\tailscale.exe', 'C:\\Program Files (x86)\\Tailscale\\tailscale.exe']) || 'tailscale';
 async function tail(port) {

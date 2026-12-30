@@ -10,13 +10,20 @@ if (CARD === 'claude') {
   const ask = async () => { if (await window.live.ask(input.value)) { input.value = ''; input.blur(); } };
   input.onkeydown = (e) => { if (e.key === 'Enter') ask(); if (e.key === 'Escape') input.blur(); };
   const pickB = el('button', 'pick', el('span', '', el('small', '', 'Work on'), pick), sprite('down', 3, '#f0eee6')); pickB.onclick = () => window.live.project(); callB.onclick = () => window.live.call();
-  show(el('div', 'top', sprite('bubble', 7), el('div', 't', h1, h2)), el('div', 'askrow', input, btn('Ask', 'hot', ask)), el('div', 'two', pickB, callB), el('div', 'status', dot, text));
+  const hello = el('div', 't', h1, h2), talkQ = el('h1', 'm'), talkS = el('div', 'sub'), talk = el('div', 't', talkQ, talkS), out = el('pre', 'nodrag said'), field = el('div', 'field', out), two = el('div', 'two', pickB, callB);
+  const stopB = btn('Stop', '', () => window.live.askStop()), newB = btn('New chat', '', () => { window.live.askClear(); input.focus(); }), after = el('div', 'row', stopB, newB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
+  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, el('div', 'status', dot, text));
+  // While Claude works the card shows its steps, then the answer. Nothing opens anywhere else.
+  const chat = (a) => {
+    A = a; for (const x of [talk, field, after]) x.hidden = !a; for (const x of [hello, two]) x.hidden = !!a; input.placeholder = a ? 'Ask a follow-up' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
+    talkQ.textContent = a.q; talkS.textContent = a.state; stopB.hidden = !a.busy; const t = a.busy ? [a.job ? a.text : '', ...a.steps.map((s) => '> ' + s)].filter(Boolean).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
+  };
   const draw = (m) => {
-    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; pick.textContent = m.project; text.textContent = m.status; const live = m.call === 'live';
-    dot.className = 'dot ' + (live ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
+    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; pick.textContent = m.project; text.textContent = !A ? m.status : A.job ? (A.busy ? 'Agents are on it. ' : '') + 'Nothing is sent without your yes' : A.busy ? 'Claude Code is on it' : 'It remembers this chat'; const live = m.call === 'live';
+    dot.className = 'dot ' + (live || (A && A.busy) ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
   };
   setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);
-  window.live.onMe(draw); document.fonts.ready.then(() => window.live.me()).then(draw);
+  chat(null); window.live.onMe(draw); if (window.live.onAsk) { window.live.onAsk(chat); window.live.askNow().then(chat); } document.fonts.ready.then(() => window.live.me()).then(draw);
 }
 
 if (CARD === 'music') {
