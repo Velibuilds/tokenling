@@ -1,0 +1,114 @@
+'use strict';
+// Gives a task to Claude Code and carries it through: plan, work, QA, then your yes.
+// The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve,
+// and even then only that branch is pushed, never main.
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const { git, isDir, toolText } = require('./projects');
+const LOOK = ['Read', 'Glob', 'Grep', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git status *)'];
+const CHECK = ['Bash(npm ci)', 'Bash(npm run build *)', 'Bash(npm run build)', 'Bash(npm run lint)', 'Bash(npm run typecheck)', 'Bash(npm test)', 'Bash(npm run test)', 'Bash(yarn install --frozen-lockfile)', 'Bash(yarn build)', 'Bash(yarn lint)', 'Bash(yarn test)', 'Bash(yarn tsc --noEmit)', 'Bash(npx tsc --noEmit)', 'Bash(flutter analyze)', 'Bash(flutter test)', 'Bash(pnpm install --frozen-lockfile)', 'Bash(pnpm build)', 'Bash(pnpm lint)', 'Bash(pnpm test)'];
+const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)', 'Bash(git reset *)', 'Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*creds*)', 'Read(**/*credential*)', 'Read(**/*password*)', 'Read(**/*.pem)', 'Edit(**/.env*)', 'WebFetch', 'WebSearch'];
+const SECRET = /(^|\/)(\.env(?!\.example)(\..*)?|.*creds.*|.*credential.*|.*password.*|.*\.pem|.*\.p12|.*\.jks|.*\.keystore|id_rsa.*|.*service-?account.*\.json)$/i;
+const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'task';
+
+class Runner {
+  constructor(root, changed = () => {}) { this.root = root; this.changed = changed; this.live = new Map(); this.max = 2; }
+  file(id) { return path.join(this.root, 'tasks', id + '.json'); }
+  dir(id) { return path.join(this.root, 'tasks', id); }
+  copy(id) { return path.join(this.root, 'work', id); }
+  read(id) { if (!/^[a-z0-9][a-z0-9-]{0,80}$/i.test(id)) throw new Error('No such task'); return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); }
+  save(t, o = {}) { Object.assign(t, o, { updated: new Date().toISOString() }); const f = this.file(t.id); fs.writeFileSync(f + '.new', JSON.stringify(t, null, 2)); fs.renameSync(f + '.new', f); this.changed(); return t; }
+  // Work that was cut off when the app closed is marked, not silently restarted.
+  recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokenling was closed while this was running' }); else if (t.runner && t.stage === 'waiting' && !/^(Committing|Pushing)$/.test(t.step) && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); } catch {} } }
+
+  create({ project, folder, text }) {
+    text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
+    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: text.split('\n')[0].slice(0, 80), ask: text, project, folder, stage: 'heard', agent: '', model: 'Claude', runner: true, step: 'Waiting for a free agent', updated: '' };
+    fs.mkdirSync(this.dir(id), { recursive: true }); this.save(t); this.next(); return t;
+  }
+  next() {
+    if (this.live.size >= this.max) return; let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')).filter((n) => n.endsWith('.json')); } catch { return; }
+    const q = l.map((n) => { try { return this.read(n.slice(0, -5)); } catch { return null; } }).filter((t) => t && t.runner && t.stage === 'heard' && !this.live.has(t.id)).sort((a, b) => a.updated.localeCompare(b.updated));
+    for (const t of q.slice(0, this.max - this.live.size)) this.go(t);
+  }
+  go(t, note) {
+    const job = { stop: false, child: null }; this.live.set(t.id, job);
+    this.carry(t, job, note).catch((e) => { this.save(t, job.stop ? { stage: 'stopped', step: 'You stopped it' } : { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); }).finally(() => { this.live.delete(t.id); this.changed(); this.next(); });
+  }
+  stop(id) { const j = this.live.get(id); if (!j) return false; j.stop = true; if (j.child) j.child.kill(); return true; }
+  stopAll() { for (const id of this.live.keys()) this.stop(id); }
+
+  async carry(t, job, note) {
+    const wd = this.copy(t.id), check = () => { if (job.stop) throw new Error('stopped'); };
+    if (!isDir(wd)) {
+      this.save(t, { stage: 'planned', agent: 'Planner', step: 'Making a safe copy of the project' }); fs.mkdirSync(path.dirname(wd), { recursive: true });
+      t.base = await git(t.folder, ['rev-parse', 'HEAD']); t.branch = 'tokenling/' + t.id; await git(t.folder, ['worktree', 'add', '-b', t.branch, wd, t.base], 120000); check();
+    }
+    const plan = path.join(this.dir(t.id), 'PLAN.md');
+    if (!fs.existsSync(plan)) {
+      this.save(t, { stage: 'planned', agent: 'Planner', step: 'Reading the project' });
+      const r = await this.claude(t, job, wd, 'dontAsk', LOOK, 25, `Plan this task for this project. Do not change anything.\n\nTask:\n${t.ask}\n\nRead the project's own rules first (CLAUDE.md or AGENTS.md). Answer with a short plan in Markdown: the goal, the files to change, the steps, how to check it works, and anything unclear with the choice you made.\n\nOnly if there is a real choice between two or more good ways, where picking wrong would be costly to undo, add one last line "COUNCIL: " followed by the choice in one or two sentences. Most tasks do not need this.`); check();
+      const ask = r.text.match(/^\s*COUNCIL:\s*(.+)$/m); fs.writeFileSync(plan, ask ? r.text.replace(/^\s*COUNCIL:.*$/m, '').trim() + '\n\n## What the council decided\n\n' + (await this.council(t, job, wd, ask[1].trim(), r.text)) : r.text); check();
+    }
+    for (let round = 0, fix = note; ; round++) {
+      this.save(t, { stage: 'working', agent: 'Builder', step: fix ? 'Fixing what was asked' : 'Starting on the plan' });
+      const w = await this.claude(t, job, wd, 'acceptEdits', [...LOOK, 'Edit', 'Write', ...CHECK], 80, `Do this task in this project.\n\nTask:\n${t.ask}\n\nPlan:\n${fs.readFileSync(plan, 'utf8')}\n${fix ? `\nThe work so far is already in this folder. Change this now:\n${fix}\n` : ''}\nFollow the project's own rules. Change only what the task needs. Do not commit or push. Finish with two or three plain sentences saying what changed for someone using it.`); check();
+      t.summary = w.text.slice(-1200); const changes = await this.changes(wd); if (!changes.length) return void this.save(t, { stage: 'done', agent: '', step: 'Nothing needed changing. ' + w.text.slice(0, 200) });
+      this.save(t, { stage: 'qa', agent: 'QA', step: 'Checking the work' });
+      const q = await this.claude(t, job, wd, 'dontAsk', [...LOOK, ...CHECK], 40, `You are QA. Someone else did this work and you have not seen it before. Do not change any files.\n\nTask:\n${t.ask}\n\nThe plan was:\n${fs.readFileSync(plan, 'utf8')}\n\nLook at the changes with git diff and git status. Review twice, in this order. First, only against the task and plan: is everything asked for there, and nothing extra? Then the quality: do they follow the project's rules, read clearly, hold up on mobile and with Arabic if there is a screen, and that lint, types, tests and build pass where the project has them. Say which checks you ran and which you could not.\n\nEnd with one line, exactly "VERDICT: PASS" or "VERDICT: FAIL", and before it a short list of what you found.`); check();
+      fs.writeFileSync(path.join(this.dir(t.id), `QA-${round + 1}.md`), q.text); const pass = /VERDICT:\s*PASS\s*$/i.test(q.text.trim());
+      if (pass || round >= 1) return this.askYou(t, changes, pass, q.text); fix = 'QA found these problems:\n' + q.text;
+    }
+  }
+  // For a hard choice: three advisors who can't see each other's answers, then one who decides and says who disagreed.
+  async council(t, job, wd, question, plan) {
+    this.save(t, { agent: 'Council', step: 'Three advisors on: ' + question.slice(0, 80) }); const kids = new Set(), one = (extra) => { const j = {}; kids.add(j); return this.claude(null, j, wd, 'dontAsk', LOOK, 12, extra); };
+    Object.defineProperty(job, 'child', { configurable: true, get: () => ({ kill: () => kids.forEach((k) => k.child && k.child.kill()) }), set: () => {} });
+    try {
+      const seats = [['Skeptic', 'Question the premise. What if neither option is needed, or the simplest thing is enough?'], ['Pragmatist', 'Care about what ships soonest, is easiest to look after and suits the people using it.'], ['Critic', 'Look for how each option breaks: edge cases, data loss, security, cost later.']];
+      const said = await Promise.all(seats.map(async ([n, how]) => [n, (await one(`You are the ${n} on a council of advisors. ${how}\n\nThe choice:\n${question}\n\nThe task:\n${t.ask}\n\nLook at the project only as far as you need to. Give your pick, your best reason and the biggest risk, in under 120 words.`)).text])); if (job.stop) throw new Error('stopped');
+      this.save(t, { step: 'The council is deciding' }); const text = said.map(([n, x]) => `### ${n}\n${x}`).join('\n\n');
+      const end = (await one(`You chair a council. Decide this choice.\n\nThe choice:\n${question}\n\nThe task:\n${t.ask}\n\nThe first plan:\n${plan}\n\nThe advisors, who did not see each other:\n${text}\n\nWrite: the decision in one sentence, why, the strongest disagreement and how the plan should handle it. Under 150 words. Do not just count votes.`)).text;
+      fs.writeFileSync(path.join(this.dir(t.id), 'COUNCIL.md'), `# ${question}\n\n${text}\n\n### Decision\n${end}\n`); t.council = end.replace(/[#*]/g, '').trim().slice(0, 400);
+      try { const id = 'council-' + t.id.slice(-60); fs.writeFileSync(path.join(this.root, 'decisions', id + '.json'), JSON.stringify({ id, text: t.council.split(/(?<=[.!?])\s/)[0].slice(0, 120), status: 'active', project: t.project, by: 'Council', updated: new Date().toISOString() }, null, 2)); } catch {}
+      return end;
+    } finally { delete job.child; }
+  }
+  async changes(wd) { return (await git(wd, ['status', '--porcelain', '--untracked-files=all'])).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').pop()); }
+  async askYou(t, changes, pass, qa) {
+    const d = path.join(this.root, 'approvals');
+    fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
+    const remote = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => '');
+    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: (remote ? 'Commit and push: ' : 'Commit: ') + t.title, kind: 'Code', project: t.project, detail: `${changes.length} file${changes.length === 1 ? '' : 's'} changed on its own branch. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${t.summary.slice(0, 260)}`, more: `${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
+  }
+  // Called after you answer on a card or on your phone.
+  async answered(id) {
+    let a; try { a = JSON.parse(fs.readFileSync(path.join(this.root, 'approvals', 'answered', id + '.json'), 'utf8')); } catch { return; } let t; try { t = this.read(id); } catch { return; } if (!t.runner || t.stage !== 'waiting') return;
+    if (a.answer === 'no') return void this.save(t, { stage: 'stopped', step: 'You said no. The work is kept on your computer, nothing was pushed.' });
+    if (a.answer === 'change') { this.save(t, { stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); return this.go(t, a.note); }
+    const wd = this.copy(id);
+    try {
+      const now = await this.changes(wd); if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
+      const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
+      this.save(t, { step: 'Committing' }); await git(wd, ['add', '-A']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000);
+      const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return void this.save(t, { stage: 'done', step: 'Committed on ' + t.branch + '. This project has no online copy to push to.' });
+      this.save(t, { step: 'Pushing' }); await git(wd, ['push', '-u', 'origin', t.branch], 300000); const g = url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/);
+      this.save(t, { stage: 'done', step: 'Pushed to ' + t.branch, link: g ? `https://github.com/${g[1]}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' });
+      await git(t.folder, ['worktree', 'remove', wd], 60000).catch(() => {});
+    } catch (e) { this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }); }
+  }
+  static exe() { const l = [process.env.TOKENLING_CLAUDE, path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')]; return l.find((p) => p && fs.existsSync(p)) || 'claude'; }
+  // One Claude Code run without a window. No connected apps (mail, calendar, drive) are available to it.
+  claude(t, job, cwd, mode, allow, turns, prompt, resume) {
+    return new Promise((ok, no) => {
+      const env = { ...process.env }; for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'ELECTRON_RUN_AS_NODE']) delete env[k];
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode, '--max-turns', String(turns), '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--allowedTools', allow.join(','), '--disallowedTools', NEVER.join(',')]; if (resume) args.push('--resume', resume);
+      const c = spawn(Runner.exe(), args, { cwd, env, windowsHide: true }); if (job) job.child = c; let buf = '', err = '', res = null; const log = t && fs.createWriteStream(path.join(this.dir(t.id), 'log.jsonl'), { flags: 'a' });
+      const time = setTimeout(() => { err = 'It took too long'; c.kill(); }, 45 * 6e4); c.stdout.setEncoding('utf8'); c.stdin.on('error', () => {}); c.stdin.end(prompt);
+      c.stdout.on('data', (d) => { if (log) log.write(d); buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let e; try { e = JSON.parse(l); } catch { continue; } if (e.type === 'result') res = e; else if (t && e.type === 'assistant' && e.message && Array.isArray(e.message.content)) { const u = e.message.content.find((x) => x.type === 'tool_use'); if (u && Date.now() - (this.at || 0) > 700) { this.at = Date.now(); this.save(t, { step: toolText(u) }); } } } });
+      c.stderr.on('data', (d) => { err = (err + d).slice(-500); });
+      c.on('error', (e) => { clearTimeout(time); no(new Error(e.code === 'ENOENT' ? 'Claude Code wasn’t found on this computer' : e.message)); });
+      c.on('close', (code) => { clearTimeout(time); if (log) log.end(); if (job) job.child = null; if (res && !res.is_error && typeof res.result === 'string') ok({ text: res.result, session: res.session_id }); else no(new Error(String((res && (res.result || res.subtype)) || err || 'Claude Code ended early (' + code + ')').trim())); });
+    });
+  }
+}
+module.exports = { Runner, SECRET, LOOK };

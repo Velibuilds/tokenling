@@ -1,0 +1,16 @@
+{
+  "name": "tokenling",
+  "version": "0.3.0",
+  "description": "Pixel desktop cards for your coding agents. They plan, build and check. You say yes.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "test": "node test/store.test.js && node test/engine.test.js",
+    "ui": "node rust/ui.js"
+  },
+  "devDependencies": {
+    "electron": "^39.8.10"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,13 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, d) => cb(d));
+contextBridge.exposeInMainWorld('live', {
+  get: () => ipcRenderer.invoke('get'), answer: (id, choice, note) => ipcRenderer.invoke('answer', id, choice, note),
+  demo: (v) => ipcRenderer.invoke('demo', v), openFolder: () => ipcRenderer.send('open'), height: (h) => ipcRenderer.send('height', h),
+  me: () => ipcRenderer.invoke('me'), usage: () => ipcRenderer.invoke('usage'),
+  ask: (q) => ipcRenderer.invoke('ask', q), project: () => ipcRenderer.send('project'), call: () => ipcRenderer.send('call'),
+  media: (c) => ipcRenderer.send('media', c), openProject: (p) => ipcRenderer.send('open-project', p),
+  task: (p, d, t) => ipcRenderer.invoke('task', p, d, t), stopTask: (id) => ipcRenderer.invoke('stop-task', id), openLink: (u) => ipcRenderer.send('open-link', u), openOrca: () => ipcRenderer.send('open-orca'),
+  phone: () => ipcRenderer.invoke('phone'), phoneStep: () => ipcRenderer.send('phone-step'), removeDevice: (id) => ipcRenderer.send('remove-device', id), onPhone: on('phone'),
+  onData: on('data'), onMe: on('me'), onMedia: on('media'), onUsage: on('usage'),
+});

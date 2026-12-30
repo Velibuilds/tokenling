@@ -1,0 +1,3 @@
+use std::{env, fs, path::Path};
+fn walk(d: &Path, root: &Path, out: &mut String) { for e in fs::read_dir(d).unwrap().flatten() { let p = e.path(); if p.is_dir() { walk(&p, root, out) } else { out.push_str(&format!("({:?}, include_str!({:?})),", p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"), p.canonicalize().unwrap())); } } }
+fn main() { println!("cargo:rerun-if-changed=demo"); let mut s = String::from("["); walk(Path::new("demo"), Path::new("demo"), &mut s); s.push(']'); fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("demo.rs"), s).unwrap(); tauri_build::build() }

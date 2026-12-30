@@ -1,0 +1,12 @@
+'use strict';
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), s = require('../src/store');
+const r = fs.mkdtempSync(path.join(os.tmpdir(), 'lb-')); s.ensure(r);
+const w = (p, o) => fs.writeFileSync(path.join(r, p), typeof o === 'string' ? o : JSON.stringify(o));
+w('tasks/a.json', { id: 'a', title: 'A', stage: 'working' }); w('tasks/b.json', '{half'); w('tasks/c.json', { id: 'x', title: 'wrong name' }); w('tasks/d.json', { id: 'd', stage: 'odd' });
+w('approvals/waiting/one.json', { id: 'one', title: 'Send?' }); w('approvals/waiting/two.json', { id: 'two', title: 'Push?', urgent: true });
+let a = s.readAll(r);
+assert.equal(a.tasks.length, 2); assert.deepEqual([...a.bad].sort(), ['b.json', 'c.json', 'd.json']); assert.equal(a.approvals[0].id, 'two');
+s.answer(r, 'one', 'approve'); assert.equal(s.readAll(r).approvals.length, 1); assert.equal(JSON.parse(fs.readFileSync(path.join(r, 'approvals/answered/one.json'))).answer, 'approve');
+assert.throws(() => s.answer(r, '../two', 'approve')); assert.throws(() => s.answer(r, 'two', 'change', ' ')); assert.throws(() => s.answer(r, 'one', 'no')); assert.throws(() => s.answer(r, 'two', 'delete'));
+assert.equal(s.readAll(r).approvals.length, 1); assert.deepEqual(s.readAll(path.join(r, 'nothing')).tasks, []);
+console.log('All checks passed');

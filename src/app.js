@@ -1,0 +1,68 @@
+'use strict';
+const CARD = new URLSearchParams(location.search).get('card') || 'yes', box = document.getElementById('in');
+const NAMES = { heard: 'Heard', planned: 'Planned', working: 'Working', qa: 'QA', waiting: 'Your yes', done: 'Done' };
+let S, at = 0, editing = null, draft = '', flash = '', more = '', moreText = '', busy = false, tick = 0, lastH = 0, shown = '';
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const el = (t, c, ...kids) => { const e = document.createElement(t); if (c) e.className = c; kids.forEach((k) => k != null && k !== '' && e.append(k)); if (/^(H1|H2|P|B|SMALL)$/.test(e.tagName) || c === 'sub') e.dir = 'auto'; return e; };
+const btn = (label, c, fn, name) => { const b = el('button', c, label); b.onclick = fn; b.disabled = busy; if (name) b.setAttribute('aria-label', name); return b; };
+const ago = (d) => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return !Number.isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
+const join = (...a) => a.filter(Boolean).join(' · ');
+const head = (s, a, b, extra) => el('div', 'top', sprite(s, 7), el('div', 't', a, b), extra);
+const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text));
+const demoNote = () => (S.demo ? 'Demo, made-up work' : '');
+
+async function reply(id, choice, note) {
+  if (busy) return; busy = true; render();
+  const r = await window.live.answer(id, choice, note); busy = false;
+  if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else flash = r.error;
+  setTimeout(() => { flash = ''; render(); }, 5000); S = await window.live.get(); render();
+}
+// Agents we started, plus every Claude Code chat that is busy on this computer.
+const busyNow = (s) => [...s.tasks.filter((t) => t.stage === 'working' || t.stage === 'qa' || (t.runner && t.stage === 'planned')), ...(s.chats || []).filter((c) => c.state === 'working').map((c) => ({ title: c.title, step: c.step, project: c.project, agent: 'your chat', model: 'Claude Code', updated: new Date(c.at).toISOString() }))];
+const views = {
+  yes() {
+    const l = S.approvals, n = l.length; at = n ? at % n : 0; const a = l[at];
+    if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), note('', flash || demoNote() || 'Your yes will be asked for here')];
+    const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
+      el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''))];
+    if (editing === a.id) {
+      const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = 'What should change?'; t.setAttribute('aria-label', 'What should change?'); t.oninput = () => { draft = t.value; };
+      t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
+      out.push(t, el('div', 'row', btn('Send change', 'hot', () => reply(a.id, 'change', draft)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
+    } else {
+      const r = el('div', 'row', btn('Approve', 'hot', () => reply(a.id, 'approve', '')), btn('Change it', '', () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }), btn('No', '', () => reply(a.id, 'no', '')));
+      if (a.more) out.push(el('div', 'row', btn(more === a.id ? 'Close details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
+      if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
+    }
+    out.push(note(a.urgent ? 'on' : 'ok', flash || join(n > 1 ? `${at + 1} of ${n}` : '', a.project, a.kind, a.urgent ? 'urgent' : '', S.demo ? 'demo' : ''))); return out;
+  },
+  work() {
+    const w = busyNow(S), eq = el('div', 'eq'); for (let i = 0; i < 8; i++) eq.append(el('i'));
+    const f = w[0], out = [head('bot', el('h1', 'm', f ? f.title : 'Nobody working'), el('div', 'sub', f ? f.step || '' : 'Agents show up here'), eq)];
+    if (f) out[0].querySelector('.t').append(el('div', 'sub', join(f.project, f.agent, f.model)));
+    out.push(el('div', 'line', ...S.stages.map((k) => { const n = S.tasks.filter((t) => t.stage === k).length, b = el('div', 'bar'); for (let i = 0; i < 4; i++) b.append(el('i')); return el('div', 'st' + (n ? ' has' : ''), b, el('b', '', String(n)), el('span', '', NAMES[k])); })));
+    if (f && f.runner) out.push(el('div', 'row', btn('Stop this one', '', () => window.live.stopTask(f.id)))); const cut = !f && S.tasks.find((t) => t.stage === 'stopped' && Date.now() - Date.parse(t.updated) < 864e5); if (cut) out.push(el('div', 'field', el('h2', '', cut.title), el('p', '', cut.step)));
+    if (w.length > 1) out.push(el('div', 'list', ...w.slice(1, 2).map((t) => el('div', 'li one', el('b', '', t.title), el('small', '', join(t.project, t.agent))))));
+    out.push(note(w.length ? 'on' : '', join(!w.length ? 'Waiting for work' : w.length === 1 ? '1 agent working' : w.length + ' agents working', w.length > 2 ? w.length - 2 + ' not shown' : '', f && ago(f.updated), S.demo ? 'demo' : ''))); return out;
+  },
+  notes() {
+    const W = { active: 'in force', trial: 'trying first', next: 'next to try' }, d = S.decisions.filter((x) => x.status !== 'replaced');
+    const jobs = S.health.map((j) => [j.ok, join(j.name + (j.ok ? ' ran' : ' needs a look'), !j.ok && j.note ? j.note : ago(j.last))]); if (S.bad.length) jobs.unshift([false, 'Can’t read: ' + S.bad.join(', ')]); jobs.sort((x, y) => x[0] - y[0]);
+    const out = [head('book', el('h1', 'm', d.length ? 'What we decided' : 'No decisions yet'), el('div', 'sub', d.length > 2 ? 'Latest 2 of ' + d.length : d.length ? 'Newest first' : 'They land here after a meeting'))];
+    if (d.length) out.push(el('div', 'list', ...d.slice(0, 2).map((x) => el('div', 'li one', el('b', '', x.text), el('small', '', W[x.status] || x.status)))));
+    const bad = jobs.filter((j) => !j[0]); out.push(note(!jobs.length ? '' : bad.length ? 'on' : 'ok', !jobs.length ? 'No jobs have reported yet' : bad.length ? join(bad[0][1], bad.length > 1 ? '+' + (bad.length - 1) + ' more' : '') : jobs.length + ' jobs running fine')); return out;
+  },
+};
+function bars() { const on = S && busyNow(S).length > 0; document.querySelectorAll('.eq i').forEach((b, i) => { const h = [30, 50, 40, 60, 30, 50, 20, 40][i]; b.style.height = (on ? Math.max(10, Math.round((h * (calm ? 1 : Math.abs(Math.sin(tick * 0.35 + i * 1.7)))) / 10) * 10) : 10) + 'px'; }); }
+function render() {
+  if (!S) return; if (editing && !S.approvals.some((a) => a.id === editing)) { editing = null; draft = ''; } if (editing) at = S.approvals.findIndex((a) => a.id === editing);
+  const n = document.getElementById('note'), sel = n && document.activeElement === n ? [n.selectionStart, n.selectionEnd] : null;
+  const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = document.getElementById('note'); if (sel && m) { m.focus(); m.setSelectionRange(...sel); }
+  fit();
+}
+const take = (d) => { S = d; const k = JSON.stringify({ ...d, at: 0 }); if (k !== shown) { shown = k; render(); } };
+function fit() { const h = document.getElementById('card').offsetHeight + 10; if (h !== lastH) { lastH = h; window.live.height(h); } }
+if (views[CARD]) {
+  window.live.onData(take); document.fonts.ready.then(() => window.live.get()).then(take);
+  if (CARD === 'work') setInterval(() => { tick++; bars(); }, 100); setInterval(() => { if (!editing) render(); }, 30000);
+}

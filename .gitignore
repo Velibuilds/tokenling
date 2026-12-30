@@ -1,0 +1,8 @@
+node_modules/
+rust/ui/
+rust/app/target/
+rust/app/gen/
+*.log
+.env*
+.DS_Store
+Thumbs.db

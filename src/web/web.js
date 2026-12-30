@@ -1,0 +1,12 @@
+'use strict';
+// On a phone or tablet the cards talk to the PC through this instead of the desktop app.
+if (!window.live) {
+  document.documentElement.classList.add('web'); const subs = {}, last = {};
+  const post = async (p, a) => { const r = await fetch('/api/' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(a || {}) }); if (r.status === 401) { top.location.reload(); throw new Error('Pair first'); } return r.json(); };
+  const on = (ch) => (cb) => { (subs[ch] = subs[ch] || []).push(cb); if (last[ch]) cb(last[ch]); };
+  window.addEventListener('message', (e) => { if (e.origin !== location.origin || !e.data || !e.data.ch) return; last[e.data.ch] = e.data.d; (subs[e.data.ch] || []).forEach((f) => f(e.data.d)); });
+  window.live = { get: () => post('get'), answer: (id, choice, text) => post('answer', { id, choice, note: text }), demo: () => Promise.resolve(), openFolder: () => {}, height: (h) => parent.postMessage({ height: h, card: new URLSearchParams(location.search).get('card') }, location.origin),
+    me: () => post('me'), usage: () => post('usage'), ask: async (q) => { window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener'); return true; }, project: () => {}, call: () => {}, media: (c) => post('media', { c }), openProject: () => {},
+    task: (project, dir, text) => post('task', { project, dir, text }), stopTask: (id) => post('stop', { id }), openLink: (u) => window.open(u, '_blank', 'noopener'), openOrca: () => post('orca'), talk: (project, text) => post('talk', { project, text }), endTalk: () => post('endtalk'),
+    phone: () => Promise.resolve({}), phoneStep: () => {}, removeDevice: () => {}, onData: on('data'), onMe: on('me'), onMedia: on('media'), onUsage: on('usage'), onPhone: on('phone') };
+}

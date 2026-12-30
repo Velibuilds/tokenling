@@ -1,0 +1,62 @@
+'use strict';
+// The project cards: which folders belong to each, what git says, and what Claude is doing in them right now.
+const fs = require('fs'), os = require('os'), path = require('path'), { execFile } = require('child_process');
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const CHATS = path.join(os.homedir(), '.claude', 'projects');
+const file = (root) => path.join(root, 'projects', 'projects.json');
+// First start: the four git projects you used Claude Code in most recently. After that the file is yours to edit.
+function guess() {
+  const seen = new Map(); let dirs = []; try { dirs = fs.readdirSync(CHATS, { withFileTypes: true }); } catch { return []; }
+  for (const d of dirs) if (d.isDirectory()) { let best = null; try { for (const n of fs.readdirSync(path.join(CHATS, d.name))) if (n.endsWith('.jsonl')) { const f = path.join(CHATS, d.name, n), t = fs.statSync(f); if (!best || t.mtimeMs > best.at) best = { f, at: t.mtimeMs, size: t.size }; } } catch { continue; }
+    const m = best && tail(best.f, best.size, 262144).match(/"cwd":\s*"((?:[^"\\]|\\.)*)"/); if (!m) continue; let c; try { c = JSON.parse('"' + m[1] + '"'); } catch { continue; } if (isDir(path.join(c, '.git')) && (seen.get(c) || 0) < best.at) seen.set(c, best.at); }
+  const used = new Set(); return [...seen].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => { let id = path.basename(c).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (used.has(id)) id += '-2'; used.add(id); return { id, name: path.basename(c), folders: [c] }; });
+}
+function load(root) {
+  let l = null; try { l = JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code !== 'ENOENT') return []; }
+  if (!Array.isArray(l)) { l = guess(); if (l.length) try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify(l, null, 2), { flag: 'wx' }); } catch {} }
+  return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).slice(0, 4).map((p) => ({ ...p, name: p.name || p.id }));
+}
+// Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
+const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim().split('\n').pop())) : ok(String(out).trimEnd()))));
+async function info(dir) {
+  if (!isDir(dir)) return { dir, name: path.basename(dir.replace(/\\/g, '/')), missing: true };
+  const o = { dir, name: path.basename(dir) };
+  if (!fs.existsSync(path.join(dir, '.git'))) return { ...o, nogit: true };
+  try {
+    const [st, log] = [await git(dir, ['status', '--porcelain', '--branch']), await git(dir, ['log', '-1', '--format=%cI%n%s']).catch(() => '')], l = st.split('\n');
+    o.branch = l[0].replace(/^## (No commits yet on )?/, '').split('...')[0]; o.changes = l.length - 1; [o.when, o.last] = log.split('\n');
+  } catch (e) { o.error = e.message; }
+  return o;
+}
+
+// ---- Claude Code chats that are open now, read from the end of each chat file
+const seen = new Map();
+const words = (s) => String(s || '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const TOOL = { Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Looking for files', Bash: 'Running', PowerShell: 'Running', WebSearch: 'Searching the web', WebFetch: 'Reading a page', Task: 'Asking a helper', Agent: 'Asking a helper', TodoWrite: 'Planning' };
+function toolText(t) { const i = t.input || {}, f = i.file_path || i.path; return ((TOOL[t.name] || 'Using ' + String(t.name).replace(/^mcp__/, '').replace(/__/g, ' ')) + ' ' + (f ? path.basename(String(f).replace(/\\/g, '/')) : i.description || i.pattern || '')).trim().slice(0, 90); }
+function tail(f, size, n) { const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(Math.min(n, size)); fs.readSync(fd, b, 0, b.length, size - b.length); return b.toString('utf8'); } finally { fs.closeSync(fd); } }
+function readChat(f, st) {
+  const l = tail(f, st.size, 262144).split('\n'), o = { id: path.basename(f, '.jsonl'), at: st.mtimeMs, title: '', step: '', state: 'working' }; let done = false;
+  for (let i = l.length - 1; i >= 0; i--) {
+    let e; try { e = JSON.parse(l[i]); } catch { continue; } if (e.isSidechain) return null; if (e.cwd && !o.cwd) o.cwd = e.cwd;
+    if (!o.title && (e.aiTitle || e.customTitle)) o.title = words(e.customTitle || e.aiTitle);
+    const m = e.message, c = m && (Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]); if (!c) continue;
+    if (!done && (e.type === 'assistant' || e.type === 'user')) { done = true; const t = c.find((x) => x.type === 'tool_use'), x = c.find((y) => y.type === 'text'); if (e.type === 'assistant') { if (t) o.step = toolText(t); else if (x) { o.step = words(x.text).slice(0, 140); if (m.stop_reason !== 'tool_use') o.state = 'waiting'; } } }
+    if (!o.step && e.type === 'assistant') { const t = c.find((x) => x.type === 'tool_use'); if (t) o.step = toolText(t); }
+    if (!o.ask && e.type === 'user' && !e.isMeta) { const x = c.find((y) => y.type === 'text' && words(y.text)); if (x) o.ask = words(x.text).slice(0, 90); }
+    if (o.title && o.ask && o.step && o.cwd) break;
+  }
+  o.title = (o.title || o.ask || 'Claude Code chat').slice(0, 90); return o;
+}
+function chats(now = Date.now()) {
+  const out = []; let dirs = []; try { dirs = fs.readdirSync(CHATS, { withFileTypes: true }); } catch { return out; }
+  for (const d of dirs) if (d.isDirectory()) { let fsx = []; try { fsx = fs.readdirSync(path.join(CHATS, d.name)); } catch { continue; }
+    for (const n of fsx) if (n.endsWith('.jsonl') && !n.startsWith('agent-')) { const f = path.join(CHATS, d.name, n); let st; try { st = fs.statSync(f); } catch { continue; } if (now - st.mtimeMs > 2 * 36e5) { seen.delete(f); continue; }
+      let c = seen.get(f); if (!c || c.size !== st.size) { try { c = { size: st.size, o: readChat(f, st) }; } catch { continue; } seen.set(f, c); }
+      if (!c.o) continue; const o = { ...c.o }; if (o.state === 'working' && now - o.at > 6 * 6e4) o.state = 'quiet'; out.push(o); } }
+  return out.sort((a, b) => b.at - a.at);
+}
+const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
+const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
+module.exports = { load, info, git, chats, inside, isDir, words, toolText };
