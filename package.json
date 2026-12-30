@@ -6,7 +6,7 @@
   "scripts": {
     "start": "electron .",
     "demo": "electron . --demo",
-    "test": "node test/store.test.js && node test/ask.test.js && node test/orca.test.js && node test/engine.test.js",
+    "test": "node test/store.test.js && node test/ask.test.js && node test/meetings.test.js && node test/orca.test.js && node test/engine.test.js",
     "ui": "node rust/ui.js"
   },
   "devDependencies": {

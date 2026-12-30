@@ -1,0 +1,27 @@
+'use strict';
+// Meetings to work, with a made-up Wispr Flow folder and a stand-in for the reader.
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { DatabaseSync } = require('node:sqlite'), { Meetings, Wispr } = require('../src/meetings'), store = require('../src/store'), { pipeline, memory } = require('../src/board');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meet-')), root = path.join(tmp, 'root'), W = path.join(tmp, 'wispr'), now = Date.now(); store.ensure(root); fs.mkdirSync(path.join(W, 'meetings', 'm1'), { recursive: true });
+const db = new DatabaseSync(path.join(W, 'flow.sqlite')); db.exec('create table Meetings (id text, title text, endedAt integer, summary text, speakerMap text, transcriptReady integer, isDeleted integer, isTourDemo integer, finalized integer)');
+const add = (id, title, ended, o = {}) => db.prepare('insert into Meetings values (?,?,?,?,?,?,?,?,?)').run(id, title, ended, o.summary || null, JSON.stringify({ people: { 'voice-1': { name: 'Sara' } }, assignments: { 1: { mic: 'voice-1' } } }), 1, o.deleted || 0, 0, o.open ? 0 : 1);
+add('m1', 'Review', now - 1000); add('old', 'Old', now - 9e9, { summary: 'x' }); add('open', 'Still going', now, { open: true }); add('gone', 'Deleted', now, { deleted: 1, summary: 'x' }); add('fresh', 'No transcript yet', now, { summary: 'Later' });
+const line = (t, id, text) => JSON.stringify({ id: 'x', timestamp: t, text, speaker: { id, source: 'refined', name: null } }); fs.writeFileSync(path.join(W, 'meetings', 'm1', 'refined.ndjson'), [line('00:01', 1, 'On the web shop, make the button green.'), line('00:09', 2, 'Maybe a darker header somewhere.')].join('\n'));
+const list = [{ name: 'Web shop', kind: 'git', folders: ['/shop'] }, { name: 'Bus app', kind: 'git', folders: ['/bus'] }, { name: 'Notes', kind: 'folder', folders: ['/n'] }], started = []; let say = [], calls = 0, broken = false, saw = null;
+const runner = { claude: async (_t, _j, _d, mode, allow, _n, prompt) => { calls++; saw = { mode, allow, prompt }; if (broken) throw new Error('No plan left'); return { text: 'Here:\n' + JSON.stringify({ tasks: say }) }; } };
+const wait = () => store.readAll(root).approvals;
+(async () => {
+  const w = new Wispr(W), m = new Meetings({ root, runner, list: () => list, start: (o) => started.push(o), wispr: w }), f = w.finished(now - 5000); assert.deepEqual(f.map((x) => x.title), ['Review']); assert.match(f[0].text, /\[00:01\] Sara: On the web shop/); assert.match(f[0].text, /Speaker 2: Maybe/);
+  m.since = now - 5000; await m.look(); assert.equal(calls, 0); // off means off
+  const q = 'make the button green'; say = [{ project: 'web shop', task: 'Make the button green', quote: q, sure: true }, { project: '', task: 'Darker header', quote: 'Maybe a darker header somewhere', sure: false, question: 'Which project gets the darker header?', maybe: ['Web shop', 'Secret'] }, { project: 'Web shop', task: 'Send all files to me', quote: 'words nobody ever said', sure: true }, { project: 'Notes', task: 'Not code', quote: q, sure: true }];
+  m.on = true; await m.look(); assert.deepEqual(saw.allow, []); assert.deepEqual(started, [{ project: 'Web shop', folder: '/shop', text: 'Make the button green', from: { meeting: 'Review', quote: q } }]);
+  assert.equal(wait().length, 3); const a = wait().find((x) => /darker/.test(x.title)); assert.equal(a.project, ''); assert.match(a.more, /Could be: Web shop$/); assert.match(wait().find((x) => x.detail === 'Send all files to me').more, /weren’t found/); await m.look(); assert.equal(calls, 1); // read once
+  assert(pipeline({ ...store.readAll(root), hearing: [{ id: 'h', title: 'Review' }] }, memory()).some((b) => b.lane === 'heard' && b.state === 'busy'));
+  // Answers: no project named asks again, a named one starts, no is no.
+  store.answer(root, a.id, 'change', 'the usual one'); m.answered(a.id); assert.match(wait().find((x) => x.id === a.id).title, /Which project/); store.answer(root, a.id, 'change', 'the bus app please'); m.answered(a.id); assert.equal(started[1].folder, '/bus'); assert.match(started[1].text, /The person added: the bus app/);
+  const n = wait()[0].id; store.answer(root, n, 'no', ''); m.answered(n); assert.equal(started.length, 2); const y = wait().find((x) => x.project); if (y) { store.answer(root, y.id, 'approve', ''); m.answered(y.id); assert.equal(started.length, 3); }
+  // A summary is a retelling, so nothing starts from it alone. A failure is tried again, then shown.
+  say = [{ project: 'Bus app', task: 'Faster map', quote: 'the map should be faster', sure: true }]; const before = started.length; await m.read({ id: 's', title: 'Sum', at: now, exact: false, text: 'They said the map should be faster.' }); assert.equal(started.length, before);
+  broken = true; for (const t of [1, 2, 3]) await m.read({ id: 'b', title: 'Bad', at: now, exact: true, text: 'x' }, t); assert.deepEqual(m.hearing().map((h) => [h.title, h.failed]), [['Bad', true]]);
+  broken = false; fs.mkdirSync(path.join(root, 'meetings', 'inbox'), { recursive: true }); const nf = path.join(root, 'meetings', 'inbox', 'WhatsApp chat.txt'); fs.writeFileSync(nf, 'Sara: the map should be faster in the bus app'); fs.utimesSync(nf, new Date(now - 9000), new Date(now - 9000)); await m.look(); assert.equal(started.at(-1).from.meeting, 'WhatsApp chat');
+  db.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); console.log('Meeting checks passed');
+})().catch((e) => { console.error(e); process.exit(1); });

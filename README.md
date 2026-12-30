@@ -59,6 +59,17 @@ Approving is always a button. It can't be done by voice, because speech gets mis
 
 Projects and agents come from [Orca](https://github.com/stablyai/orca). Every project in Orca can be picked on the Claude card. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
 
+### Meetings become work
+
+Right-click the card and switch on **Take work from my meetings**. It is off until you do, and only meetings that end after that are read. When [Wispr Flow](https://wisprflow.ai) finishes a meeting, or a call it recorded on this computer, Claude reads the transcript and picks out the work agreed for your projects.
+
+- Clear work goes down the pipeline by itself, with the words it came from.
+- Anything unsure becomes a question on Your yes. So does everything that comes from a summary only, or whose words aren't in the transcript.
+- Calls, emails, invoices and other things a person has to do are left out.
+- The Claude that reads the meeting has no tools at all. Nothing said in a meeting can commit or push: that still takes your Approve.
+
+The transcript and the list of tasks are kept in `meetings` in the Tokenling folder. Text files you put in `meetings\inbox`, such as notes or an exported WhatsApp chat, are read the same way. Transcripts are sent to Claude to be read, so tell the people you meet.
+
 ### Calls
 
 The microphone is only on from the moment you press the shortcut until you hang up, or after 90 seconds of quiet. Speech is turned into text on your own computer and the sound is never saved or sent. The speech model is downloaded once, about 560 MB with a graphics card. Windows reads the answer out, so a language needs a Windows voice; without one the answer is only on the card.
@@ -76,6 +87,7 @@ The microphone is only on from the moment you press the shortcut until you hang 
 - Everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Agents you start in Orca yourself don't get these rules.
 - Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
+- Work taken from a meeting starts from what other people said. The agent gets a rewritten task and the quote, in the same separate copy and with the same rules.
 - Nothing is sent to the authors. There is no tracking.
 
 ## Phone and tablet
@@ -98,7 +110,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the four parts needs Linux or macOS.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the five parts needs Linux or macOS.
 
 ## Thanks
 

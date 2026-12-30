@@ -2,7 +2,7 @@
 // What is on the screen besides Claude: the pipeline while anything moves, and Your yes while something needs you.
 // mem remembers what was seen and what you closed.
 const BUSY = ['heard', 'planned', 'working', 'qa'], AFTER = { done: 45e3, stopped: 6e5 }, AGENT = 20e3;
-const memory = () => ({ ends: new Map(), lanes: new Map(), agents: new Map(), closed: {} });
+const memory = () => ({ ends: new Map(), lanes: new Map(), agents: new Map(), order: new Map(), closed: {} });
 // One bot per job, in the lane it is in now. Agents you run in Orca yourself walk along with them.
 function pipeline(s, mem, now = Date.now()) {
   const out = [], bot = (id, project, lane, state, step, job) => out.push({ id, project, lane, state, step: String(step || '').slice(0, 160), job: !!job });
@@ -11,10 +11,12 @@ function pipeline(s, mem, now = Date.now()) {
     if (!mem.ends.has(t.id)) continue; if (!mem.ends.get(t.id)) mem.ends.set(t.id, now); // finished before Tokenling started: old news
     if (now - mem.ends.get(t.id) < (AFTER[t.stage] || 0)) bot(t.id, t.project, t.stage === 'done' ? 'done' : mem.lanes.get(t.id) || 'working', t.stage, t.step, true);
   }
+  for (const h of s.hearing || []) bot(h.id, h.title, 'heard', h.failed ? 'stopped' : 'busy', h.failed ? 'Couldn’t read it: ' + h.why : 'Reading the meeting');
+  for (const a of s.approvals) if (!s.tasks.some((t) => t.id === a.id)) bot(a.id, a.project || 'No project yet', 'waiting', 'waiting', a.title);
   for (const c of s.chats || []) if (c.state === 'working') mem.agents.set(c.id, { project: c.project, step: c.step, at: now }); else if (c.state === 'waiting') mem.agents.delete(c.id);
   const needs = s.needs || []; for (const n of needs) { mem.agents.delete(n.id); bot(n.id, n.project, 'waiting', 'waiting', n.title); }
   for (const [id, a] of mem.agents) if (now - a.at < AGENT) bot(id, a.project, a.at === now ? 'working' : 'done', a.at === now ? 'busy' : 'done', a.step); else mem.agents.delete(id);
-  return out;
+  for (const b of out) if (!mem.order.has(b.id)) mem.order.set(b.id, mem.order.size); return out.sort((a, b) => mem.order.get(a.id) - mem.order.get(b.id)); // bots keep their place
 }
 const yesIds = (s) => [...s.approvals, ...(s.needs || [])].map((x) => x.id);
 // A widget you closed stays closed until something new turns up in it.

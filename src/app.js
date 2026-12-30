@@ -28,11 +28,11 @@ const views = {
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
       el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''))];
     if (editing === a.id) {
-      const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
+      const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca || a.ask ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
-      out.push(t, el('div', 'row', btn(a.orca ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
+      out.push(t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', btn('Approve', 'hot', () => reply(a.id, 'approve', '')), btn('Change it', '', () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }), btn('No', '', () => reply(a.id, 'no', '')));
+      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : btn(a.ask ? 'Start it' : 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', a.ask && !a.project ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
       if (a.more) out.push(el('div', 'row', btn(more === a.id ? 'Close details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
     }
