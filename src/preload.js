@@ -6,8 +6,9 @@ contextBridge.exposeInMainWorld('live', {
   demo: (v) => ipcRenderer.invoke('demo', v), openFolder: () => ipcRenderer.send('open'), height: (h) => ipcRenderer.send('height', h),
   me: () => ipcRenderer.invoke('me'), usage: () => ipcRenderer.invoke('usage'),
   ask: (q) => ipcRenderer.invoke('ask', q), askNow: () => ipcRenderer.invoke('ask-now'), askStop: () => ipcRenderer.send('ask-stop'), askClear: () => ipcRenderer.send('ask-clear'), onAsk: on('asked'), project: () => ipcRenderer.send('project'), call: () => ipcRenderer.send('call'),
+  closeMe: () => ipcRenderer.send('close-me'), openYes: () => ipcRenderer.send('open-yes'),
   media: (c) => ipcRenderer.send('media', c), openProject: (p) => ipcRenderer.send('open-project', p),
-  task: (p, d, t) => ipcRenderer.invoke('task', p, d, t), stopTask: (id) => ipcRenderer.invoke('stop-task', id), openLink: (u) => ipcRenderer.send('open-link', u), openOrca: () => ipcRenderer.send('open-orca'),
+  task: (p, d, t) => ipcRenderer.invoke('task', p, d, t), stopTask: (id) => ipcRenderer.invoke('stop-task', id), openLink: (u) => ipcRenderer.send('open-link', u), openOrca: () => ipcRenderer.send('open-orca'), orcaReply: (id, text) => ipcRenderer.invoke('orca-reply', id, text), orcaLater: (id) => ipcRenderer.send('orca-later', id), orcaShow: (id) => ipcRenderer.send('orca-show', id), callLang: () => ipcRenderer.send('call-lang'),
   phone: () => ipcRenderer.invoke('phone'), phoneStep: () => ipcRenderer.send('phone-step'), removeDevice: (id) => ipcRenderer.send('remove-device', id), onPhone: on('phone'),
   onData: on('data'), onMe: on('me'), onMedia: on('media'), onUsage: on('usage'),
 });

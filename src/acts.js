@@ -1,0 +1,41 @@
+'use strict';
+// What Claude may do when you talk to it: start, change or stop a job, and open or close a widget.
+// There is no way to approve anything from here. That takes your press on the widget.
+const path = require('path'), { BUSY } = require('./board');
+const WHAT = { pipeline: 'pipe', yes: 'yes', usage: 'stats', music: 'music', decisions: 'notes', phone: 'phone' };
+const flat = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+class Acts {
+  // show(key) and close(key) open and close a widget.
+  constructor({ core, show, close, open = () => [] }) { Object.assign(this, { core, show, close, open }); }
+  jobs(s) { return s.tasks.filter((t) => t.runner && (BUSY.includes(t.stage) || t.stage === 'waiting' || Date.now() - Date.parse(t.updated) < 432e5)).slice(0, 10); }
+  // What Claude is told about right now, with every message.
+  about(picked) {
+    const s = this.core.state(), l = this.core.list || [], p = l.find((x) => x.folders.includes(picked)), or = (a, none) => (a.length ? a.join('\n') : none);
+    return `Projects (name | folder):\n${or(l.map((x) => `${x.name} | ${x.folders[0]}${x.kind && x.kind !== 'git' ? ' | plain folder, agents can’t work here' : ''}`), 'none, Orca is closed')}\n${p ? `Selected on the card: ${p.name}. Use it when no project is named.\n` : ''}
+Jobs (id | project | state | asked for | result):\n${or(this.jobs(s).map((t) => `${t.id} | ${t.project} | ${t.stage === 'waiting' ? 'finished, waiting for Approve on Your yes' : t.stage + ', ' + flat(t.step, 120)} | ${flat(t.ask, 200)} | ${flat(t.summary, 300)}`), 'none')}
+Agents in Orca waiting for the person:\n${or((s.needs || []).map((n) => `${n.project}: ${n.title}: ${flat(n.text.slice(-300), 300)}`), 'none')}
+Other busy agents in Orca:\n${or((s.chats || []).filter((c) => c.state === 'working').map((c) => `${c.project}: ${c.title}: ${flat(c.step, 100)}`), 'none')}
+Open widgets: ${this.open().join(', ') || 'none'}`;
+  }
+  project(name) { const l = this.core.list || [], n = l.filter((p) => same(p.name, name)), f = n.length ? n : l.filter((p) => same(path.basename(p.folders[0].replace(/\\/g, '/')), name) || same(p.folders[0], name)); return f; }
+  // Does one thing. Returns '' when it worked, or a sentence that says why not.
+  async act(o) {
+    try {
+      if (o.do === 'work') {
+        const f = this.project(o.project || ''); if (!f.length) return `I couldn’t find a project called ${flat(o.project, 60) || 'that'}.`; if (f.length > 1) return `There is more than one ${f[0].name}. Say the folder name.`;
+        if (f[0].kind && f[0].kind !== 'git') return `${f[0].name} is a plain folder without git, so agents can’t work on it yet.`; const r = this.core.task(f[0].id, '', String(o.task || '')); return r.ok ? '' : r.error + '.';
+      }
+      if (o.do === 'change' || o.do === 'stop') {
+        const t = this.core.state().tasks.find((x) => x.runner && x.id === o.job); if (!t) return 'I couldn’t find that job.';
+        if (o.do === 'stop') return BUSY.includes(t.stage) ? (this.core.stopTask(t.id).ok ? '' : 'I couldn’t stop it.') : t.stage === 'waiting' ? 'It’s already built. Press No on Your yes to drop it.' : 'It’s already over.';
+        if (!String(o.text || '').trim()) return 'Say what to change.'; if (['done', 'stopped'].includes(t.stage)) return 'That job is over. Ask for it as new work.';
+        return (await this.core.amend(t.id, String(o.text).trim())) ? '' : 'It’s not at a point where it can take changes. Say it again in a moment.';
+      }
+      if (o.do === 'show') { if (!Object.hasOwn(WHAT, o.what)) return 'I don’t have that widget.'; this.show(WHAT[o.what]); return ''; }
+      if (o.do === 'close') { if (o.what === 'all') this.close('all'); else if (Object.hasOwn(WHAT, o.what)) this.close(WHAT[o.what]); else return 'I don’t have that widget.'; return ''; }
+      return 'I can’t do that from here.';
+    } catch (e) { return flat(e.message, 160); }
+  }
+}
+module.exports = { Acts, WHAT };

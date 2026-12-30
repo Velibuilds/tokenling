@@ -16,7 +16,7 @@
   <a href="#the-rust-version">Rust</a>
 </p>
 
-Tokenling puts pixel cards on your Windows desktop. Type a task on a project card and Claude Code agents plan it, build it and check it. Nothing is committed or pushed until you press **Approve**, on your PC or your phone.
+Tokenling puts pixel cards on your Windows desktop. Say or type what you want and Claude Code agents plan it, build it and check it, while you watch the pipeline move. Nothing is committed or pushed until you press **Approve**, on your PC or your phone.
 
 ![The cards on a desktop](docs/desktop.png)
 
@@ -27,55 +27,55 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 ![Tokenling from asleep to full](docs/stages.png)
 
 > [!WARNING]
-> This is an early version. It has been tested on Linux with practice projects, and not yet thoroughly on Windows. Try it first on a project that is already pushed somewhere safe.
+> This is an early version. It has been tested on Windows with practice projects, and voice calls so far only in English. Try it first on a project that is already pushed somewhere safe.
 
 ## Start
 
-You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code) signed in.
+You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, [Claude Code](https://claude.com/claude-code) signed in, and [Orca](https://github.com/stablyai/orca) with your projects in it.
 
 1. Download or clone this repository.
-2. Double-click `Tokenling.cmd`. The first start downloads Electron.
-3. Press **See demo** to see it with made-up work.
+2. Double-click `Tokenling.cmd`. The first start downloads Electron and the speech library.
+3. Right-click the card and pick **Demo work** to see it with made-up work.
 
-`Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to choose cards and screens, start with Windows, or quit.
+`Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with Windows, or quit.
 
 ## The cards
 
-| Card | What it does |
-|---|---|
-| Claude | Ask Claude Code or hand it work and watch each step on the card, pick a project, start a voice call in the Claude app |
-| Music | Whatever Windows is playing |
-| The work | Agents and Claude Code chats that are busy now |
-| Your yes | One approval at a time: Approve, Change it, No |
-| Decisions | What was decided, and whether jobs ran |
-| Usage | Tokens, projects, activity, models, a focus timer and dice |
-| Four projects | Git state, open chats, and a box to give an agent a task |
-| Orca | Team jobs from [Orca](https://github.com/stablyai/orca), if you use it |
-| Phone and tablet | Pairs your own devices |
+Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and say what you want, or type it: "fix the header on the web shop, and add a contact page to the bus app". It says back what it understood and the work starts. If another program has that shortcut, Tokenling takes `Ctrl` + `Alt` + `T`; the card shows which one.
 
-![Project, Orca and phone cards](docs/projects.png)
+| Card | When | What it does |
+|---|---|---|
+| Claude | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
+| The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it |
+| Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
+| Usage | When you ask | Tokens, projects, activity, models, a focus timer and dice |
+| Music | When you ask | Whatever Windows is playing |
+| Decisions | When you ask | What was decided, and whether jobs ran |
+| Phone and tablet | When you ask | Pairs your own devices |
 
-On first start it picks the four git projects you used Claude Code in most recently. Change them in `projects\projects.json` inside the Tokenling folder, `C:\Everything Claude` unless you set `EVERYTHING_CLAUDE`:
+Approving is always a button. It can't be done by voice, because speech gets misheard and Approve sends work out. `Ctrl` + `Alt` + `E` brings everything to the front or hides it, and right-click opens a card without asking.
 
-```json
-[{ "id": "shop", "name": "Web shop", "icon": "pack", "folders": ["C:\\Code\\shop", "C:\\Code\\shop-admin"] }]
-```
+### Orca runs the agents
 
-Icons are `pack`, `bus`, `shoe` and `nut`.
+Projects and agents come from [Orca](https://github.com/stablyai/orca). Every project in Orca can be picked on the Claude card. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
+
+### Calls
+
+The microphone is only on from the moment you press the shortcut until you hang up, or after 90 seconds of quiet. Speech is turned into text on your own computer and the sound is never saved or sent. The speech model is downloaded once, about 560 MB with a graphics card. Windows reads the answer out, so a language needs a Windows voice; without one the answer is only on the card.
 
 ## What happens to a task
 
-1. **A separate copy.** The project is copied at its last commit, on its own branch. Your folder isn't touched, and unsaved changes aren't included.
-2. **Plan.** One agent reads the project and writes a plan. If there is a costly either-or choice, three advisors answer separately and a fourth decides.
-3. **Build.** A second agent does the work.
-4. **QA.** A fresh agent checks it against the plan, then for quality. There is one round of fixes.
-5. **Your yes.** Approve commits and pushes that branch only, never your main branch. Change it sends your note back. No pushes nothing and keeps the work.
+1. **A separate copy.** Orca makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
+2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
+3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
+4. **Your yes.** Approve commits and pushes that branch only, never your main branch. Change it sends your note back. No pushes nothing and keeps the work.
 
 ## Safety
 
-- Agents run through Claude Code with a short list of allowed commands. They can't commit, push, browse the web or use your connected apps.
-- They are told not to read `.env` and password files, and a push is refused if it contains one, or if files changed after you were asked.
-- Agents can run your project's own install, build and test commands. Those can do anything your user account can, so only use projects you trust.
+- Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
+- Everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
+- Agents you start in Orca yourself don't get these rules.
+- Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
 - Nothing is sent to the authors. There is no tracking.
 
 ## Phone and tablet
@@ -98,7 +98,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. It needs Linux or macOS.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the four parts needs Linux or macOS.
 
 ## Thanks
 

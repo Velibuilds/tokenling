@@ -12,16 +12,16 @@ if (PROJ[CARD]) {
   input.onkeydown = (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') input.blur(); }; form.append(btn('Go', 'hot', go));
   const top = el('div'), mid = el('div'), foot = el('div'); let made = false;
   const draw = () => {
-    const p = project(CARD); if (!p) { top.replaceChildren(el('div', 'top', sprite(PROJ[CARD], 7), el('div', 't', el('h1', 'm', 'Empty spot'), el('div', 'sub', 'Add a project in projects.json')))); show(top); made = false; return; } at3 = Math.min(at3, p.folders.length - 1); const f = p.folders[at3] || { chats: [] }, name = f.name, many = p.folders.length > 1;
+    const p = project(CARD); if (!p) { top.replaceChildren(el('div', 'top', sprite(PROJ[CARD], 7), el('div', 't', el('h1', 'm', 'Empty spot'), el('div', 'sub', 'Add a project in Orca')))); show(top); made = false; return; } at3 = Math.min(at3, p.folders.length - 1); const f = p.folders[at3] || { chats: [] }, name = f.name, many = p.folders.length > 1;
     const task = p.tasks.find((t) => ['heard', 'planned', 'working', 'qa', 'waiting'].includes(t.stage)) || p.tasks.find((t) => Date.now() - Date.parse(t.updated) < 864e5), chat = f.chats[0];
     const state = f.missing ? 'Folder not found' : f.nogit ? 'Not a git project' : f.error ? 'Git: ' + f.error : !f.branch ? 'Reading...' : join(f.branch, f.changes ? f.changes + (f.changes === 1 ? ' unsaved change' : ' unsaved changes') : 'all saved');
     top.replaceChildren(el('div', 'top', sprite(face(p), 7), el('div', 't', el('h1', 'm', p.name), el('div', 'sub', name === p.name ? state : name), name === p.name ? null : el('div', 'sub', state)), many ? el('div', 'flip', icon('sq', 'prev', 3, '#f0eee6', () => { at3 = (at3 + p.folders.length - 1) % p.folders.length; draw(); }, 'Previous folder'), icon('sq', 'next', 3, '#f0eee6', () => { at3 = (at3 + 1) % p.folders.length; draw(); }, 'Next folder')) : null));
-    const W = { heard: 'Waiting for a free agent', planned: 'Planning', working: 'Working', qa: 'QA', waiting: 'Needs your yes', done: 'Done', stopped: 'Stopped' }, C = { working: 'You and Claude, busy', waiting: 'Claude is waiting for you', quiet: 'Gone quiet' };
+    const W = { heard: 'Waiting for a free agent', planned: 'Planning', working: 'Working', qa: 'QA', waiting: 'Needs your yes', done: 'Done', stopped: 'Stopped' }, C = { working: 'Busy', waiting: 'Waiting for you', idle: 'Open in Orca', quiet: 'Gone quiet' };
     const li = (a, b) => { const x = el('div', 'li', el('small', '', a), el('b', '', b)); x.title = a; return x; }, l = [];
     if (task) { const x = li(join(W[task.stage], task.step), task.title); if (task.link) { x.classList.add('nodrag'); x.style.cursor = 'pointer'; x.onclick = () => window.live.openLink(task.link); x.firstChild.textContent = 'Pushed. Open it on GitHub'; } l.push(x); }
     if (chat) l.push(li(join(C[chat.state], chat.step), chat.title)); if (!l.length) l.push(li('Nothing running', f.last || 'No agents or chats here'));
     mid.replaceChildren(el('div', 'list', ...l)); const busyP = (task && ['planned', 'working', 'qa'].includes(task.stage)) || (chat && chat.state === 'working');
-    foot.replaceChildren(note(busyP ? 'on' : f.branch ? 'ok' : '', said || join(f.when ? 'Last commit ' + ago(f.when) : '', many ? at3 + 1 + ' of ' + p.folders.length : '') || 'Folders are set in projects.json'));
+    foot.replaceChildren(note(busyP ? 'on' : f.branch ? 'ok' : '', said || join(f.when ? 'Last commit ' + ago(f.when) : '', many ? at3 + 1 + ' of ' + p.folders.length : '') || 'From Orca'));
     if (!made) { made = true; show(top, mid, form, foot); } else fit();
   };
   const take2 = (d) => { S = d; const k = JSON.stringify([d.projects, d.demo]); if (k !== shown) { shown = k; draw(); } };

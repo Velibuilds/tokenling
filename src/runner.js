@@ -10,11 +10,13 @@ const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)',
 const SECRET = /(^|\/)(\.env(?!\.example)(\..*)?|.*creds.*|.*credential.*|.*password.*|.*\.pem|.*\.p12|.*\.jks|.*\.keystore|id_rsa.*|.*service-?account.*\.json)$/i;
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'task';
 
+const OURS = ':(exclude).claude/settings.local.json'; // the rule file Tokenling puts in an Orca copy, never part of the work
+const short = (s, n) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '...');
 class Runner {
-  constructor(root, changed = () => {}) { this.root = root; this.changed = changed; this.live = new Map(); this.max = 2; }
+  constructor(root, changed = () => {}, orca = null) { this.orca = orca; this.root = root; this.changed = changed; this.live = new Map(); this.max = 4; }
   file(id) { return path.join(this.root, 'tasks', id + '.json'); }
   dir(id) { return path.join(this.root, 'tasks', id); }
-  copy(id) { return path.join(this.root, 'work', id); }
+  copy(id) { try { const t = this.read(id); if (t.dir) return t.dir; } catch {} return path.join(this.root, 'work', id); }
   read(id) { if (!/^[a-z0-9][a-z0-9-]{0,80}$/i.test(id)) throw new Error('No such task'); return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); }
   save(t, o = {}) { Object.assign(t, o, { updated: new Date().toISOString() }); const f = this.file(t.id); fs.writeFileSync(f + '.new', JSON.stringify(t, null, 2)); fs.renameSync(f + '.new', f); this.changed(); return t; }
   // Work that was cut off when the app closed is marked, not silently restarted.
@@ -22,7 +24,7 @@ class Runner {
 
   create({ project, folder, text }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
-    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: text.split('\n')[0].slice(0, 80), ask: text, project, folder, stage: 'heard', agent: '', model: 'Claude', runner: true, step: 'Waiting for a free agent', updated: '' };
+    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0], 80), ask: text, project, folder, stage: 'heard', agent: '', model: 'Claude', runner: true, step: 'Waiting for a free agent', updated: '' };
     fs.mkdirSync(this.dir(id), { recursive: true }); this.save(t); this.next(); return t;
   }
   next() {
@@ -38,6 +40,7 @@ class Runner {
   stopAll() { for (const id of this.live.keys()) this.stop(id); }
 
   async carry(t, job, note) {
+    if (this.orca) return this.inOrca(t, job, note);
     const wd = this.copy(t.id), check = () => { if (job.stop) throw new Error('stopped'); };
     if (!isDir(wd)) {
       this.save(t, { stage: 'planned', agent: 'Planner', step: 'Making a safe copy of the project' }); fs.mkdirSync(path.dirname(wd), { recursive: true });
@@ -59,6 +62,23 @@ class Runner {
       if (pass || round >= 1) return this.askYou(t, changes, pass, q.text); fix = 'QA found these problems:\n' + q.text;
     }
   }
+  // The same steps with Orca running the agents: one builds, a fresh one checks, then your yes.
+  async inOrca(t, job, note) {
+    const check = () => { if (job.stop) throw new Error('stopped'); }, on = (step) => { if (step !== t.step) this.save(t, { step }); }, end = '\nDo not commit or push: that is blocked, and the person approves it later. Do not work around it.';
+    this.save(t, { stage: t.dir ? 'working' : 'planned', agent: 'Orca', step: 'Opening Orca' }); await this.orca.ready(); check();
+    if (!t.dir) { on('Making a safe copy of the project'); const c = await this.orca.copy(t.folder, t.id); this.save(t, { dir: c.dir, branch: c.branch }); check(); }
+    for (let round = 0, fix = note; ; round++) {
+      this.save(t, { stage: 'working', agent: 'Builder', step: fix ? 'Fixing what was asked' : 'Reading the project' }); const old = t.builder && this.orca.find(t.dir, t.builder);
+      if (fix && old && (old.handle || old.chat)) { const since = Date.now() - 500; await this.orca.say(old, fix + end); t.builder = { ...t.builder, since }; }
+      else t.builder = await this.orca.launch(t.dir, `Task: ${t.ask}\n\n${fix ? 'The work so far is already in this folder. Change this now:\n' + fix + '\n\n' : ''}Work it out in this order: read the project's own rules, make a short plan, do it, then check it works. Change only what the task needs.${end}\nFinish with two or three plain sentences saying what changed for someone using it.`);
+      this.save(t); t.summary = (await this.orca.follow(t.dir, t.builder, job, on)).slice(-1200); check();
+      const changes = await this.changes(t.dir); if (!changes.length) return void this.save(t, { stage: 'done', agent: '', step: 'Nothing needed changing. ' + t.summary.slice(0, 200) });
+      this.save(t, { stage: 'qa', agent: 'QA', step: 'Checking the work' });
+      const who = await this.orca.launch(t.dir, `You are QA. Someone else did this work and you have not seen it before. Do not change any files.\n\nTask:\n${t.ask}\n\nLook at the changes with git diff and git status. First, only against the task: is everything asked for there, and nothing extra? Then the quality: do they follow the project's rules, read clearly, hold up on mobile and with Arabic if there is a screen, and do lint, types, tests and build pass where the project has them. Say which checks you ran and which you could not.${end}\nAnswer in under 150 words and end with one line, exactly "VERDICT: PASS" or "VERDICT: FAIL".`);
+      const said = await this.orca.follow(t.dir, who, job, on); check(); fs.writeFileSync(path.join(this.dir(t.id), `QA-${round + 1}.md`), said); const pass = /VERDICT:\s*PASS\W*$/i.test(said.trim()), now = await this.changes(t.dir);
+      if (pass || round >= 1) return this.askYou(t, now, pass, said); fix = 'QA found these problems. Fix them:\n' + said;
+    }
+  }
   // For a hard choice: three advisors who can't see each other's answers, then one who decides and says who disagreed.
   async council(t, job, wd, question, plan) {
     this.save(t, { agent: 'Council', step: 'Three advisors on: ' + question.slice(0, 80) }); const kids = new Set(), one = (extra) => { const j = {}; kids.add(j); return this.claude(null, j, wd, 'dontAsk', LOOK, 12, extra); };
@@ -73,7 +93,7 @@ class Runner {
       return end;
     } finally { delete job.child; }
   }
-  async changes(wd) { return (await git(wd, ['status', '--porcelain', '--untracked-files=all'])).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').pop()); }
+  async changes(wd) { return (await git(wd, ['status', '--porcelain', '--untracked-files=all', '--', '.', OURS])).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').pop()); }
   async askYou(t, changes, pass, qa) {
     const d = path.join(this.root, 'approvals');
     fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
@@ -89,11 +109,11 @@ class Runner {
     try {
       const now = await this.changes(wd); if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
       const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
-      this.save(t, { step: 'Committing' }); await git(wd, ['add', '-A']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000);
+      this.save(t, { step: 'Committing' }); await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000);
       const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return void this.save(t, { stage: 'done', step: 'Committed on ' + t.branch + '. This project has no online copy to push to.' });
       this.save(t, { step: 'Pushing' }); await git(wd, ['push', '-u', 'origin', t.branch], 300000); const g = url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/);
       this.save(t, { stage: 'done', step: 'Pushed to ' + t.branch, link: g ? `https://github.com/${g[1]}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' });
-      await git(t.folder, ['worktree', 'remove', wd], 60000).catch(() => {});
+      if (t.dir && this.orca) await this.orca.remove(wd); else await git(t.folder, ['worktree', 'remove', wd], 60000).catch(() => {});
     } catch (e) { this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }); }
   }
   static exe() { const l = [process.env.TOKENLING_CLAUDE, path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')]; return l.find((p) => p && fs.existsSync(p)) || 'claude'; }
@@ -111,4 +131,4 @@ class Runner {
     });
   }
 }
-module.exports = { Runner, SECRET, LOOK };
+module.exports = { NEVER, Runner, SECRET, LOOK };

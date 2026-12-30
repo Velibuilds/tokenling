@@ -8,29 +8,31 @@ const btn = (label, c, fn, name) => { const b = el('button', c, label); b.onclic
 const ago = (d) => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return !Number.isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
 const join = (...a) => a.filter(Boolean).join(' · ');
 const head = (s, a, b, extra) => el('div', 'top', sprite(s, 7), el('div', 't', a, b), extra);
-const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text));
+const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text), CARD !== 'claude' && window.live.closeMe ? btn('Close', 'tiny', () => window.live.closeMe()) : null);
 const demoNote = () => (S.demo ? 'Demo, made-up work' : '');
 
-async function reply(id, choice, note) {
+// Your approvals first, then agents in Orca that need you.
+const items = (s) => [...s.approvals, ...(s.needs || []).map((n) => { const p = n.text.trim().split(/\n\s*\n/).pop(); return { ...n, orca: true, detail: p || 'It is waiting for you', more: n.text.trim() !== p ? n.text : '', kind: n.stuck ? 'Needs you in Orca' : 'Asked you something' }; })];
+async function reply(id, choice, note, orca) {
   if (busy) return; busy = true; render();
-  const r = await window.live.answer(id, choice, note); busy = false;
+  const r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note)); busy = false;
   if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else flash = r.error;
   setTimeout(() => { flash = ''; render(); }, 5000); S = await window.live.get(); render();
 }
 // Agents we started, plus every Claude Code chat that is busy on this computer.
-const busyNow = (s) => [...s.tasks.filter((t) => t.stage === 'working' || t.stage === 'qa' || (t.runner && t.stage === 'planned')), ...(s.chats || []).filter((c) => c.state === 'working').map((c) => ({ title: c.title, step: c.step, project: c.project, agent: 'your chat', model: 'Claude Code', updated: new Date(c.at).toISOString() }))];
+const busyNow = (s) => [...s.tasks.filter((t) => t.stage === 'working' || t.stage === 'qa' || (t.runner && t.stage === 'planned')), ...(s.chats || []).filter((c) => c.state === 'working').map((c) => ({ title: c.title, step: c.step, project: c.project, agent: c.orca ? 'Orca' : 'your chat', model: c.orca ? '' : 'Claude Code', updated: new Date(c.at).toISOString() }))];
 const views = {
   yes() {
-    const l = S.approvals, n = l.length; at = n ? at % n : 0; const a = l[at];
+    const l = items(S), n = l.length; at = n ? at % n : 0; const a = l[at];
     if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), note('', flash || demoNote() || 'Your yes will be asked for here')];
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
       el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''))];
     if (editing === a.id) {
-      const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = 'What should change?'; t.setAttribute('aria-label', 'What should change?'); t.oninput = () => { draft = t.value; };
+      const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
-      out.push(t, el('div', 'row', btn('Send change', 'hot', () => reply(a.id, 'change', draft)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
+      out.push(t, el('div', 'row', btn(a.orca ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const r = el('div', 'row', btn('Approve', 'hot', () => reply(a.id, 'approve', '')), btn('Change it', '', () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }), btn('No', '', () => reply(a.id, 'no', '')));
+      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', btn('Approve', 'hot', () => reply(a.id, 'approve', '')), btn('Change it', '', () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }), btn('No', '', () => reply(a.id, 'no', '')));
       if (a.more) out.push(el('div', 'row', btn(more === a.id ? 'Close details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
     }
@@ -55,7 +57,7 @@ const views = {
 };
 function bars() { const on = S && busyNow(S).length > 0; document.querySelectorAll('.eq i').forEach((b, i) => { const h = [30, 50, 40, 60, 30, 50, 20, 40][i]; b.style.height = (on ? Math.max(10, Math.round((h * (calm ? 1 : Math.abs(Math.sin(tick * 0.35 + i * 1.7)))) / 10) * 10) : 10) + 'px'; }); }
 function render() {
-  if (!S) return; if (editing && !S.approvals.some((a) => a.id === editing)) { editing = null; draft = ''; } if (editing) at = S.approvals.findIndex((a) => a.id === editing);
+  if (!S) return; if (editing && !items(S).some((a) => a.id === editing)) { editing = null; draft = ''; } if (editing) at = items(S).findIndex((a) => a.id === editing);
   const n = document.getElementById('note'), sel = n && document.activeElement === n ? [n.selectionStart, n.selectionEnd] : null;
   const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = document.getElementById('note'); if (sel && m) { m.focus(); m.setSelectionRange(...sel); }
   fit();

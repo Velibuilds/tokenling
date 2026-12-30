@@ -11,15 +11,16 @@ if (CARD === 'claude') {
   input.onkeydown = (e) => { if (e.key === 'Enter') ask(); if (e.key === 'Escape') input.blur(); };
   const pickB = el('button', 'pick', el('span', '', el('small', '', 'Work on'), pick), sprite('down', 3, '#f0eee6')); pickB.onclick = () => window.live.project(); callB.onclick = () => window.live.call();
   const hello = el('div', 't', h1, h2), talkQ = el('h1', 'm'), talkS = el('div', 'sub'), talk = el('div', 't', talkQ, talkS), out = el('pre', 'nodrag said'), field = el('div', 'field', out), two = el('div', 'two', pickB, callB);
-  const stopB = btn('Stop', '', () => window.live.askStop()), newB = btn('New chat', '', () => { window.live.askClear(); input.focus(); }), after = el('div', 'row', stopB, newB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
-  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, el('div', 'status', dot, text));
+  const stopB = btn('Stop', '', () => window.live.askStop()), newB = btn('New chat', '', () => { window.live.askClear(); input.focus(); }), callC = btn('Call', '', () => window.live.call()), after = el('div', 'row', stopB, callC, newB), langB = btn('', '', () => window.live.callLang(), 'Language of the call'), onCall = el('div', 'row', btn('Hang up', 'hot', () => window.live.call()), langB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
+  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, onCall, el('div', 'status', dot, text));
   // While Claude works the card shows its steps, then the answer. Nothing opens anywhere else.
+  const rows = () => { const c = !!M.lang && M.call !== 'idle'; onCall.hidden = !c; two.hidden = c || !!A; after.hidden = c || !A; langB.textContent = M.lang || ''; callC.hidden = !M.lang; };
   const chat = (a) => {
-    A = a; for (const x of [talk, field, after]) x.hidden = !a; for (const x of [hello, two]) x.hidden = !!a; input.placeholder = a ? 'Ask a follow-up' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
-    talkQ.textContent = a.q; talkS.textContent = a.state; stopB.hidden = !a.busy; const t = a.busy ? [a.job ? a.text : '', ...a.steps.map((s) => '> ' + s)].filter(Boolean).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
+    A = a; for (const x of [talk, field]) x.hidden = !a; hello.hidden = !!a; rows(); input.placeholder = a ? 'Ask a follow-up' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
+    talkQ.textContent = a.q; talkS.textContent = a.state; stopB.hidden = !a.busy; const t = a.busy ? a.steps.map((s) => '> ' + s).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
   };
   const draw = (m) => {
-    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; pick.textContent = m.project; text.textContent = !A ? m.status : A.job ? (A.busy ? 'Agents are on it. ' : '') + 'Nothing is sent without your yes' : A.busy ? 'Claude Code is on it' : 'It remembers this chat'; const live = m.call === 'live';
+    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; pick.textContent = m.project; rows(); text.textContent = !A || m.call !== 'idle' ? m.status : A.busy ? 'Claude Code is on it' : 'It remembers this chat'; const live = m.call === 'live';
     dot.className = 'dot ' + (live || (A && A.busy) ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
   };
   setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);
@@ -33,7 +34,7 @@ if (CARD === 'music') {
     const eq = el('div', 'eq'); for (let i = 0; i < 8; i++) eq.append(el('i'));
     const send = (c) => () => window.live.media(c), t = el('div', 't', el('div', 'top', el('div', 't', el('h1', 'm', title), el('div', 'sub', m.has ? m.artist : 'Start a song in any app')), eq),
       el('div', 'row', icon('', 'mprev', 2, '#f0eee6', send('prev'), 'Previous'), icon('hot', m.playing ? 'pause' : 'play', 2, '#141413', send('play'), m.playing ? 'Pause' : 'Play'), icon('', 'mnext', 2, '#f0eee6', send('next'), 'Next')));
-    t.firstChild.style.minHeight = '60px'; const seg = el('div', 'seg'); for (let i = 0; i < 24; i++) seg.append(el('i')); show(el('div', 'music', cover, t), seg); move();
+    t.firstChild.style.minHeight = '60px'; const seg = el('div', 'seg'); for (let i = 0; i < 24; i++) seg.append(el('i')); show(el('div', 'music', cover, t), seg, window.live.closeMe ? note(m.playing ? 'on' : '', m.playing ? 'Playing' : m.has ? 'Paused' : 'Nothing playing') : null); move();
   };
   const move = () => {
     const pos = m.has ? Math.min(m.dur, m.pos + (m.playing ? (Date.now() - got) / 1000 : 0)) : 0, on = m.has && m.dur > 0 ? Math.round((pos / m.dur) * 24) : 0;
