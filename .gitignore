@@ -6,3 +6,20 @@ rust/app/gen/
 .env*
 .DS_Store
 Thumbs.db
+
+# Your own work stays on your computer
+/approvals/
+/decisions/
+/documents/
+/log/
+/meetings/
+/memory/
+/models/
+/papers/
+/projects/
+/skills/
+/tasks/
+/projects.json
+/cards.json
+/HANDOVER.md
+*.pdf
