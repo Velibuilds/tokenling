@@ -59,7 +59,7 @@ class Flow {
       for (const p of c.projects) {
         const mine = jobs.filter((t) => t.from && t.from.link && t.from.link.client === c.name && t.from.link.business === c.business && t.from.link.project === p.name), code = mine.length && mine[0].project; if (code && p.code !== code) { p.code = code; dirty = true; }
         const cards = this.cards(c, p); if (p.code) for (const a of cards) if (!a.project) this.ask({ ...a.ask, id: a.id, title: 'Start this?', project: p.code });
-        if (!p.finished && mine.length && !cards.length && mine.every((t) => t.stage === 'done') && c.docs.some((d) => d.accepted && d.project === p.name)) { p.finished = this.today(); dirty = true; }
+        if (!p.finished && mine.length && !cards.length && mine.every((t) => t.stage === 'done' && !t.check && t.live !== false) && c.docs.some((d) => d.accepted && d.project === p.name)) { p.finished = this.today(); dirty = true; }
         if (p.finished) this.close(c, p, L(c), mine);
       }
       if (dirty) this.clients.save(c);

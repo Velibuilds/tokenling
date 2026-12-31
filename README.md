@@ -17,7 +17,7 @@
   <a href="#the-rust-version">Rust</a>
 </p>
 
-Tokenling puts pixel cards on your Windows desktop. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have or another AI, while you watch the pipeline move. Nothing is committed or pushed until you press **Approve**, on your PC or your phone.
+Tokenling puts pixel cards on your Windows desktop. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have, while you watch the pipeline move. The papers around the work, from the proposal to the receipt, are prepared as well. Nothing goes out until you press **Approve**, on your PC or your phone.
 
 ![The cards on a desktop](docs/desktop.png)
 
@@ -32,7 +32,7 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 
 ## Start
 
-You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and one AI that is signed in on your computer: [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex/cli) or [Gemini CLI](https://geminicli.com). [Orca](https://github.com/stablyai/orca) is optional.
+You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
 
 1. Download or clone this repository.
 2. Double-click `Tokenling.cmd`. The first start downloads Electron and the speech library.
@@ -47,7 +47,7 @@ Right-click the card and open **My setup**. Your choices, projects and work are 
 
 | Choice | What you can pick |
 |---|---|
-| The AI that does the work | Claude Code, Codex or Gemini. It uses the subscription you are signed in with, not an API key |
+| The AI that does the work | Claude Code, or Codex if you prefer it. It uses the subscription you are signed in with, not an API key |
 | Calendar for invites | The Google Calendars connected to your Claude. Without one, invites open in your own calendar app |
 | WhatsApp chats to read | Only the chats you tick. None to begin with |
 | My documents folder | Makes a plain starter folder for proposals, quotes, invoices, letters and minutes, for you to restyle |
@@ -66,12 +66,12 @@ Right-click the card and open **My setup**. Your choices, projects and work are 
 
 What each one can do:
 
-| | Claude Code | Codex | Gemini | Your own command |
-|---|---|---|---|---|
-| Talk, meetings, documents, invites, WhatsApp | Yes | Yes | Yes | Yes |
-| Build and check projects | Yes, in Orca or without it | Yes, without Orca | Yes, without Orca | No |
-| Put events and email drafts in connected Google apps | Yes | Needs Claude Code as well | Needs Claude Code as well | Needs Claude Code as well |
-| Tried for real | Yes | Yes | Not yet | Only with a stand-in |
+| | Claude Code | Codex | Your own command |
+|---|---|---|---|
+| Talk, meetings, documents, invites, WhatsApp | Yes | Yes | Yes |
+| Build and check projects | Yes, in Orca or without it | Yes, without Orca | No |
+| Put events and email drafts in connected Google apps | Yes | Needs Claude Code as well | Needs Claude Code as well |
+| Tried for real | Yes | Yes | Only with a stand-in |
 
 ## The cards
 
@@ -82,6 +82,8 @@ Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and
 | Claude | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
 | The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokenling stays for a day with **Carry on** |
 | Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
+| Channels | When you ask | A Claude for each part of your work. Read what was said there, or talk to it yourself |
+| Clients | When you ask | Everyone you work for: how far each project is, what comes next and what is still to be paid |
 | Usage | When you ask | Tokens, projects, activity, models, a focus timer and dice |
 | Music | When you ask | Whatever Windows is playing |
 | Decisions | When you ask | What was decided, and whether jobs ran |
@@ -89,9 +91,17 @@ Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and
 
 Approving is always a button. It can't be done by voice, because speech gets misheard and Approve sends work out. `Ctrl` + `Alt` + `E` brings everything to the front or hides it, and right-click opens a card without asking.
 
+### One Claude, and channels behind it
+
+You talk to one Claude, by typing, by calling and on your phone. It is one chat that goes on after a restart. What you say while it is busy waits its turn.
+
+Behind it are channels, one for each part of your work. "Make a channel for the web shop" makes one. Each has its own chat, notes and projects. The main Claude passes things on and tells you when a channel answers, so you can keep talking in the meantime. A channel can only read and start work, like the main one.
+
+They live in `channels\<name>` in the Tokenling folder: `channel.json` (`name`, `folders` for its projects, `brands` for the businesses it writes documents for), `memory.md` with its notes, and a `reference` folder for anything it should be able to look up.
+
 ### Orca runs the agents
 
-With Claude Code and [Orca](https://github.com/stablyai/orca) installed, projects and agents come from Orca. Every project in Orca can be picked on the Claude card. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
+With Claude Code and [Orca](https://github.com/stablyai/orca) installed, projects and agents come from Orca. Say the name of any project in Orca to work on it. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
 
 Without Orca, or with another AI, Tokenling does the same steps itself in a separate copy of the project.
 
@@ -102,6 +112,7 @@ Right-click the card and switch on **Take work from my meetings**. It is off unt
 - Clear work goes down the pipeline by itself, with the words it came from.
 - Anything unsure becomes a question on Your yes. So does everything that comes from a summary only, or whose words aren't in the transcript.
 - A next meeting that was agreed with a day and a time becomes an invite on Your yes.
+- When a client asks for a price for something new, a proposal is drafted.
 - Calls, emails, invoices and other things a person has to do are left out.
 - The Claude that reads the meeting has no tools at all. Nothing said in a meeting can commit or push: that still takes your Approve.
 
@@ -125,11 +136,27 @@ With a `documents` folder in the Tokenling folder, a finished meeting also gets 
 
 - The Claude that writes it has no tools. Quotes, document numbers, tax, email addresses and bank details are dropped if they aren't in the words it was given, and amounts that aren't there are pointed out.
 - If something is missing, the PDF is marked Draft and can't be approved until you add it.
-- Approve keeps the finished PDF in `papers\ready\<sender>\<client>`, with a copy of its email next to it. My documents in the Tokenling menu opens that folder. Every draft and version stays in `papers\<id>`. Nothing is sent to anyone.
-- **Numbers.** With `"panel": "name"` in the sender's brand file, Approve first takes the next invoice, quote or proposal number from your own panel. `name` is an MCP server that is already in Claude Code's settings. The key stays there. A number is only taken after your yes, and if the connection drops while one is being taken, Tokenling asks you instead of taking another. The panel needs the tools `list_clients`, `get_client`, `create_client`, `create_invoice`, `create_quote` and `create_proposal`; see `src/panel.js`.
+- Approve gives it its number and files the finished PDF, with a copy of its email next to it. Every draft and version stays in `papers\<id>`. Nothing is sent to anyone.
+- **Folders.** `clients\<business>\<client>\<project>\Invoices`, and the same for minutes, proposals, quotes, agreements, changes, receipts, reminders, reports, handovers and letters. What belongs to no project goes in `General`. A new client gets a folder with the first document you approve. When a name is close to one you already have, the card asks which one it is. "Open Omar's invoices" opens the folder.
+- **Numbers.** Counted on your own computer, for each business and year: `INV-2027-001`, `QUO-`, `PRO-`, `AGR-`, `CHG-` and `REC-`. A number is taken on Approve and never twice. If you keep numbers in a panel of your own, `"panel": "name"` in the sender's brand file takes them from there instead; see `src/panel.js`.
 - **Email.** With `"mail": "claude.ai Gmail"` (the name of a Gmail connected to your Claude), Approve also puts an email to the client, with the PDF attached, in your Gmail drafts and opens it. If your folder has a `mail.js`, it dresses that email in the look of the document: it is run as `mail.js <document.json> --words <email.json> --out <folder>` and writes `<name>-mail.json` (`html`, `images`) and `<name>-mail.html`, which See email opens. Without it the email is plain text. You read the address and the words before you approve, and you press Send in Gmail yourself. The Claude run that does this may use one Gmail action: making a draft.
 
 The folder is yours and isn't part of this repository. **My documents folder** in My setup makes a plain one to start from: put your name in `brands` and your bank details in `private`. It needs `make.js`, which is run as `make.js <document.json> --out <folder>`, writes a PDF with the same name, and prints `DRAFT, still needs: a, b` when something is missing. It also needs one example of each kind in `samples` (JSON with a `kind`) and a file per sender in `brands` (JSON with a `name`). Without the folder, all of this stays off.
+
+### One step follows the other
+
+These are fixed rules, not an AI deciding. Each step is prepared once and waits on Your yes.
+
+| When this happens | This is prepared |
+|---|---|
+| A meeting ends | Minutes, the agreed work, the next invite, and a proposal if a client asked for one |
+| "They accepted" | The agreement, the first invoice if part is due before the start, and a question for each part of the work |
+| They accept a change | The extra work, and its price goes on the final invoice |
+| All agreed work is live | The handover and the final invoice |
+| An invoice is past its date | A reminder |
+| "They paid" | The receipt. No on the receipt takes the payment back off the record |
+
+Invoices, receipts and reminders are worked out by the program, to the cent. No AI touches those amounts. Different currencies are never added together. Tokenling can't see your bank or your inbox, so you tell it when a client accepts or pays.
 
 ### Two agents that keep going
 
@@ -151,13 +178,19 @@ The microphone is only on from the moment you press the shortcut until you hang 
 1. **A separate copy.** Orca makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
-4. **Your yes.** Approve commits and pushes that branch only, never your main branch. Change it sends your note back. No pushes nothing and keeps the work. If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
+4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work.
+   - If main moved on in the meantime, the work is put on top of the newest version and checked again. If that changed the work, or the check finds something, you are asked again. If both changed the same place, an agent joins them first.
+   - It is never a forced push. If a project only takes pull requests, the work goes up on its own branch and you get the link.
+   - Your own folder follows only when it is on main with no unsaved changes to its files.
+   - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
+5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
 
 ## Safety
 
+- Agents can't push. Only your press on Approve does, and it goes to your main branch.
 - Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
 - Everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
-- Those rules are for Claude Code. Codex and Gemini run behind their own limits instead. Codex can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
+- Those rules are for Claude Code. Codex runs behind its own limits instead. It can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
 - The Caretaker runs a project's own build and start commands in a throwaway copy, without `.env` files and without your other environment variables. It is still that project's code running under your account, with internet. Leave out projects you don't trust.
 - Agents you start in Orca yourself don't get these rules.
 - Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
@@ -186,7 +219,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the ten parts needs Linux or macOS.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the twelve parts needs Linux or macOS.
 
 ## Thanks
 

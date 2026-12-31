@@ -1,9 +1,9 @@
 'use strict';
 // Gives a task to Claude Code and carries it through: plan, work, QA, then your yes.
-// The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve,
-// and even then only that branch is pushed, never main.
+// The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve.
+// Your one Approve commits it, puts it on top of the newest main version and pushes that. Never forced, and agents can't push at all.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-const { git, isDir, toolText } = require('./projects'), agents = require('./agents');
+const crypto = require('crypto'), { git, isDir, toolText } = require('./projects'), online = require('./online'), agents = require('./agents');
 const LOOK = ['Read', 'Glob', 'Grep', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git status *)'];
 const CHECK = ['Bash(npm ci)', 'Bash(npm run build *)', 'Bash(npm run build)', 'Bash(npm run lint)', 'Bash(npm run typecheck)', 'Bash(npm test)', 'Bash(npm run test)', 'Bash(yarn install --frozen-lockfile)', 'Bash(yarn build)', 'Bash(yarn lint)', 'Bash(yarn test)', 'Bash(yarn tsc --noEmit)', 'Bash(npx tsc --noEmit)', 'Bash(flutter analyze)', 'Bash(flutter test)', 'Bash(pnpm install --frozen-lockfile)', 'Bash(pnpm build)', 'Bash(pnpm lint)', 'Bash(pnpm test)'];
 const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)', 'Bash(git reset *)', 'Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*creds*)', 'Read(**/*credential*)', 'Read(**/*password*)', 'Read(**/*.pem)', 'Edit(**/.env*)', 'WebFetch', 'WebSearch'];
@@ -16,14 +16,14 @@ const short = (s, n) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, ''
 const want = (t) => t.ask + (t.notes && t.notes.length ? '\n\nLater the person also asked for this, and where it differs it replaces the above:\n' + t.notes.map((n) => '- ' + n).join('\n') : '');
 const RESUME = 'Earlier work on this was cut off. The work so far is in this folder. Check it and finish the task.';
 class Runner {
-  constructor(root, changed = () => {}, orca = null) { this.orca = orca; this.root = root; this.changed = changed; this.live = new Map(); this.max = 4; }
+  constructor(root, changed = () => {}, orca = null) { this.orca = orca; this.root = root; this.changed = changed; this.live = new Map(); this.max = 4; this.online = online; this.every = 15000; this.lines = new Map(); }
   file(id) { return path.join(this.root, 'tasks', id + '.json'); }
   dir(id) { return path.join(this.root, 'tasks', id); }
   copy(id) { try { const t = this.read(id); if (t.dir) return t.dir; } catch {} return path.join(this.root, 'work', id); }
   read(id) { if (!/^[a-z0-9][a-z0-9-]{0,80}$/i.test(id)) throw new Error('No such task'); return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); }
   save(t, o = {}) { Object.assign(t, o, { updated: new Date().toISOString() }); const f = this.file(t.id); fs.writeFileSync(f + '.new', JSON.stringify(t, null, 2)); fs.renameSync(f + '.new', f); this.changed(); return t; }
-  // Work that was cut off when the app closed is marked, not silently restarted.
-  recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokenling was closed while this was running', cut: true }); else if (t.runner && t.stage === 'waiting' && !/^(Committing|Pushing)$/.test(t.step) && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); } catch {} } }
+  // Work that was cut off when the app closed is marked, not silently restarted. What you had already approved is carried through.
+  recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokenling was closed while this was running', cut: true }); else if (t.runner && t.stage === 'waiting' && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); else if (t.runner && t.stage === 'waiting') this.relabel(t); else if (t.runner && t.check) this.watch(t); } catch {} } }
 
   create({ project, folder, text, from }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
@@ -35,12 +35,12 @@ class Runner {
     const q = l.map((n) => { try { return this.read(n.slice(0, -5)); } catch { return null; } }).filter((t) => t && t.runner && t.stage === 'heard' && !this.live.has(t.id)).sort((a, b) => a.updated.localeCompare(b.updated));
     for (const t of q.slice(0, this.max - this.live.size)) this.go(t);
   }
-  go(t, note) {
+  go(t, note, run) {
     const job = { stop: false, child: null, t }; this.live.set(t.id, job);
-    this.carry(t, job, note).catch((e) => { if (!job.cut) this.save(t, job.stop ? { stage: 'stopped', step: 'You stopped it' } : { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); }).finally(() => { this.live.delete(t.id); this.changed(); this.next(); this.ended(t); });
+    (run ? run(job) : this.carry(t, job, note)).catch((e) => { if (!job.cut) this.save(t, job.stop ? { stage: 'stopped', step: 'You stopped it' } : { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); }).finally(() => { this.live.delete(t.id); this.changed(); this.next(); this.ended(t); });
   }
   // over(): called when a job is done, so what comes after it can be prepared.
-  ended(t) { if (t.stage === 'done' && this.over) this.over(t); }
+  ended(t) { if (t.stage === 'done' && !t.check && this.over) this.over(t); }
   // Something said while it is being built. The running job holds its own copy of the task, so that one is changed.
   note(id, text) { const j = this.live.get(id); if (j && j.t) this.save(j.t, { notes: [...(j.t.notes || []), text] }); }
   stop(id) { const j = this.live.get(id); if (!j) return false; j.stop = true; if (j.child) j.child.kill(); return true; }
@@ -113,46 +113,127 @@ class Runner {
     } finally { delete job.child; }
   }
   async changes(wd) { return (await git(wd, ['status', '--porcelain', '--untracked-files=all', '--', '.', OURS])).split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, '').split(' -> ').pop()); }
-  async askYou(t, changes, pass, qa) {
-    const d = path.join(this.root, 'approvals');
-    fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
-    const remote = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => '');
-    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: (remote ? 'Commit and push: ' : 'Commit: ') + t.title, kind: 'Code', project: t.project, detail: `${changes.length} file${changes.length === 1 ? '' : 's'} changed on its own branch. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${t.summary.slice(0, 260)}`, more: `${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
+  // Where your Approve puts it, said before you press.
+  async goes(t) {
+    const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return 'Approve puts this in the main version on your computer.'; const r = this.online.repo(url), site = r ? await Promise.race([this.online.site(r), new Promise((ok) => setTimeout(ok, 8000, ''))]) : ''; t.site = site || undefined;
+    return site ? `Approve puts this live on ${site.replace(/^https?:\/\//, '').replace(/\/$/, '')}.` : 'Approve puts this in the main version online.';
   }
+  async askYou(t, changes, pass, qa) {
+    const d = path.join(this.root, 'approvals'), goes = await this.goes(t), again = t.joined ? 'The main version had changed in the same place, so look at it once more. ' : '';
+    fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
+    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: 'Put live: ' + t.title, kind: 'Code', live: true, project: t.project, detail: `${goes} ${again}${changes.length} file${changes.length === 1 ? '' : 's'} changed. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${t.summary.slice(0, 260)}`, more: `${goes}\n\n${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
+  }
+  // A card from before Approve went all the way says so now, before you press it.
+  async relabel(t) { const f = path.join(this.root, 'approvals', 'waiting', t.id + '.json'), read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }; let a = read(); if (!a || a.live) return; const goes = await this.goes(t); a = read(); if (!a) return; a.title = 'Put live: ' + t.title; a.live = true; a.detail = `${goes} ${a.detail || ''}`; a.more = `${goes}\n\n${a.more || ''}`; if (a.first) a.first = { detail: `${goes} ${a.first.detail}`, more: `${goes}\n\n${a.first.more}` }; fs.writeFileSync(f, JSON.stringify(a, null, 2)); this.changed(); }
   // The commit or the push failed after your yes. The same approval comes back with the reason, and waits for a new press.
   askAgain(t, a, reason, e) {
     const d = path.join(this.root, 'approvals'), { answer, note, answeredAt, ...same } = a, first = a.first || { detail: a.detail || '', more: a.more || '' }, why = 'Not sent yet: ' + reason;
     const said = String(e.full || e.message).replace(/\/\/[^\s/]+@/g, '//').slice(-4000); // without a name or password from a web address, this also shows on the phone
     fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
-    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ ...same, first, yes: 'Try again', detail: `${why}. ${first.detail}`, more: `${why}. Git said:\n${said}\n\n${first.more}`, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: why });
+    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ ...same, first, yes: 'Try again', detail: `${why}. ${first.detail}`, more: `${why}. Git said:\n${said}\n\n${first.more}`, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: why }); return true;
   }
   // Nothing may be on top of the commit that wasn't sent, and the job's own branch must still end there.
   async still(t, wd) { return (await git(wd, ['rev-parse', 'HEAD'])) === t.sent && (await git(wd, ['rev-parse', 'refs/heads/' + t.branch])) === t.sent; }
   // Takes back a commit that wasn't sent and keeps its files, so QA and the next approval see all of the work.
   async undo(t) { const wd = this.copy(t.id); if (!(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); await git(wd, ['reset', '-q', t.sent + '~1']); this.save(t, { sent: undefined }); }
+  // One at a time per project, so two approvals never race for the same main version.
+  queue(key, f) { const w = (this.lines.get(key) || Promise.resolve()).then(f, f); this.lines.set(key, w.catch(() => {})); return w; }
   // Called after you answer on a card or on your phone.
   async answered(id) {
+    if (id.startsWith('undo-')) return this.takeBack(id);
     let a; try { a = JSON.parse(fs.readFileSync(path.join(this.root, 'approvals', 'answered', id + '.json'), 'utf8')); } catch { return; } let t; try { t = this.read(id); } catch { return; } if (!t.runner || t.stage !== 'waiting') return;
     if (a.answer === 'no') return void this.save(t, { stage: 'stopped', step: 'You said no. The work is kept on your computer, nothing was pushed.' });
-    if (a.answer === 'change') { this.save(t, { notes: [...(t.notes || []), a.note], stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); if (t.sent) try { await this.undo(t); } catch (e) { return void this.save(t, { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); } return this.go(t, a.note); }
-    const wd = this.copy(id);
-    try {
-      const now = await this.changes(wd);
-      if (t.sent) { if (now.length || !(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); } // committed last time, only the push is left
-      else {
-        if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
-        const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
-        this.save(t, { step: 'Committing' });
-        try { await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000); }
-        catch (e) { await git(wd, ['reset', '-q']).catch(() => {}); return this.askAgain(t, a, 'the commit failed', e); }
+    if (a.answer === 'change') { this.save(t, { notes: [...(t.notes || []), a.note], joined: undefined, stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); if (t.sent) try { await this.undo(t); } catch (e) { return void this.save(t, { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); } return this.go(t, a.note); }
+    return this.queue(t.folder, () => this.send(t, a)).catch((e) => (e.full ? this.askAgain(t, a, 'git could not finish', e) : null) || this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }));
+  }
+  async commit(t, wd) { try { await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000); } catch (e) { await git(wd, ['reset', '-q']).catch(() => {}); throw e; } this.save(t, { sent: await git(wd, ['rev-parse', 'HEAD']) }); }
+  async send(t, a) {
+    const wd = this.copy(t.id); await this.unlock(wd); if (t.moving) await this.putBack(t, wd); const now = await this.changes(wd);
+    // Closed between the commit and the note about it: the commit is there, with exactly the files you said yes to.
+    if (!t.sent && !now.length && t.step === 'Committing' && t.from0 && (await git(wd, ['rev-parse', 'HEAD~1']).catch(() => '')) === t.from0) t.sent = await git(wd, ['rev-parse', 'HEAD']);
+    if (t.sent) { if (now.length || !(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); } // committed last time, only the push is left
+    else {
+      if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
+      const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
+      this.save(t, { step: 'Committing', from0: await git(wd, ['rev-parse', 'HEAD']) }); try { await this.commit(t, wd); } catch (e) { return this.askAgain(t, a, 'the commit failed', e); }
+    }
+    const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return this.here(t, wd);
+    this.save(t, { step: 'Pushing' });
+    for (let i = 0; ; i++) {
+      let main, tip; try { [main, tip] = await this.newest(wd); } catch (e) { return this.askAgain(t, a, 'the push failed', e); }
+      if (tip && await git(wd, ['merge-base', '--is-ancestor', t.sent, tip]).then(() => true, () => false)) return this.landed(t, wd, main, url); // it had arrived before the app closed
+      if (tip && (await git(wd, ['rev-parse', t.sent + '~1'])) !== tip) return this.join(t, a, wd, tip); // main moved on, or this copy started from something that isn't online
+      try { await git(wd, ['push', 'origin', `${t.sent}:refs/heads/${main}`], 300000); return this.landed(t, wd, main, url); }
+      catch (e) {
+        if (/protected branch|GH006|GH013|rule violations/i.test(e.full || e.message)) return this.aside(t, a, wd, main, url); const later = await this.newest(wd).catch(() => null); if (i < 3 && later && later[1] !== tip) continue; return this.askAgain(t, a, 'the push failed', e);
       }
-      const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return void this.save(t, { stage: 'done', sent: undefined, step: 'Committed on ' + t.branch + '. This project has no online copy to push to.' });
-      this.save(t, { step: 'Pushing', sent: t.sent || await git(wd, ['rev-parse', 'HEAD']) });
-      try { await git(wd, ['push', '-u', 'origin', t.branch], 300000); } catch (e) { return this.askAgain(t, a, 'the push failed', e); }
-      const g = url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/);
-      this.save(t, { stage: 'done', sent: undefined, step: 'Pushed to ' + t.branch, link: g ? `https://github.com/${g[1]}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' });
-      if (t.dir && this.orca) await this.orca.remove(wd); else await git(t.folder, ['worktree', 'remove', wd], 60000).catch(() => {});
-    } catch (e) { this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }); }
+    }
+  }
+  // The name of the main version online, and its newest commit.
+  async newest(wd) {
+    const l = await git(wd, ['ls-remote', '--symref', 'origin', 'HEAD', 'refs/heads/main', 'refs/heads/master'], 60000), m = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(l), has = (n) => new RegExp(`\\srefs/heads/${n}$`, 'm').test(l), main = m ? m[1] : has('main') || !has('master') ? 'main' : 'master'; if (!m && !has(main)) return [main, ''];
+    await git(wd, ['fetch', '-q', 'origin', `+refs/heads/${main}:refs/remotes/origin/${main}`], 300000); return [main, await git(wd, ['rev-parse', `refs/remotes/origin/${main}`])];
+  }
+  // Only the changed lines, so the same change on another version still counts as the same.
+  async print(wd, a, b) { const d = await git(wd, ['diff', '-U0', '--binary', '--no-color', '--no-ext-diff', a, b, '--', '.', OURS], 60000); return crypto.createHash('sha1').update(d.split('\n').filter((l) => !/^(@@|index )/.test(l)).join('\n')).digest('hex'); }
+  // The main version changed while this waited. The work is put on top of the newest one, in its own copy, and checked again.
+  async join(t, a, wd, tip) {
+    const was = t.sent, print = await this.print(wd, was + '~1', was); await git(wd, ['update-ref', 'refs/tokenling/' + t.id, was]); this.save(t, { moving: was, step: 'Adding the newest main version' });
+    let clash = []; try { await git(wd, ['reset', '-q', '--hard', tip]); await git(wd, ['cherry-pick', '--no-commit', was], 60000).catch(async (e) => { clash = (await git(wd, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean); if (!clash.length) throw e; }); await git(wd, ['reset', '-q']); } catch (e) { await this.putBack(t, wd); return this.askAgain(t, a, 'it could not be joined with the newest main version', e); }
+    this.save(t, { moving: undefined, sent: undefined, from0: undefined, base: tip }); const list = await this.changes(wd);
+    if (!list.length) { this.save(t, { stage: 'done', agent: '', live: true, step: 'This is already in the main version' }); await this.tidy(t, wd); return this.ended(t); }
+    if (clash.length) { this.save(t, { stage: 'working', agent: '', joined: true, step: 'The main version changed in the same place' }); return this.go(t, `The main version of the project changed while this waited for approval, in the same places. The work is now on top of the newest version, and git left conflict markers (<<<<<<<, =======, >>>>>>>) or both versions in: ${clash.join(', ')}. Keep what both sides wanted, remove every marker and check that it works. Change nothing else.`); }
+    this.save(t, { stage: 'qa', agent: 'QA', step: 'The main version had changed, checking the work with it' });
+    this.go(t, '', async (job) => {
+      const said = await this.look(t, job, wd), pass = /VERDICT:\s*PASS\W*$/i.test(said.trim()), files = await this.changes(wd); fs.writeFileSync(path.join(this.dir(t.id), 'QA-again.md'), said); if (job.stop) throw new Error('stopped');
+      if (!pass) return this.askYou(t, files, false, said); if (files.join('\n') !== list.join('\n')) return this.askYou(t, files, true, said);
+      this.save(t, { stage: 'waiting', agent: '', step: 'Committing', from0: tip }); await this.queue(t.folder, async () => { try { await this.commit(t, wd); } catch (e) { return this.askAgain(t, a, 'the commit failed', e); } if ((await this.print(wd, tip, t.sent)) !== print) { await this.undo(t); return this.askYou(t, files, true, said); } return this.send(t, a); }); // the same change you said yes to
+    });
+  }
+  // A lock that a cut off git left in our own copy. One that is in use is newer than this.
+  async unlock(wd) { try { const f = path.resolve(wd, await git(wd, ['rev-parse', '--git-path', 'index.lock'])); if (Date.now() - fs.statSync(f).mtimeMs > 6e4) fs.rmSync(f); } catch {} }
+  async putBack(t, wd) { await git(wd, ['reset', '-q', '--hard', t.moving]); this.save(t, { sent: t.moving, moving: undefined }); }
+  // A fresh pair of eyes on work that was already approved.
+  async look(t, job, wd) {
+    const ask = `You are QA. This work was approved, but the main version of the project changed since. The work is now on top of the newest version and you have not seen it before. Do not change any files.\n\nTask:\n${want(t)}\n\nLook at the changes with git diff and git status, and at the last commits with git log. Does the work still do what was asked, and does it fit what is new in the project? Run lint, types, tests and build where the project has them. Do not commit or push.\nAnswer in under 150 words and end with one line, exactly "VERDICT: PASS" or "VERDICT: FAIL".`;
+    if (t.dir && this.orca) { await this.orca.ready(); return this.orca.follow(t.dir, await this.orca.launch(t.dir, ask), job, (step) => { if (step !== t.step) this.save(t, { step }); }); } const seen = agents.chosen(this.root).id === 'claude' ? '' : `\n\nThe changes, from git:\n${(await git(wd, ['diff', 'HEAD', '--', '.', OURS]).catch(() => '')).slice(0, 60000)}`; return (await this.claude(t, job, wd, 'dontAsk', [...LOOK, ...CHECK], 40, ask + seen)).text;
+  }
+  async tidy(t, wd) { if (t.dir && this.orca) await this.orca.remove(wd); else await git(t.folder, ['worktree', 'remove', '--force', wd], 60000).catch(() => {}); await git(t.folder, ['update-ref', '-d', 'refs/tokenling/' + t.id]).catch(() => {}); }
+  // Your own folder follows only when it is on the main version and nothing in it is unsaved.
+  async follow(t, main, to) { const on = await git(t.folder, ['symbolic-ref', '--short', 'HEAD']).catch(() => ''), open = await git(t.folder, ['status', '--porcelain', '-uno']).catch(() => 'x'); if (on !== main) return ' Your own folder is on another branch, so it stays as it is.'; if (open) return ' Your own folder has unsaved work, so it stays as it is.'; return git(t.folder, ['merge', '--ff-only', '-q', to], 60000).then(() => '', () => ' Your own folder has work of its own, so it stays as it is.'); }
+  async landed(t, wd, main, url) {
+    const r = this.online.repo(url), own = await this.follow(t, main, `refs/remotes/origin/${main}`); this.save(t, { stage: 'done', live: true, joined: undefined, commit: t.sent, before: await git(wd, ['rev-parse', t.sent + '~1']).catch(() => ''), sent: undefined, own, step: (t.site ? 'Live on ' + t.site.replace(/^https?:\/\//, '') : 'In the main version online') + '.' + own, link: r ? `https://github.com/${r}/commit/${t.sent}` : '', ...(r ? { check: { repo: r, main, since: Date.now() } } : {}) });
+    await this.tidy(t, wd); if (t.check) this.watch(t); else this.ended(t);
+  }
+  // No online copy: the main version is the one in your own folder.
+  async here(t, wd) { const main = await git(t.folder, ['symbolic-ref', '--short', 'HEAD']).catch(() => ''), own = main ? await this.follow(t, main, t.sent) : ' '; if (own) return void this.save(t, { stage: 'done', sent: undefined, step: 'Committed on ' + t.branch + '.' + own }); this.save(t, { stage: 'done', live: true, commit: t.sent, sent: undefined, step: 'In the main version on your computer.' }); await this.tidy(t, wd); this.ended(t); }
+  // The project itself only takes changes through a pull request. That rule stays: the work goes up on its own branch.
+  async aside(t, a, wd, main, url) { try { await git(wd, ['push', '-u', 'origin', t.branch], 300000); } catch (e) { return this.askAgain(t, a, 'the push failed', e); } const r = this.online.repo(url); this.save(t, { stage: 'done', live: false, sent: undefined, step: `This project only takes pull requests, so it is on ${t.branch}. Open the link to finish.`, link: r ? `https://github.com/${r}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' }); await this.tidy(t, wd); }
+
+  // ---- after the push: the online build
+  watch(t) {
+    const c = t.check, over = (o) => { this.save(t, { ...o, check: undefined }); this.ended(t); }, base = (t.site ? 'Live on ' + t.site.replace(/^https?:\/\//, '') : 'In the main version online');
+    const look = async () => {
+      if (this.closing) return; const old = Date.now() - c.since; let l = null; try { l = await this.online.checks(c.repo, t.commit); } catch {}
+      if (l && l.some((x) => x.state === 'bad')) { const bad = l.filter((x) => x.state === 'bad'), before = await (t.before ? this.online.checks(c.repo, t.before).catch(() => []) : []), fresh = bad.filter((x) => !before.some((y) => y.name === x.name && y.state === 'bad')); if (!fresh.length) return over({ step: `${base}. An online check fails, and it did before this too.${t.own || ''}` }); this.offer(t, fresh); return over({ live: false, step: 'The online build failed: ' + fresh.map((x) => x.name).join(', ').slice(0, 120) }); }
+      if (l && l.length && l.every((x) => x.state === 'good')) return over({ step: `${base}. The online build passed.${t.own || ''}` }); if ((!l || !l.length) && old > 12 * this.every) return over({}); if (old > 100 * this.every) return over({ step: `${base}. The online build is still running.${t.own || ''}` }); const s = setTimeout(look, this.every); if (s.unref) s.unref();
+    }; look();
+  }
+  offer(t, bad, why = '') {
+    const id = 'undo-' + t.id, d = path.join(this.root, 'approvals'); fs.rmSync(path.join(d, 'answered', id + '.json'), { force: true }); const l = bad.map((x) => `- ${x.name}${x.link ? ': ' + x.link : ''}`).join('\n');
+    fs.writeFileSync(path.join(d, 'waiting', id + '.json'), JSON.stringify({ id, title: 'The online build failed: ' + t.title, kind: 'Live', project: t.project, yes: 'Undo', bad, detail: `${why}Undo takes this work back out of the main version. Change it starts an agent on what you say. No leaves it as it is.`, more: `What failed:\n${l}\n\nUndo adds a commit that takes this work back out and pushes it. Nothing else is touched and nothing is lost.`, urgent: true, updated: new Date().toISOString() }, null, 2)); this.changed();
+  }
+  // Undo adds a commit that reverses this one. The history stays, and other people's work with it.
+  async takeBack(id) {
+    let a, t; try { a = JSON.parse(fs.readFileSync(path.join(this.root, 'approvals', 'answered', id + '.json'), 'utf8')); t = this.read(id.slice(5)); } catch { return; } if (!t.commit || t.undone || a.answer === 'no') return;
+    if (a.answer === 'change') { if (t.fixing) return; this.save(t, { fixing: true }); return void this.create({ project: t.project, folder: t.folder, text: `${a.note}\n\nThis went live with "${t.title}" (commit ${t.commit.slice(0, 10)}) and the online build failed: ${a.bad.map((x) => x.name).join(', ')}. Find out why and fix it.`, from: t.from }); }
+    return this.queue(t.folder, async () => {
+      const wd = path.join(this.root, 'work', id), clean = async () => { fs.rmSync(wd, { recursive: true, force: true, maxRetries: 3 }); await git(t.folder, ['worktree', 'prune']).catch(() => {}); }; this.save(t, { step: 'Taking it back out' });
+      try {
+        await clean(); const [main, tip] = await this.newest(t.folder), mark = `This reverts commit ${t.commit}`; if (!(await git(t.folder, ['log', '--format=%H', '-F', '--grep', mark, tip])).trim()) { fs.mkdirSync(path.dirname(wd), { recursive: true }); await git(t.folder, ['worktree', 'add', '--detach', wd, tip], 120000); await git(wd, ['revert', '--no-edit', t.commit], 60000); await git(wd, ['push', 'origin', 'HEAD:refs/heads/' + main], 300000); await this.newest(t.folder); }
+        await clean(); this.save(t, { live: false, undone: true, step: 'Taken back out of the main version.' + (await this.follow(t, main, 'refs/remotes/origin/' + main)) });
+      } catch (e) { await clean(); this.save(t, { step: 'Not taken back: ' + e.message.slice(0, 160) }); this.offer(t, a.bad, `That didn’t work: ${/conflict|could not revert/i.test(e.full || e.message) ? 'newer work is built on it' : e.message.slice(0, 160)}. `); }
+    });
   }
   static exe() { const l = [process.env.TOKENLING_CLAUDE, path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')]; return l.find((p) => p && fs.existsSync(p)) || 'claude'; }
   // Installed by npm, Claude Code is a script that needs its own program in front.
