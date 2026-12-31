@@ -1,7 +1,7 @@
 'use strict';
 const CARD = new URLSearchParams(location.search).get('card') || 'yes', box = document.getElementById('in');
 const NAMES = { heard: 'Heard', planned: 'Planned', working: 'Working', qa: 'QA', waiting: 'Your yes', done: 'Done' };
-let S, at = 0, editing = null, draft = '', flash = '', more = '', moreText = '', busy = false, tick = 0, lastH = 0, shown = '';
+let S, at = 0, showing = '', mine = '', held = 0, editing = null, draft = '', flash = '', more = '', moreText = '', busy = false, tick = 0, lastH = 0, shown = '';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (t, c, ...kids) => { const e = document.createElement(t); if (c) e.className = c; kids.forEach((k) => k != null && k !== '' && e.append(k)); if (/^(H1|H2|P|B|SMALL)$/.test(e.tagName) || c === 'sub') e.dir = 'auto'; return e; };
 const btn = (label, c, fn, name) => { const b = el('button', c, label); b.onclick = fn; b.disabled = busy; if (name) b.setAttribute('aria-label', name); return b; };
@@ -14,10 +14,12 @@ const demoNote = () => (S.demo ? 'Demo, made-up work' : '');
 
 // Your approvals first, then agents in Orca that need you.
 const items = (s) => [...s.approvals, ...(s.needs || []).map((n) => { const p = n.text.trim().split(/\n\s*\n/).pop(); return { ...n, orca: true, detail: p || 'It is waiting for you', more: n.text.trim() !== p ? n.text : '', kind: n.stuck ? 'Needs you in Orca' : 'Asked you something' }; })];
+// The item on show was swapped for another: its answer buttons rest a moment, so a press meant for the old one can't land on the new one.
+const free = () => { clearTimeout(held); held = 0; }, hold = () => { free(); held = setTimeout(() => { held = 0; render(); }, 700); };
 async function reply(id, choice, note, orca) {
-  if (busy) return; busy = true; render();
+  if (busy) return; busy = true; mine = id; render();
   const r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note)); busy = false;
-  if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else flash = r.error;
+  if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else { flash = r.error; mine = ''; if (showing && showing !== id) hold(); } // someone else was first
   setTimeout(() => { flash = ''; render(); }, 5000); S = await window.live.get(); render();
 }
 // Agents we started, plus every Claude Code chat that is busy on this computer.
@@ -25,7 +27,8 @@ const busyNow = (s) => [...(s.hearing || []).filter((h) => h.agent).map((h) => (
 const photos = {}, photo = (id) => { const i = el('img', 'photo'); i.alt = 'How it looks now'; i.onload = () => fit(); if (photos[id]) i.src = photos[id]; else window.live.picture(id).then((d) => { if (typeof d === 'string' && d.startsWith('data:image/')) i.src = photos[id] = d; else i.remove(); }, () => i.remove()); return i; };
 const views = {
   yes() {
-    const l = items(S), n = l.length; at = n ? at % n : 0; const a = l[at];
+    const l = items(S), n = l.length, p = place(l, showing, at), a = l[p.at]; if (!a) free(); else if (p.gone && showing !== mine) hold();
+    at = p.at; showing = p.id; if (!l.some((x) => x.id === mine)) mine = '';
     if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), note('', flash || demoNote() || 'Your yes will be asked for here')];
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
       el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null)];
@@ -34,9 +37,10 @@ const views = {
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
       out.push(t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => window.live.orcaLater(a.id))) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : a.yes || 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
+      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => { mine = a.id; window.live.orcaLater(a.id); })) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : a.yes || 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
       if (a.more) out.push(el('div', 'row', a.pdf && window.live.openPaper ? btn('See PDF', '', () => window.live.openPaper(a.id)) : null, a.pdf && a.email && window.live.openPaper ? btn('See email', '', () => window.live.openPaper(a.id, 'email')) : null, btn(more === a.id ? 'Close details' : a.email ? 'Details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
-      if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at++; render(); }, 'Next one')); out.push(r);
+      if (held) r.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { free(); ({ at, id: showing } = after(items(S), showing, at)); render(); }, 'Next one')); out.push(r);
     }
     out.push(note(a.urgent ? 'on' : 'ok', flash || join(n > 1 ? `${at + 1} of ${n}` : '', a.project, a.kind, a.urgent ? 'urgent' : '', S.demo ? 'demo' : ''))); return out;
   },
@@ -60,7 +64,7 @@ const views = {
 };
 function bars() { const on = S && busyNow(S).length > 0; document.querySelectorAll('.eq i').forEach((b, i) => { const h = [30, 50, 40, 60, 30, 50, 20, 40][i]; b.style.height = (on ? Math.max(10, Math.round((h * (calm ? 1 : Math.abs(Math.sin(tick * 0.35 + i * 1.7)))) / 10) * 10) : 10) + 'px'; }); }
 function render() {
-  if (!S) return; if (editing && !items(S).some((a) => a.id === editing)) { editing = null; draft = ''; } if (editing) at = items(S).findIndex((a) => a.id === editing);
+  if (!S) return; if (editing && !items(S).some((a) => a.id === editing)) { editing = null; draft = ''; }
   const n = document.getElementById('note'), sel = n && document.activeElement === n ? [n.selectionStart, n.selectionEnd] : null;
   const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = document.getElementById('note'); if (sel && m) { m.focus(); m.setSelectionRange(...sel); }
   fit();
