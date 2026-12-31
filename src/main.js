@@ -89,7 +89,7 @@ function layer() { const up = upNow() && !gone; if (up !== topped) { topped = up
 const away = () => setTimeout(() => { if (!BrowserWindow.getFocusedWindow()) { lifted = false; settle(); } }, 120);
 const handleOf = (w) => { const b = w.getNativeWindowHandle(); return String(b.length >= 8 ? b.readBigUInt64LE() : b.readUInt32LE()); };
 function settle() {
-  if (!helper || !cfg.behind || topped || lifted || BrowserWindow.getFocusedWindow()) return;
+  if (!helper || menuOpen || !cfg.behind || topped || lifted || BrowserWindow.getFocusedWindow()) return;
   const l = []; each((w) => { if (w.isVisible()) l.push(handleOf(w)); }); if (l.length) tell('settle ' + l.join(','));
 }
 const tell = (s) => { if (helper && helper.stdin.writable) helper.stdin.write(s + '\n'); };
@@ -192,11 +192,14 @@ const menu = () => Menu.buildFromTemplate([
   { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = core.papers.clients.dir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: addProject }, { label: 'Read usage again', click: readUsage },
   { type: 'separator' }, { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
 
+// One right-click can arrive twice, from Windows and from the page. A second menu would close the first, and so would moving the cards while it is open.
+let menuAt = 0, menuOpen = false;
+function openMenu(w) { if (menuOpen || Date.now() - menuAt < 300) return; menuAt = Date.now(); menuOpen = true; const m = menu(); w.focus(); m.popup({ window: w, callback: () => { menuOpen = false; menuAt = Date.now(); away(); } }); }
 async function make(c) {
   const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? { backgroundColor: '#00000000', backgroundMaterial: 'acrylic' } : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: c !== 'stats' } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault());
-  w.on('system-context-menu', (e) => { e.preventDefault(); menu().popup({ window: w }); }); w.webContents.on('context-menu', () => menu().popup({ window: w }));
+  w.on('system-context-menu', (e) => { e.preventDefault(); openMenu(w); }); w.webContents.on('context-menu', () => openMenu(w));
   w.on('moved', () => { if (placing) return; const [x, y] = w.getPosition(); if (c === 'claude') { cfg.moved.claude = { x, y }; save(); } else if (spots[c]) spots[c].xy = { x, y }; });
   w.on('close', (e) => { if (!app.quitting) { e.preventDefault(); closeCard(c); } }); w.on('blur', away);
   try { await w.loadFile(path.join(__dirname, 'index.html'), { query: { card: c, ...dress() } }); } catch (e) { if (!w.isDestroyed()) console.error('card:', e.message); return; } if (w.isDestroyed()) return;
