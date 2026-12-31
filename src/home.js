@@ -5,7 +5,7 @@ const icon = (cls, s, px, tint, fn, name) => { const b = btn(sprite(s, px, tint)
 
 if (CARD === 'claude') {
   const h1 = el('h1'), h2 = el('h1'), input = el('input'), text = el('span'), dot = el('i', 'dot'), label = el('span'), callB = el('button', 'call hot');
-  input.placeholder = 'What are we making?'; input.setAttribute('aria-label', 'Ask Claude'); input.maxLength = 4000; input.dir = 'auto';
+  input.placeholder = 'What are we making?'; input.setAttribute('aria-label', 'Ask Everything'); input.maxLength = 4000; input.dir = 'auto';
   let M = {}, n = 0;
   const ask = async () => { if (await window.live.ask(input.value)) { input.value = ''; input.blur(); } };
   input.onkeydown = (e) => { if (e.key === 'Enter') ask(); if (e.key === 'Escape') input.blur(); };
@@ -16,11 +16,11 @@ if (CARD === 'claude') {
   // While Claude works the card shows its steps, then the answer. Nothing opens anywhere else.
   const rows = () => { const c = !!M.lang && M.call !== 'idle'; onCall.hidden = !c; two.hidden = c || !!A; after.hidden = c || !A; langB.textContent = M.lang || ''; callC.hidden = !M.lang; };
   const chat = (a) => {
-    A = a; for (const x of [talk, field]) x.hidden = !a; hello.hidden = !!a; rows(); input.placeholder = a ? 'Ask a follow-up' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
-    talkQ.textContent = a.q; talkS.textContent = a.state + (a.next ? `, ${a.next} more waiting` : ''); stopB.hidden = !a.busy; const t = a.busy ? a.steps.map((s) => '> ' + s).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
+    A = a; for (const x of [talk, field]) x.hidden = !a; hello.hidden = !!a; rows(); input.placeholder = a ? 'Ask Everything' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
+    talkQ.textContent = a.q; talkS.textContent = 'Everything · ' + a.state + (a.next ? `, ${a.next} more waiting` : ''); stopB.hidden = !a.busy; const t = a.busy ? a.steps.map((s) => '> ' + s).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
   };
   const draw = (m) => {
-    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; rows(); text.textContent = !A || m.call !== 'idle' ? m.status : A.busy ? 'Claude Code is on it' : 'It remembers this chat'; const live = m.call === 'live';
+    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; rows(); text.textContent = !A || m.call !== 'idle' ? m.status : A.busy ? 'Claude Code is on it' : 'Sees all your work and channels'; const live = m.call === 'live';
     dot.className = 'dot ' + (live || (A && A.busy) ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
   };
   setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);

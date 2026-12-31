@@ -8,7 +8,7 @@ const MAINID = 'claude';
 
 class Channels {
   // about(channel) and act(o, said, channel) come from Acts. news(channel, text): a channel answered something that was passed on to it.
-  constructor({ root, runner, about, act, changed = () => {}, news = () => {} }) { Object.assign(this, { root, runner, about, act, changed, onNews: news }); this.all = new Map(); this.fresh = new Set(); this.main = this.open({ id: MAINID, name: 'Claude' }, MAIN); this.look(); }
+  constructor({ root, runner, about, act, changed = () => {}, news = () => {} }) { Object.assign(this, { root, runner, about, act, changed, onNews: news }); this.all = new Map(); this.fresh = new Set(); this.main = this.open({ id: MAINID, name: 'Everything' }, MAIN); this.look(); }
   dir(...a) { return path.join(this.root, 'channels', ...a); }
   open(c, who) { const ch = { ...c, ask: new Ask({ runner: this.runner, home: this.dir(c.id), who, changed: this.changed, about: () => this.words(ch), act: (o, said) => this.act(o, said, ch) }) }; this.all.set(c.id, ch); return ch; }
   look() { let l = []; try { l = fs.readdirSync(this.dir()); } catch {} for (const id of l) { const c = id !== MAINID && /^[a-z0-9][a-z0-9-]{0,40}$/.test(id) && readJson(this.dir(id, 'channel.json')); if (c && c.name && !this.all.has(id)) this.open({ order: 99, folders: [], ...c, id, name: String(c.name).slice(0, 40) }, PART(c.name)); } }
@@ -27,7 +27,7 @@ class Channels {
   // Something you typed or said, to the main Claude or straight to a channel.
   async ask(q, { spoken = false, to = MAINID } = {}) { const c = this.all.get(to); if (!c) return false; this.fresh.delete(to); const had = c === this.main ? this.news().length : 0, n = await c.ask.ask(q, { spoken }); if (had && n && !n.error) this.setNews(this.news().slice(had)); this.changed(); return n; }
   // The main Claude passes something on. The answer comes back as news, and is never a reason to start work by itself.
-  tell(name, text) { const c = this.find(name); if (!c) return `There is no channel called ${String(name || '').slice(0, 40) || 'that'}.`; if (!String(text || '').trim()) return 'Say what to ask.'; c.ask.ask(text, { from: 'The main Claude' }).then((n) => { if (!n || n.error === 'You stopped it') return; const said = n.error ? 'It went wrong: ' + n.error : n.text; this.setNews([...this.news(), { name: c.name, q: n.q, text: said, at: Date.now() }]); this.fresh.add(c.id); this.changed(); this.onNews(c, said); }); return ''; }
+  tell(name, text) { const c = this.find(name); if (!c) return `There is no channel called ${String(name || '').slice(0, 40) || 'that'}.`; if (!String(text || '').trim()) return 'Say what to ask.'; c.ask.ask(text, { from: 'Everything' }).then((n) => { if (!n || n.error === 'You stopped it') return; const said = n.error ? 'It went wrong: ' + n.error : n.text; this.setNews([...this.news(), { name: c.name, q: n.q, text: said, at: Date.now() }]); this.fresh.add(c.id); this.changed(); this.onNews(c, said); }); return ''; }
   // You looked at it, or wrote there yourself.
   seen(id) { if (this.fresh.delete(id)) this.changed(); }
   stopAll() { for (const c of this.all.values()) c.ask.stop(); }

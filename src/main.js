@@ -4,7 +4,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { Core } = require('./core'), { Runner } = require('./runner'), { Channels, MAINID } = require('./channels'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Flow } = require('./flow'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), looks = require('./looks'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 // Claude is the only card that is always there. The pipeline and Your yes come by themselves, the rest when you ask.
-const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', chan: 'Channels', clients: 'Clients', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
+const CARDS = { claude: 'Everything', pipe: 'The pipeline', yes: 'Your yes', chan: 'Channels', clients: 'Clients', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
 const high = { claude: 340, pipe: 360, yes: 388, chan: 520, clients: 430, stats: 320, music: 260, notes: 314, phone: 300 }, wins = {}, spots = {}, asked4 = new Set();
 let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, orca = null, acts = null, mem = board.memory(), pipe = [], topped = false, topTill = 0, hotkey = '', channels = null, chan = '', asked = '', askedAll = '', collector, core, phone, link = { tail: 'missing' };
 let cfg = { moved: {}, behind: true }, me = { call: 'idle', status: 'Talk, and Claude answers out loud' }, media = { has: false }, art = '';
@@ -177,7 +177,7 @@ const keeping = () => { const s = settings.read(REAL), go = (who) => { try { cor
 const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '..')}"`] });
 const menu = () => Menu.buildFromTemplate([
   { label: 'Bring to front or hide (Ctrl+Alt+E)', click: toggle },
-  { label: 'Talk to Claude' + (hotkey ? ` (${hotkey})` : ''), click: press },
+  { label: 'Call Everything' + (hotkey ? ` (${hotkey})` : ''), click: press },
   { label: 'Open the board', click: openWall },
   { label: 'Widgets', submenu: KEYS.slice(1).map((c) => ({ label: CARDS[c], type: 'checkbox', checked: !!alive(c), click: () => (alive(c) ? closeCard(c) : showCard(c)) })) },
   { label: 'Screen', submenu: [{ label: 'Moon wallpaper, or the main one', type: 'radio', checked: !cfg.screen, click: () => { delete cfg.screen; cfg.moved = {}; save(); place(); } },
