@@ -48,6 +48,15 @@ The first start asks which one you want. Change it any time in the right-click m
 
 The two glass looks blur the desktop behind the cards on Windows 11 (22H2 or newer). On older versions the cards are see-through without the blur. The colors and shapes of each look are in `src/looks.css`, if you want to make your own.
 
+## Pick a layout
+
+![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
+
+- **Cards on the desktop** is the one it starts with.
+- **One window** puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock.
+
+Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
+
 ## Your own setup
 
 Right-click the card and open **My setup**. Your choices, projects and work are kept in your own folder, `C:\Everything Claude` (or the one in the `EVERYTHING_CLAUDE` variable), and never in this repository.

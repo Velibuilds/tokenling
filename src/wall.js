@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), join = (...a) => a.filter(Boolean).j
 const btn = (label, c, fn) => { const b = el('button', c, label); b.type = 'button'; b.onclick = fn; return b; };
 const ago = (d) => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); return !Number.isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
 const BUSY = ['heard', 'planned', 'working', 'qa'], box = $('main'), dlg = $('dialog');
-let S = null, chans = [], tab = 'work', only = '', drag = null, late = false, told = 0, wrote = { text: '', project: '' }, openId = '', shown = '', docs = null, asked = 0, look = { q: '', kind: '', client: '' };
+let S = null, chans = [], tab = new URLSearchParams(location.search).get('tab') === 'docs' ? 'docs' : 'work', only = '', drag = null, late = false, told = 0, wrote = { text: '', project: '' }, openId = '', shown = '', docs = null, asked = 0, look = { q: '', kind: '', client: '' };
 const say = (t, bad) => { const p = $('#told'); p.textContent = t; p.classList.toggle('bad', !!bad); clearTimeout(told); told = setTimeout(() => { p.textContent = ''; }, 7000); };
 const done = async (p, good) => { let r; try { r = await p; } catch (e) { r = { ok: false, error: e.message }; } if (r === false || (r && r.ok === false)) { const why = (r && r.error) || 'That didn’t work'; say(why, true); const e = dlg.open && dlg.querySelector('.err'); if (e) e.textContent = why; return false; } say(good); if (dlg.open) dlg.close(); await fresh(); return true; };
 const act = (o, good) => done(window.live.wall(o), good), answer = (id, c, note, good) => done(window.live.answer(id, c, note), good);

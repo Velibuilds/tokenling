@@ -64,12 +64,12 @@ class Ask {
       if (n.stop) throw new Error('stopped'); const todo = [...r.text.matchAll(LINE)].slice(0, 6), wrong = [];
       for (const m of todo) { let o; try { o = JSON.parse(m[1]); } catch { wrong.push('I got mixed up. Say that once more.'); continue; } const w = o && o.do === 'remember' ? this.remember(o.text) : await this.act(o, n.q); if (w) wrong.push(w); }
       n.text = [wrong.length && wrong.length === todo.length ? '' : plain(r.text), ...new Set(wrong)].filter(Boolean).join(' ') || 'Done.'; n.at = Date.now();
-      this.keep({ session: r.session || '', turns: k.turns + 1, q, text: n.text, at: n.at }); fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: n.at, from, q, text: n.text }) + '\n');
+      const { since } = this.kept(); this.keep({ session: r.session || '', turns: k.turns + 1, q, text: n.text, at: n.at, ...(since ? { since } : {}) }); fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: n.at, from, q, text: n.text }) + '\n');
     } catch (e) { n.error = n.stop ? 'You stopped it' : /safeguards flagged/i.test(e.message) ? 'Claude’s safety filter stopped this one. It can be wrong. Try saying it another way.' : e.message.slice(0, 300); }
     n.busy = false; this.changed(); return n;
   }
   stop() { for (const a of this.line.splice(0)) a.ok({ q: a.q, text: '', error: 'You stopped it' }); const n = this.now; if (n && n.busy) { n.stop = true; if (n.child) n.child.kill(); } this.changed(); }
-  clear() { this.stop(); this.now = null; this.keep({ clear: true }); this.changed(); } // jobs and notes stay
+  clear() { this.stop(); this.now = null; this.keep({ clear: true, since: Date.now() }); this.changed(); } // jobs and notes stay
   get busy() { return !!(this.running || this.line.length); }
   view() { const n = this.now; return n && { q: n.q, busy: n.busy, steps: n.steps, text: n.error || n.text, state: n.busy ? 'Thinking' : n.error ? 'Stopped' : 'Answered', next: this.line.length }; }
 }
