@@ -244,7 +244,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. `node test/mac.app.js` starts the real app on a Mac and takes pictures; it runs on GitHub for every push.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. `node test/mac.app.js` starts the real app on a Mac and takes pictures.
 
 ## Thanks
 
