@@ -1,0 +1,190 @@
+# Setting up Tokenling
+
+About these steps: only the first three are needed. Everything after that is optional, and you can add it whenever you like.
+
+| Step | What it gives you | Needed? |
+|---|---|---|
+| [1. Node.js and git](#1-nodejs-and-git) | What Tokenling runs on | Yes |
+| [2. Claude](#2-connect-claude) | The AI that does the work | Yes |
+| [3. Tokenling](#3-start-tokenling) | The cards | Yes |
+| [4. Your projects](#4-add-your-projects) | Something to work on | To build things |
+| [5. Wispr Flow](#5-connect-wispr-flow) | Meetings turn into work | No |
+| [6. Gmail and Google Calendar](#6-connect-gmail-and-google-calendar) | Email drafts and invites | No |
+| [7. Voice calls](#7-voice-calls) | Talk instead of typing | No |
+| [8. Your phone](#8-your-phone) | The cards in your pocket | No |
+| [9. Documents](#9-documents) | Proposals, invoices, minutes | No |
+| [10. WhatsApp](#10-whatsapp) | Messages, and chats that become work | No |
+
+## 1. Node.js and git
+
+**Windows**
+
+1. Install [Node.js](https://nodejs.org) 22 or newer.
+2. Install [Git for Windows](https://git-scm.com/downloads/win). The standard choices are fine.
+
+**Mac**
+
+1. Install [Node.js](https://nodejs.org) 22 or newer.
+2. Open Terminal and run `xcode-select --install` to get git.
+
+## 2. Connect Claude
+
+You need a paid Claude plan, such as Pro or Max. The free plan doesn't include Claude Code. Tokenling uses that subscription, so there is no API key to copy.
+
+1. Install Claude Code.
+
+   Windows, in PowerShell:
+
+   ```powershell
+   irm https://claude.ai/install.ps1 | iex
+   ```
+
+   Mac, in Terminal:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+2. Open a new window of PowerShell or Terminal, type `claude` and press Enter. Your browser opens so you can sign in.
+3. Ask it something small, like "say hi". If it answers, Claude is connected. Close it with `/exit`.
+
+If something is off, `claude doctor` tells you what.
+
+**Using Codex instead?** Install [Codex](https://developers.openai.com/codex/cli), sign in, and pick it later under **My setup**, **The AI that does the work**. Google email drafts and calendar events still need Claude Code.
+
+## 3. Start Tokenling
+
+1. Get the files. With git:
+
+   ```bash
+   git clone https://github.com/Velibuilds/tokenling.git
+   ```
+
+   Or press **Code**, **Download ZIP** on the GitHub page and unpack it.
+2. Open the folder and double-click **Tokenling.cmd** on Windows, or **Tokenling.command** on a Mac. The first start downloads Electron and the speech library, which takes a few minutes.
+3. Pick a look. You can change it any time.
+
+**Mac: "Tokenling.command can't be opened"?** That happens with the ZIP, because macOS blocks downloaded scripts. Open **System Settings**, **Privacy & Security**, scroll down and press **Open Anyway**. A git clone doesn't have this.
+
+**Where is the menu?** Right-click any card. On a Mac you can also click the small orange face in the menu bar, and on Windows right-click it next to the clock. The rest of this guide calls that **the menu**.
+
+**Try it with made-up work first:** pick **Demo work** in the menu. Pick it again to go back to your own.
+
+Your settings, projects and work are kept in `C:\Everything Claude` on Windows and in `Everything Claude` in your home folder on a Mac. To keep them somewhere else, set the `EVERYTHING_CLAUDE` variable to that folder.
+
+## 4. Add your projects
+
+There are two ways:
+
+- **With [Orca](https://github.com/stablyai/orca) (optional).** Install it, open it once and add your projects there. Tokenling finds it at the next start, and your agents run in Orca, where you can watch them.
+- **Without Orca.** The projects you used Claude Code in last show up by themselves. Add others with **Add a project folder** in the menu.
+
+A project has to be a git repository with at least one commit. If it also has a remote, such as GitHub, git must be able to push there: run `git push` in it once yourself to be sure.
+
+**Check it:** type "what projects do you see?" on the Claude card.
+
+> [!IMPORTANT]
+> **Approve** puts finished work on the project's main branch. If your site goes live from main, Approve makes it live. The card says so before you press. Try it on a practice project first.
+
+## 5. Connect Wispr Flow
+
+[Wispr Flow](https://wisprflow.ai) writes down your meetings and calls, and Tokenling turns what was agreed into tasks. There is no account to link and no key: both run on the same computer, and Tokenling reads the finished notes from Wispr Flow's own folder. It never changes anything there.
+
+1. Install Wispr Flow on this computer and sign in.
+2. On a Mac, allow what it asks for: **Microphone**, and **System Audio Recording** so it can hear the other side.
+3. In Tokenling's menu, switch on **Take work from my meetings**. If it says **(Wispr Flow not found)**, open Wispr Flow once and look again.
+4. Record a short test: in Wispr Flow open **Notetaker** and press **Start Notetaker**, or press `Win` + `Alt` + `M` on Windows, `Option` + `M` on a Mac. Say something like "I'll change the title on the web shop to Hello", using the name of one of your projects, and stop.
+5. When Wispr Flow has finished the notes, Tokenling reads them. Clear work starts by itself, and anything unsure becomes a question on the **Your yes** card.
+
+Good to know:
+
+- Only meetings that end after you switched it on are read.
+- To record every call without thinking about it, turn on **Meeting detection** in Wispr Flow under Settings, Notetaker.
+- Tell people you are recording, and ask if they are fine with it. The transcript goes to Claude to be read.
+- **No Wispr Flow?** Put a text file with your notes or a transcript in `meetings/inbox` in the Everything Claude folder. It is read the same way.
+
+## 6. Connect Gmail and Google Calendar
+
+These are connected to your Claude account, not to Tokenling.
+
+1. Go to [claude.ai/customize/connectors](https://claude.ai/customize/connectors) and sign in with the same account you use in Claude Code.
+2. Connect **Gmail**, **Google Calendar**, or both.
+3. Open a new terminal, type `claude`, then `/mcp`. Both should be listed as connected.
+4. **Calendar:** in Tokenling's menu, open **My setup**, **Calendar for invites** and tick it. If it isn't there yet, close the menu and open it again after a few seconds.
+5. **Gmail:** open `documents/brands/my-company.json` in the Everything Claude folder and add this line (see [step 9](#9-documents) if you don't have that folder yet):
+
+   ```json
+   "mail": "claude.ai Gmail"
+   ```
+
+Invites go out only after you press Approve. Emails become drafts in Gmail, and you press Send there yourself.
+
+**Not listed?** Claude Code only shows these when you are signed in with your Claude subscription. If you set `ANTHROPIC_API_KEY` at some point, remove it, then run `/login` in Claude Code.
+
+## 7. Voice calls
+
+Press **Call Claude** on the card, or `Ctrl` + `Alt` + `Space` on Windows, `Ctrl` + `Option` + `V` on a Mac. If another program has that shortcut, the card shows the one it took instead.
+
+- The first call downloads the speech model, about 560 MB with a graphics card. After that, speech becomes text on your own computer.
+- **Mac:** say yes when it asks for the microphone. If you said no, switch it on under **System Settings**, **Privacy & Security**, **Microphone**.
+- **Windows:** check **Settings**, **Privacy & security**, **Microphone** if it can't hear you.
+- Answers are read out in English, Arabic or Turkish, if your computer has a voice for that language.
+
+## 8. Your phone
+
+1. Install [Tailscale](https://tailscale.com/download) on this computer and on your phone, and sign in to the same account on both.
+2. In Tokenling's menu, open **Widgets**, **Phone and tablet**, and press **Switch it on**. The first time, Tailscale may open a page that asks you to allow HTTPS.
+3. Scan the code with your phone and type the pairing number.
+
+The page is only reachable from your own devices, never from the open internet. The computer has to be on and awake.
+
+## 9. Documents
+
+For proposals, quotes, invoices and minutes as PDFs.
+
+1. Make sure Google Chrome is installed (on Windows, Edge works too). It makes the PDFs.
+2. In the menu, open **My setup**, **My documents folder**. It makes a folder to start from and opens it.
+3. Put your business name, address and email in `brands/my-company.json`.
+4. For invoices, make a folder called `private` inside `documents`, and in it a file `my-company.json` with your bank details. Without them, invoices stay marked Draft and can't be approved.
+
+   ```json
+   { "pay": [["Bank", "Your bank"], ["IBAN", "Your IBAN"]] }
+   ```
+
+5. Say: "make a proposal for the bakery, 300 dollars for a new page".
+
+Finished documents are in the `clients` folder and on the board, under **Documents**.
+
+## 10. WhatsApp
+
+- **Calls** you take on this computer come in through Wispr Flow (step 5).
+- **Messages you send:** say "tell Omar on WhatsApp that the samples are ready". After your yes, WhatsApp opens with the words typed in, and you press Send. You need the WhatsApp app on this computer.
+- **Chats that become work (Windows only):** keep WhatsApp notifications on, then tick a chat under **My setup**, **WhatsApp chats to read**. A chat shows up there after it has sent you a notification. This part is new and hasn't been tried much.
+
+## Is everything connected?
+
+| Try this | You should see |
+|---|---|
+| Type "hi" on the Claude card | An answer. If not, go to step 2 |
+| "What projects do you see?" | Your projects. If not, step 4 |
+| Open the menu | **Take work from my meetings** without "not found". If not, step 5 |
+| Menu, My setup, Calendar for invites | Your calendar with a tick. If not, step 6 |
+| Press **Board** on the Claude card | The board with Work, Clients and Documents |
+
+## What is different on a Mac
+
+- The menu is also in the menu bar at the top, and there is no icon in the Dock.
+- The Music card shows Spotify and Apple Music. macOS may ask once whether Tokenling (shown as Electron) may control them.
+- WhatsApp chats can't be read, because macOS keeps notifications closed to other programs.
+- The two glass looks blur your desktop on every Mac.
+- `Ctrl` + `Option` + `E` shows or hides the cards.
+
+## If something doesn't work
+
+| What happens | What to do |
+|---|---|
+| Nothing opens | Delete the `node_modules` folder and start again, so everything is downloaded fresh |
+| "Claude wasn't found on this computer" | Do step 2 again, then quit and start Tokenling |
+| The cards are hidden | `Ctrl` + `Alt` + `E` on Windows, `Ctrl` + `Option` + `E` on a Mac |
+| Approve says the push failed | Run `git push` in that project yourself once and sign in, then press **Try again** |
+| Still stuck | [Open an issue](https://github.com/Velibuilds/tokenling/issues) and say what you did and what you saw. Leave out names and private details |
