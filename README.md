@@ -98,6 +98,7 @@ Approving is always a button. It can't be done by voice, because speech gets mis
 
 - **Work** goes from To do to Working, Checking, Your yes and Done. Type your own tasks into To do and drag them into order. Drop one on Working and an agent starts. Drop it back and the agent stops, with the words kept. Tasks that are yours alone can be ticked off by dropping them on Done.
 - **Clients** goes from New to Offer sent, Accepted, Live and Paid. Drop a client where they are now and the next papers are prepared.
+- **Documents** shows everything in your client folders, newest first: search, pick a client or a kind, and click to open the PDF, its email or its folder. Drafts that need your yes are on top, and files you add yourself show up too. A client's card lists their documents as well.
 - Dropping never approves anything. A job dropped on Done opens with its details, and Approve is a button there.
 - Every move is also a button on the card itself, for the keyboard. With channels, the row on top shows one part of the work only.
 
