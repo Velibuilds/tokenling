@@ -54,6 +54,20 @@ rcwwwkkkwwwwwc
 rcwwwwwwwwwwwc
 rcccccccccccc.
 .dddddddddddd.`,
+  // a folder with papers in it
+  files: `..wwwwwwwwww..
+..wbbbbbbbbw..
+.wwwwwwwwwwww.
+.wbbbbbbbbbbw.
+cccccc........
+ccccccccccccccc
+cccccccccccccc
+cccckccccckccc
+cccckccccckccc
+cccccccccccccc
+ccccckcccckccc
+cccccckkkkcccc
+dddddddddddddd`.replace('ccccccccccccccc', 'cccccccccccccc').replace('cccccc........', 'ccccccwwwwwww.'),
   bubble: `..cccccccccc..
 .cccccccccccc.
 cccccccccccccc

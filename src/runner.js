@@ -37,8 +37,10 @@ class Runner {
   }
   go(t, note) {
     const job = { stop: false, child: null, t }; this.live.set(t.id, job);
-    this.carry(t, job, note).catch((e) => { if (!job.cut) this.save(t, job.stop ? { stage: 'stopped', step: 'You stopped it' } : { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); }).finally(() => { this.live.delete(t.id); this.changed(); this.next(); });
+    this.carry(t, job, note).catch((e) => { if (!job.cut) this.save(t, job.stop ? { stage: 'stopped', step: 'You stopped it' } : { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); }).finally(() => { this.live.delete(t.id); this.changed(); this.next(); this.ended(t); });
   }
+  // over(): called when a job is done, so what comes after it can be prepared.
+  ended(t) { if (t.stage === 'done' && this.over) this.over(t); }
   // Something said while it is being built. The running job holds its own copy of the task, so that one is changed.
   note(id, text) { const j = this.live.get(id); if (j && j.t) this.save(j.t, { notes: [...(j.t.notes || []), text] }); }
   stop(id) { const j = this.live.get(id); if (!j) return false; j.stop = true; if (j.child) j.child.kill(); return true; }

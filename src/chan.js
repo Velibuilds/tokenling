@@ -18,3 +18,12 @@ if (CARD === 'chan') {
   const list = (l) => { L = l.slice(1); draw(); }, go = (x) => { if (x) { id = x; key = ''; draw(); } };
   window.live.onChannels(list); window.live.onChannel(go); window.live.onData((d) => { D = d; draw(); }); document.fonts.ready.then(() => window.live.channels()).then((o) => { list(o.list); go(o.open); });
 }
+
+if (CARD === 'clients') {
+  // Everyone you work for: how far each project is, what comes next and what is still to be paid. A row opens its folder.
+  let k = '', at = 0, L = [], err = ''; const N = 4, web = document.documentElement.classList.contains('web');
+  const row = (c) => { const e = el(web ? 'div' : 'button', c.need ? 'need' : '', el('b', '', c.client), el('small', 'st8', c.stage), el('small', '', join(c.project, c.next)), el('small', 'money', c.open.length ? c.open.join(' + ') + ' open' : '')); if (!web) { e.onclick = () => window.live.openClient(c.client, c.project); e.setAttribute('aria-label', `Open the folder of ${c.client}${c.project ? ', ' + c.project : ''}`); } return e; };
+  const paint = () => { if (at >= L.length) at = 0; const n = new Set(L.map((c) => c.business + c.client)).size, w = L.filter((c) => c.need).length, part = web ? L : L.slice(at, at + N);
+    show(el('div', 'top', sprite('files', 7), el('div', 't', el('h1', 'm', n ? n + (n === 1 ? ' client' : ' clients') : 'No clients yet'), el('div', 'sub', w ? w + (w === 1 ? ' needs' : ' need') + ' you' : n ? 'Nothing waits for you' : 'They show up with the first document')), !web && L.length > N ? btn(sprite('next', 3, '#f0eee6'), 'sq', () => { at += N; paint(); }, 'Next ones') : null), part.length ? el('div', 'people', ...part.map(row)) : null, note(err ? 'on' : w ? 'ok' : '', err || (!web && L.length > N ? `${at + 1} to ${Math.min(at + N, L.length)} of ${L.length}` : 'All on this computer'))); fit(); };
+  const got = (d) => { const c = d.clients || { list: [] }, x = JSON.stringify(c); if (x === k) return; k = x; L = c.list; err = c.error || ''; paint(); }; window.live.onData(got); document.fonts.ready.then(() => window.live.get()).then(got);
+}
