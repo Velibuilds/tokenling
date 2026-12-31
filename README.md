@@ -215,6 +215,15 @@ In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must s
 
 Claude Code's own files are only read. What was said is copied to `history` in the Tokenling folder, with keys and passwords it recognizes taken out.
 
+### In the chat
+
+- **Send more while it works.** Claude reads it after the step it is on and answers it all together. `Esc` or the stop button stops the answer. A message that is still waiting can be taken back.
+- **What needs your yes** shows up in the chat too, with the same buttons as the widget. When Tokenling isn't the window you are looking at, you get a notification. Switch those off in the right-click menu.
+- **Files and pictures.** Drop them on the window, paste a picture, or use the plus. They are copied to the chat's own folder.
+- **Speak instead of typing** with the microphone button, if you have [Wispr Flow](https://wisprflow.ai).
+- **Keys.** `Ctrl` + `/` lists them (`Cmd` on a Mac): search, new chat, tasks, hide the sidebar. The up arrow brings your last message back.
+- Point at a project or a channel to pin it to the top.
+
 ### Suggestions
 
 After an answer, the empty message box shows in grey what you may want to say next. `Tab` puts it in the box, `Enter` sends it, and `Esc` takes it away.
@@ -223,7 +232,7 @@ After an answer, the empty message box shows in grey what you may want to say ne
 
 **Call**, or `Ctrl` + `Alt` + `Space`, starts Claude Code's own `/voice call`: Claude's real voice, in a terminal that stays out of sight. Press it again to hang up.
 
-It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokenling within a few seconds. Approving is still a button.
+It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokenling within a few seconds. What you both said shows in the chat during the call and stays there. Approving is still a button.
 
 The first time, a **Set up calls** button shows up if something is missing. It opens a terminal where you trust the call folder, or sign in. Not every Claude account has `/voice call` yet. If yours doesn't, Tokenling says so, and you can sign in there with one that does. That sign-in is for calls only, and your agents keep using the other one.
 

@@ -16,7 +16,7 @@ const STOPS = [[/Unknown mode: .{0,3}call/i, 'This Claude account doesn’t have
 function terminal() { if (process.platform === 'darwin') { const d = path.join(__dirname, '..', 'node_modules', 'node-pty', 'prebuilds'); try { for (const n of fs.readdirSync(d)) if (n.startsWith('darwin')) fs.chmodSync(path.join(d, n, 'spawn-helper'), 0o755); } catch {} } return require('node-pty'); }
 class Call {
   // words(): the lists Everything gets with every message. act(o, said): does one thing, resolves with '' or what went wrong.
-  constructor({ dir, own, words, act, tell = () => {}, pty = terminal, cmd = () => Runner.cmd(), log = () => {} }) { Object.assign(this, { dir, own, words, act, tell, pty, cmd, log }); this.at = 0; this.state = 'idle'; }
+  constructor({ dir, own, words, act, tell = () => {}, pty = terminal, cmd = () => Runner.cmd(), log = () => {}, save = () => {} }) { Object.assign(this, { dir, own, words, act, tell, pty, cmd, log, save }); this.at = 0; this.state = 'idle'; }
   file(...p) { return path.join(this.dir, ...p); }
   put(name, text) { const f = this.file(name); let was = ''; try { was = fs.readFileSync(f, 'utf8'); } catch {} if (was === text) return; fs.writeFileSync(f + '.new', text); fs.renameSync(f + '.new', f); }
   room() {
@@ -33,12 +33,15 @@ class Call {
   who(f) { try { return (JSON.parse(fs.readFileSync(f, 'utf8')).oauthAccount || {}).accountUuid || ''; } catch { return ''; } }
   signed() { return this.who(path.join(this.own, '.claude.json')); }
   same() { const a = this.signed(); return !!a && a === this.who(this.main || path.join(os.homedir(), '.claude.json')); }
+  // What was said, both sides, as Claude Code writes it down during the call.
+  words2(t) { const out = []; for (const l of t.split('\n')) { if (!l.includes('"voice_call_talk"')) continue; let j; try { j = JSON.parse(l); } catch { continue; } if (j.subtype !== 'voice_call_talk') continue; const s = String(j.content || '').replace(/^\[TALK FROM A VOICE CALL[^\]]*\]\s*/, ''), p = s.split(/(?:^|\n)(User|Claude) \(voice\): /).slice(1); for (let i = 0; i + 1 < p.length; i += 2) if (p[i + 1].trim()) out.push({ at: Date.parse(j.timestamp) || 0, who: p[i] === 'User' ? 'you' : 'claude', text: p[i + 1].trim().slice(0, 4000) }); } return out; }
+  keep(id, t) { const c = this.rec, talk = this.words2(t); if (!c || c.id !== id || talk.length === c.talk.length) return; c.talk = talk; c.at = Date.now(); this.save({ ...c }); }
   // Claude notes in the chat's own file that the call started and ended. That is surer than reading the screen.
-  noted(id) { const d = path.join(this.home(), 'projects'); let l = []; try { l = fs.readdirSync(d); } catch {} for (const n of l) { let t; try { t = fs.readFileSync(path.join(d, n, id + '.jsonl'), 'utf8'); } catch { continue; } const a = t.lastIndexOf('Started a call with Claude'), b = t.lastIndexOf('Ended the call'); return a < 0 ? '' : b > a ? 'ended' : 'started'; } return ''; }
+  noted(id) { const d = path.join(this.home(), 'projects'); let l = []; try { l = fs.readdirSync(d); } catch {} for (const n of l) { let t; try { t = fs.readFileSync(path.join(d, n, id + '.jsonl'), 'utf8'); } catch { continue; } this.keep(id, t); const a = t.lastIndexOf('Started a call with Claude'), b = t.lastIndexOf('Ended the call'); return a < 0 ? '' : b > a ? 'ended' : 'started'; } return ''; }
   start() {
     if (this.state !== 'idle') return; this.room(); this.at = Date.now(); this.watch(); this.set('dialing', 'Calling Claude...'); const id = crypto.randomUUID(), [exe, ...pre] = this.cmd(); let out = '', p;
     try { p = this.pty().spawn(exe, [...pre, '--session-id', id, '--permission-mode', 'dontAsk', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--allowedTools', ALLOW.join(','), '--disallowedTools', NEVER.join(','), '--', '/voice call'], { cols: 120, rows: 40, cwd: this.dir, env: this.env() }); } catch (e) { return this.set('idle', 'The call couldn’t start: ' + e.message.slice(0, 100)); }
-    this.term = p; const began = Date.now(), done = (why, fix) => { if (this.term !== p) return; this.term = null; clearInterval(this.eye); try { p.kill(); } catch {} this.set('idle', why, fix); }; this.done = done;
+    this.rec = { id, start: Date.now(), at: Date.now(), talk: [], did: [] }; this.term = p; const began = Date.now(), done = (why, fix) => { if (this.term !== p) return; this.term = null; clearInterval(this.eye); this.noted(id); this.recTill = Date.now() + 6e4; try { p.kill(); } catch {} this.set('idle', why, fix); }; this.done = done;
     p.onData((d) => { out = (out + d).slice(-20000); }); p.onExit(() => done(this.state === 'live' ? 'Call ended' : 'Claude closed before the call started'));
     this.eye = setInterval(() => {
       const n = this.noted(id); this.at = Date.now(); if (n === 'ended') return done('Call ended'); if (n === 'started') { if (this.state !== 'live') this.set('live', 'On a call. Just talk'); return; }
@@ -55,7 +58,7 @@ class Call {
       let l = []; try { l = fs.readdirSync(this.file('do')); } catch {}
       for (const n of l.filter((x) => NAME.test(x) && !l.includes(x.replace(/\.json$/i, '.answer.txt')))) {
         const f = this.file('do', n), st = fs.statSync(f); if (Date.now() - st.mtimeMs < 300) continue; let o = null, r; try { if (st.size < MAX) o = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch {}
-        this.at = Date.now(); if (!o || typeof o !== 'object' || !o.do) r = 'That file can’t be read. Write it again under a new name.'; else { const { said, ...what } = o; try { r = await this.act(what, String(said || '').slice(0, 2000)); } catch (e) { r = e.message.slice(0, 200); } this.log(what, String(said || ''), r || (DID[what.do] || (() => 'Done.'))(what)); }
+        this.at = Date.now(); if (!o || typeof o !== 'object' || !o.do) r = 'That file can’t be read. Write it again under a new name.'; else { const { said, ...what } = o; try { r = await this.act(what, String(said || '').slice(0, 2000)); } catch (e) { r = e.message.slice(0, 200); } const did = r || (DID[what.do] || (() => 'Done.'))(what); if (this.rec && this.rec.talk.length && (this.state !== 'idle' || Date.now() < this.recTill)) { this.rec.did.push(did); this.rec.at = Date.now(); this.save({ ...this.rec }); } else this.log(what, String(said || ''), did); }
         fs.writeFileSync(f.replace(/\.json$/i, '.answer.txt'), r ? 'Not done: ' + r : 'Done.'); this.told = 0;
       }
       if (Date.now() - this.at < 2 * 36e5 && Date.now() - (this.told || 0) > 5000) { this.told = Date.now(); this.now(); }

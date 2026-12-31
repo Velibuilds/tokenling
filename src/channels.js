@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), { Ask, MAIN, PART } = require('./ask');
 const bare = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ''), readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return none; } };
 const at = (p) => path.resolve(String(p)).replace(/\\/g, '/').toLowerCase(), inside = (d, f) => at(d) === at(f) || at(d).startsWith(at(f) + '/');
-const MAINID = 'claude';
+const MAINID = 'claude', flat = (s) => String(s || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`([^`\n]+)`/g, '$1'); // the small cards show plain words
 
 class Channels {
   // about(channel) and act(o, said, channel) come from Acts. news(channel, text): a channel answered something that was passed on to it.
@@ -25,14 +25,14 @@ class Channels {
     return `Channels:\n${p.map((c) => `${c.name}${c.ask.busy ? ', busy with: ' + c.ask.now.q.slice(0, 120) : ''}`).join('\n') || 'none yet. They can ask you for one'}\nNews:\n${l.map((x) => `${x.name} answered “${x.q.slice(0, 160)}”: ${x.text.slice(0, 900)}`).join('\n') || 'none'}\n${base}`;
   }
   // Something you typed or said, to the main Claude or straight to a channel.
-  async ask(q, { spoken = false, to = MAINID } = {}) { const c = this.all.get(to); if (!c) return false; this.fresh.delete(to); const had = c === this.main ? this.news().length : 0, n = await c.ask.ask(q, { spoken }); if (had && n && !n.error) this.setNews(this.news().slice(had)); this.changed(); return n; }
+  async ask(q, { spoken = false, to = MAINID, files } = {}) { const c = this.all.get(to); if (!c) return false; this.fresh.delete(to); const had = c === this.main ? this.news().length : 0, n = await c.ask.ask(q, { spoken, files }); if (had && n && !n.error) this.setNews(this.news().slice(had)); this.changed(); return n; }
   // The main Claude passes something on. The answer comes back as news, and is never a reason to start work by itself.
   tell(name, text) { const c = this.find(name); if (!c) return `There is no channel called ${String(name || '').slice(0, 40) || 'that'}.`; if (!String(text || '').trim()) return 'Say what to ask.'; c.ask.ask(text, { from: 'Everything' }).then((n) => { if (!n || n.error === 'You stopped it') return; const said = n.error ? 'It went wrong: ' + n.error : n.text; this.setNews([...this.news(), { name: c.name, q: n.q, text: said, at: Date.now() }]); this.fresh.add(c.id); this.changed(); this.onNews(c, said); }); return ''; }
   // You looked at it, or wrote there yourself.
   seen(id) { if (this.fresh.delete(id)) this.changed(); }
-  stopAll() { for (const c of this.all.values()) c.ask.stop(); }
+  stopAll() { for (const c of this.all.values()) c.ask.stop(true); }
   get busy() { return [...this.all.values()].some((c) => c.ask.busy); }
   // For the cards: who is there, who is busy, and the last of what was said.
-  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, tip: v ? v.tip : '', error: v && v.state === 'Stopped' ? v.text : '', said: c.ask.said(6).map((x) => ({ at: x.at, from: x.from || '', q: x.q.slice(0, 600), text: x.text.slice(0, 1500) })) }; }); }
+  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, line: v ? v.line : [], more: v ? v.more : [], files: v ? v.files : [], live: v ? v.live : '', tip: v ? v.tip : '', error: v && v.state === 'Stopped' ? v.text : '', said: c.ask.said(6).map((x) => ({ at: x.at, from: x.from || '', q: [x.q, ...(x.more || [])].join('\n').slice(0, 600), text: flat(x.text).slice(0, 1500) })) }; }); }
 }
 module.exports = { Channels, MAINID };
