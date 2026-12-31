@@ -123,13 +123,13 @@ ${old ? `\nThe document so far:\n${JSON.stringify(old)}\n\nThe person asked for 
         if (p.kind === 'invoice' && !d.due) { const t = new Date(d.date + 'T12:00'); t.setDate(t.getDate() + 14); d.due = today(t); keep(); }
         const needs = await this.run(f, this.dir(p.id)); if (needs.length) return back(`${Kind}: ${p.name}`, 'Still needs: ' + needs.join(', ') + '. Press Change it and say them.', needs);
       } catch (e) { if (p.asking) { this.save(p, { asking: false, take: false }); return back(`Check the number for ${p.name}`, `${flat(e.message, 160)}. The panel may have used a number already. Look there, then press Change it and say the number.`, ['number from the panel']); } return back(`${Kind} not finished: ${p.name}`, flat(e.message, 200) + '.'); }
-      p.name = this.name(p, d); this.save(p, { file: this.keep(p, d, b) });
+      p.name = this.name(p, d); this.save(p, { file: this.keep(p, d) });
     }
     let link = ''; if (this.canMail(p, d, b)) try { { const words = this.letter(p, d), look = await this.dress(f, words, this.dir(p.id)), copy = p.file.replace(/\.pdf$/, ''); if (look) fs.copyFileSync(this.page(p.id), copy + ' email.html'); else fs.writeFileSync(copy + ' email.txt', `To: ${p.to}\nSubject: ${words.subject}\n\n${words.body}\n`); link = await this.mail({ connector: b.mail, to: p.to, ...words, ...(look || {}), file: this.pdf(p.id), name: path.basename(p.file) }); } } catch (e) { return back(`Email draft not made: ${p.name}`, `The PDF is ready, but: ${flat(e.message, 200)}. No keeps just the PDF.`); }
     this.save(p, { state: 'ready', draft: link }); if (this.onReady) this.onReady(p, d); this.opened({ file: p.file, link });
   }
   // The copy you keep: clients\<business>\<client>\<project>\Invoices\<date, what, number>.pdf. Nothing already there is ever replaced.
-  keep(p, d, b) {
+  keep(p, d = {}) {
     const at = this.clients.place(p.where, p.kind), name = safe(`${today()} ${p.kind} ${d.number ? d.number + ' ' + ((d.client || {}).name || '') : p.name}`, 400).replace(/^(.{0,90})(?=\s|$).*$/, '$1'); fs.mkdirSync(at, { recursive: true }); let to = path.join(at, name + '.pdf'); for (let i = 2; fs.existsSync(to); i++) to = path.join(at, `${name} ${i}.pdf`); fs.copyFileSync(this.pdf(p.id), to); return to;
   }
   brand(d) { const l = this.brands(), id = d.brand || (l.length === 1 ? l[0].id : ''); return /^[a-z0-9-]+$/.test(id) ? readJson(this.home('brands', id + '.json'), {}) : {}; }
