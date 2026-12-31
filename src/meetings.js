@@ -13,7 +13,7 @@ class Wispr {
     if (!this.found()) return []; const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(path.join(this.dir, 'flow.sqlite'), { readOnly: true });
     try {
       return db.prepare('select id, title, endedAt, summary, speakerMap, transcriptReady from Meetings where isDeleted = 0 and isTourDemo = 0 and finalized = 1 and endedAt > ? order by endedAt').all(since)
-        .map((m) => ({ id: 'wispr-' + m.id, title: flat(m.title, 80) || 'Meeting', at: m.endedAt, ...this.text(m) })).filter((m) => m.text && (m.exact || Date.now() - m.at > 20 * 6e4)); // the summary is used only when no transcript came
+        .map((m) => ({ id: 'wispr-' + m.id, title: flat(m.title, 80) || 'Meeting', at: m.endedAt, summary: String(m.summary || '').trim(), ...this.text(m) })).filter((m) => m.text && (m.exact || Date.now() - m.at > 20 * 6e4)); // the summary is used only when no transcript came
     } finally { db.close(); }
   }
   text(m) {
@@ -49,6 +49,20 @@ class Meetings {
   dir(...a) { return path.join(this.root, 'meetings', ...a); }
   seen() { return readJson(this.dir('seen.json'), {}); }
   mark(id, v) { const s = this.seen(); s[id] = v; fs.mkdirSync(this.dir(), { recursive: true }); fs.writeFileSync(this.dir('seen.json'), JSON.stringify(s, null, 2)); }
+  // ---- to read back: every meeting there is, also those from before the switch. Only read, nothing goes to an AI.
+  kept() {
+    const tag = (id) => id.replace(/[^a-z0-9]/gi, '').slice(-6), out = []; let l = [], dirs = []; try { l = this.wispr.finished(0); this.noWispr = ''; } catch (e) { this.noWispr = 'Wispr Flow: ' + e.message; } try { dirs = fs.readdirSync(this.dir(), { withFileTypes: true }).filter((d) => d.isDirectory() && /^\d{4}-\d\d-\d\d /.test(d.name)).map((d) => d.name); } catch {}
+    const from = (n) => ({ tasks: readJson(this.dir(n, 'tasks.json'), null), read: true }), left = new Set(dirs), seen = this.seen();
+    for (const m of l) { const n = dirs.find((d) => d.startsWith(new Date(m.at).toISOString().slice(0, 10)) && d.endsWith(' ' + tag(m.id))); if (n) left.delete(n); out.push({ ...m, read: false, tasks: null, ...(n ? from(n) : {}), error: (seen[m.id] || {}).error || '' }); }
+    for (const n of left) for (const f of ['transcript.md', 'summary.md']) { const p = this.dir(n, f); if (!fs.existsSync(p)) continue; const text = fs.readFileSync(p, 'utf8'), known = Object.entries(seen).find(([id]) => n.endsWith(' ' + tag(id))); out.push({ id: 'kept-' + n, title: (known && known[1].title) || n.slice(11).replace(/ \w{1,6}$/, ''), at: Date.parse(n.slice(0, 10) + 'T12:00:00'), day: true, exact: f === 'transcript.md', text, summary: '', ...from(n), error: '' }); break; }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  // The list, without the words themselves. With q, only meetings where it was said, and the line it was said in.
+  shelf(q = '') {
+    q = flat(q, 80).toLowerCase(); const l = this.kept().map((m) => { const lines = m.text.split('\n').filter(Boolean), hit = q && !m.title.toLowerCase().includes(q) ? lines.find((x) => x.toLowerCase().includes(q)) : ''; if (q && !hit && !m.title.toLowerCase().includes(q)) return null; const last = /^\[(\d+):\d\d\]/.exec(lines[lines.length - 1] || '');
+      return { id: m.id, title: m.title, at: m.at, day: !!m.day, exact: m.exact, min: m.exact && last ? Math.max(1, +last[1]) : 0, who: [...new Set(lines.map((x) => (/^\[[^\]]*\] ([^:]{1,40}): /.exec(x) || [])[1]).filter(Boolean))].slice(0, 6), read: m.read, work: Array.isArray(m.tasks) ? m.tasks.length : 0, hit: hit ? flat(hit, 180) : '' }; }).filter(Boolean); return { list: l, error: this.noWispr, on: this.on };
+  }
+  one(id) { const m = this.kept().find((x) => x.id === id); return m ? { id, title: m.title, at: m.at, day: !!m.day, exact: m.exact, text: m.text, summary: m.exact ? m.summary : '', read: m.read, tasks: Array.isArray(m.tasks) ? m.tasks : [], error: m.error } : null; }
   // Text files put in meetings\inbox count too: notes, a voice note written out, an exported WhatsApp chat.
   inbox() { let l = []; try { l = fs.readdirSync(this.dir('inbox')); } catch {} return l.filter((n) => /\.(txt|md)$/i.test(n)).map((n) => { const f = this.dir('inbox', n), s = fs.statSync(f); return { id: 'file-' + n + '-' + s.size, title: n.replace(/\.\w+$/, ''), at: s.mtimeMs, exact: true, text: fs.readFileSync(f, 'utf8').trim() }; }).filter((m) => m.text && Date.now() - m.at > 3000); }
   switch(on, since) { this.on = !!on; this.since = since; fs.mkdirSync(this.dir('inbox'), { recursive: true }); if (on) this.look(); }

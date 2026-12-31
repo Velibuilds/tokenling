@@ -53,7 +53,7 @@ The two glass looks blur the desktop behind the cards on Windows 11 (22H2 or new
 ![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
 
 - **Cards on the desktop** is the one it starts with.
-- **One window** puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock.
+- **One window** puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock.
 
 Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
 
