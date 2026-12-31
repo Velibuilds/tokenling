@@ -29,5 +29,6 @@ class Core extends EventEmitter {
   // More words about a job that is already under way: a change while it waits for your yes, a message while it is being built.
   async amend(id, text) { if (this.papers && id.startsWith('paper-')) return this.papers.change(id, text); if (this.outbox && id.startsWith('out-')) return this.outbox.change(id, text); const t = this.runner.read(id); if (t.stage === 'waiting') { store.answer(this.real, id, 'change', text); this.runner.answered(id); return true; } const a = t.stage === 'working' && this.orca && t.builder && this.orca.find(t.dir, t.builder); if (!a) return false; await this.orca.say(a, text); this.runner.note(id, text); return true; }
   stopTask(id) { return { ok: this.runner.stop(String(id)) }; }
+  carryOn(id) { return { ok: this.runner.carryOn(String(id)) }; }
 }
 module.exports = { Core };

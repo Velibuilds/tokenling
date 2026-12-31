@@ -80,7 +80,7 @@ Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and
 | Card | When | What it does |
 |---|---|---|
 | Claude | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
-| The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it |
+| The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokenling stays for a day with **Carry on** |
 | Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
 | Usage | When you ask | Tokens, projects, activity, models, a focus timer and dice |
 | Music | When you ask | Whatever Windows is playing |

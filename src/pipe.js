@@ -18,7 +18,8 @@ if (CARD === 'pipe') {
     const most = Math.max(1, ...Object.values(rows)); track.style.height = 15 + Math.min(most, ROWS) * TALL + (most > ROWS ? 34 : 14) + 'px'; track.classList.toggle('on', busy > 0);
     h.textContent = busy ? busy + ' on the move' : yes ? 'Waiting for you' : L.length ? (off ? 'Stopped' : 'All done') : 'Nothing running'; sub.textContent = names.join(', ') || 'Tell Claude what to work on';
     const p = L.find((b) => b.id === pick), f = note(busy ? 'on' : yes ? 'ok' : '', p ? join(p.project, p.step) : join(yes ? yes + (yes === 1 ? ' needs' : ' need') + ' your yes' : '', off ? off + ' stopped' : '') || (L.length ? 'Nothing is sent without your yes' : 'Work shows up here'));
-    if (p && p.job && p.state === 'busy') f.lastChild.before(btn('Stop it', 'tiny', () => { window.live.stopTask(p.id); pick = ''; })); foot.replaceChildren(f); fit(); setTimeout(fit, 600);
+    if (p && p.job && p.state === 'busy') f.lastChild.before(btn('Stop it', 'tiny', () => { window.live.stopTask(p.id); pick = ''; }));
+    if (p && p.job && p.state === 'stopped' && p.cut) f.lastChild.before(btn('Carry on', 'tiny', () => { window.live.carryOn(p.id); pick = ''; })); foot.replaceChildren(f); fit(); setTimeout(fit, 600);
   };
   const t4 = (d) => { S = d; const k = JSON.stringify(d.pipe || []); if (k !== shown) { shown = k; L = d.pipe || []; draw(); } }; window.live.onData(t4); document.fonts.ready.then(() => window.live.get()).then(t4);
 }

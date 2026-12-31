@@ -134,7 +134,7 @@ const picture = (id) => { try { const i = nativeImage.createFromPath(core.keeper
 const needAnswer = async (id, text) => { try { await orca.reply(id, text); return { ok: true }; } catch (e) { return { ok: false, error: e.message.slice(0, 160) }; } };
 async function startPhone() {
   phone = new Phone({ core, devices: cfg.devices || [], saveDevices: (l) => { cfg.devices = l; save(); }, api: {
-    get: () => core.state(), usage: () => index || { reading: true }, me: () => mine(), answer: (a) => core.answer(String(a.id), a.choice, a.note), task: (a) => core.task(String(a.project), a.dir ? String(a.dir) : '', a.text), stop: (a) => core.stopTask(a.id), orcareply: (a) => needAnswer(String(a.id), a.text), orcalater: (a) => orca.later(String(a.id)),
+    get: () => core.state(), usage: () => index || { reading: true }, me: () => mine(), answer: (a) => core.answer(String(a.id), a.choice, a.note), task: (a) => core.task(String(a.project), a.dir ? String(a.dir) : '', a.text), stop: (a) => core.stopTask(a.id), carryon: (a) => core.carryOn(a.id), orcareply: (a) => needAnswer(String(a.id), a.text), orcalater: (a) => orca.later(String(a.id)),
     picture: (a) => picture(a.id), media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => ask.view(), askstop: () => ask.stop(), askclear: () => ask.clear() }, port: +process.env.TOKENLING_PORT || 4713 });
   phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
 }
@@ -189,7 +189,7 @@ app.whenReady().then(() => {
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
-  ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id));
+  ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id)); ipcMain.handle('carry-on', (_e, id) => core.carryOn(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('picture', (_e, id) => picture(id)); ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
   acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]) });

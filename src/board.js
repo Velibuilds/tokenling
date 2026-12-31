@@ -1,13 +1,14 @@
 'use strict';
 // What is on the screen besides Claude: the pipeline while anything moves, and Your yes while something needs you.
 // mem remembers what was seen and what you closed.
-const BUSY = ['heard', 'planned', 'working', 'qa'], AFTER = { done: 45e3, stopped: 6e5 }, AGENT = 20e3;
+const BUSY = ['heard', 'planned', 'working', 'qa'], AFTER = { done: 45e3, stopped: 6e5 }, AGENT = 20e3, CUT = 864e5;
 const memory = () => ({ ends: new Map(), lanes: new Map(), agents: new Map(), order: new Map(), closed: {} });
 // One bot per job, in the lane it is in now. Agents you run in Orca yourself walk along with them.
 function pipeline(s, mem, now = Date.now()) {
-  const out = [], bot = (id, project, lane, state, step, job) => out.push({ id, project, lane, state, step: String(step || '').slice(0, 160), job: !!job });
+  const out = [], bot = (id, project, lane, state, step, job, cut) => out.push({ id, project, lane, state, step: String(step || '').slice(0, 160), job: !!job, cut: !!cut });
   for (const t of s.tasks.filter((x) => x.runner || s.demo).reverse()) {
     if (BUSY.includes(t.stage) || t.stage === 'waiting') { mem.ends.set(t.id, 0); mem.lanes.set(t.id, t.stage); bot(t.id, t.project, t.stage, t.stage === 'waiting' && s.approvals.some((a) => a.id === t.id) ? 'waiting' : 'busy', t.step, true); continue; }
+    if (t.stage === 'stopped' && t.cut === true) { if (now - Date.parse(t.updated) < CUT) bot(t.id, t.project, mem.lanes.get(t.id) || 'working', 'stopped', t.step, true, true); continue; } // cut off by closing: it can still carry on
     if (!mem.ends.has(t.id)) continue; if (!mem.ends.get(t.id)) mem.ends.set(t.id, now); // finished before Tokenling started: old news
     if (now - mem.ends.get(t.id) < (AFTER[t.stage] || 0)) bot(t.id, t.project, t.stage === 'done' ? 'done' : mem.lanes.get(t.id) || 'working', t.stage, t.step, true);
   }
