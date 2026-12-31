@@ -149,11 +149,11 @@ async function call() {
 }
 // A window you can see, for what only you can do: trust the folder, or sign in. "own" keeps a sign-in just for calls, next to the one you work with.
 function setUpCalls(kind) {
-  caller.hangUp(); caller.room(); if (kind === 'own') fs.mkdirSync(caller.own, { recursive: true }); const cmd = caller.cmd(), env = caller.env(), q1 = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`; let go;
+  caller.hangUp(); caller.room(); if (kind === 'own') fs.mkdirSync(caller.own, { recursive: true }); const again = kind === 'own' && !!caller.signed(), cmd = [...caller.cmd(), ...(again ? ['/login'] : [])], env = caller.env(), q1 = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`; let go;
   if (MAC) { const f = path.join(caller.dir, 'set-up.command'); fs.writeFileSync(f, `#!/bin/bash\ncd ${q1(caller.dir)}\nexport PATH=${q1(process.env.PATH)}\n${env.CLAUDE_CONFIG_DIR ? `export CLAUDE_CONFIG_DIR=${q1(env.CLAUDE_CONFIG_DIR)}\n` : ''}exec ${cmd.map(q1).join(' ')}\n`, { mode: 0o755 }); fs.chmodSync(f, 0o755); go = ['open', ['-a', 'Terminal', f]]; }
   else go = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', 'start', 'Set up calls', '/d', caller.dir, ...cmd]] : ['x-terminal-emulator', ['-e', ...cmd]];
   const c = require('child_process').spawn(go[0], go[1], { cwd: caller.dir, env, detached: true, stdio: 'ignore' }); c.on('error', (e) => tellMe({ status: e.message.slice(0, 120) })); c.unref(); caller.fix = '';
-  tellMe({ fix: '', status: kind === 'own' ? 'Sign in there and trust the folder. Then close it and press Call' : 'Say yes there, close it, and press Call' });
+  tellMe({ fix: '', status: again ? 'Pick your other account in the browser. Then close the terminal and press Call' : kind === 'own' ? 'Sign in there and trust the folder. Then close it and press Call' : 'Say yes there, close it, and press Call' });
 }
 // The first of these that no other program has taken. "talk" in cards.json picks your own.
 const keys = (k) => k.replace('Control', 'Ctrl').replace('Alt', MAC ? 'Option' : 'Alt');

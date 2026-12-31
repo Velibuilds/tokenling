@@ -27,6 +27,10 @@ class Call {
   // Calls can have a Claude sign-in of their own, so the account you work with stays as it is.
   env() { const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(CLAUDE(?!_CONFIG_DIR)|ANTHROPIC|ELECTRON_RUN)/.test(k)) delete env[k]; if (fs.existsSync(this.own)) env.CLAUDE_CONFIG_DIR = this.own; return env; }
   home() { return this.env().CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); }
+  // Who a Claude folder is signed in as. The browser likes to pick the account it already knows, so the sign-in for calls can end up on the same one.
+  who(f) { try { return (JSON.parse(fs.readFileSync(f, 'utf8')).oauthAccount || {}).accountUuid || ''; } catch { return ''; } }
+  signed() { return this.who(path.join(this.own, '.claude.json')); }
+  same() { const a = this.signed(); return !!a && a === this.who(this.main || path.join(os.homedir(), '.claude.json')); }
   // Claude notes in the chat's own file that the call started and ended. That is surer than reading the screen.
   noted(id) { const d = path.join(this.home(), 'projects'); let l = []; try { l = fs.readdirSync(d); } catch {} for (const n of l) { let t; try { t = fs.readFileSync(path.join(d, n, id + '.jsonl'), 'utf8'); } catch { continue; } const a = t.lastIndexOf('Started a call with Claude'), b = t.lastIndexOf('Ended the call'); return a < 0 ? '' : b > a ? 'ended' : 'started'; } return ''; }
   start() {
@@ -36,7 +40,7 @@ class Call {
     p.onData((d) => { out = (out + d).slice(-20000); }); p.onExit(() => done(this.state === 'live' ? 'Call ended' : 'Claude closed before the call started'));
     this.eye = setInterval(() => {
       const n = this.noted(id); this.at = Date.now(); if (n === 'ended') return done('Call ended'); if (n === 'started') { if (this.state !== 'live') this.set('live', 'On a call. Just talk'); return; }
-      const t = plain(out), s = STOPS.find(([r]) => r.test(t)); if (s) return done(s[1], s[2]); if (Date.now() - began > 40000) done('The call didn’t start. Try again');
+      const t = plain(out), s = STOPS.find(([r]) => r.test(t)); if (s) return done(s[2] === 'own' && /Unknown mode/i.test(t) && this.same() ? 'Calls are signed in with the same account as your agents, and it has no voice calls. Sign in with your other one' : s[1], s[2]); if (Date.now() - began > 40000) done('The call didn’t start. Try again');
     }, 500);
   }
   hangUp() { if (this.done) this.done('Call ended'); }
