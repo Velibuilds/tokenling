@@ -41,6 +41,14 @@ You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [
 
 `Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with Windows, or quit.
 
+## Pick a look
+
+![The same card in the four looks: Pixel, Frosted glass, Liquid glass and Paper](docs/looks.png)
+
+The first start asks which one you want. Change it any time in the right-click menu, under **My setup**, **Look**. The cards, the board and the phone page all follow, without a restart.
+
+The two glass looks blur the desktop behind the cards on Windows 11 (22H2 or newer). On older versions the cards are see-through without the blur. The colors and shapes of each look are in `src/looks.css`, if you want to make your own.
+
 ## Your own setup
 
 Right-click the card and open **My setup**. Your choices, projects and work are kept in your own folder, `C:\Everything Claude` (or the one in the `EVERYTHING_CLAUDE` variable), and never in this repository.
@@ -48,6 +56,7 @@ Right-click the card and open **My setup**. Your choices, projects and work are 
 | Choice | What you can pick |
 |---|---|
 | The AI that does the work | Claude Code, or Codex if you prefer it. It uses the subscription you are signed in with, not an API key |
+| Look | Pixel, Frosted glass, Liquid glass or Paper |
 | Calendar for invites | The Google Calendars connected to your Claude. Without one, invites open in your own calendar app |
 | WhatsApp chats to read | Only the chats you tick. None to begin with |
 | My documents folder | Makes a plain starter folder for proposals, quotes, invoices, letters and minutes, for you to restyle |

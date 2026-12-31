@@ -253,8 +253,15 @@ TTTTTTkkTTTTTT
   prev: `..kk\n.kkk\nkkkk\nkkkk\n.kkk\n..kk`,
   next: `kk..\nkkk.\nkkkk\nkkkk\nkkk.\nkk..`,
 };
-function sprite(name, px, tint, swap = {}) {
+// A one color drawing takes the color of the text around it in the smooth looks, so it is right on any button.
+function sprite(name, px, tint, swap = {}, look = lookOf()) {
   const rows = SPRITES[name].split('\n'), c = document.createElement('canvas'), g = c.getContext('2d');
+  if (look !== 'pixel') {
+    const one = !/[^k.\n]/.test(SPRITES[name]), pens = one || name === 'cassette' ? '' : /^(letter|calm)$/.test(name) ? 'bk' : 'k', raw = rows.map((r) => [...r]), under = raw.map((r, y) => r.map((k, x) => (pens.includes(k) ? [1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [r[x - n], r[x + n], (raw[y - n] || [])[x], (raw[y + n] || [])[x]]).find((v) => v && v !== '.' && !pens.includes(v)) || k : k))), grid = round(under, 4); c.width = grid[0].length; c.height = grid.length; grid.forEach((r, y) => r.forEach((k, x) => { const v = swap[k] || PAL[k]; if (v) { g.fillStyle = one ? '#000' : tone(v, look); g.fillRect(x, y, 1, 1); } }));
+    // Faces and fine lines are drawn over it as round strokes, or a smile turns into teeth.
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = 16; for (const p of pens) { g.fillStyle = g.strokeStyle = tone(swap[p] || PAL[p], look); const is = (y, x) => (raw[y] || [])[x] === p; raw.forEach((r, y) => r.forEach((k, x) => { if (k !== p) return; const X = x * 16 + 8, Y = y * 16 + 8, to = (y2, x2) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(x2 * 16 + 8 + (x2 === x && y2 === y ? 0.01 : 0), y2 * 16 + 8); g.stroke(); }; to(y, x); if (is(y, x + 1)) to(y, x + 1); if (is(y + 1, x)) to(y + 1, x); if (is(y, x + 1) && is(y + 1, x) && is(y + 1, x + 1)) g.fillRect(X, Y, 16, 16); for (const d of [-1, 1]) if (is(y + 1, x + d) && !is(y, x + d) && !is(y + 1, x)) to(y + 1, x + d); })); }
+    const e = one ? document.createElement('i') : c; if (one) { e.className = 'glyph'; e.style.webkitMaskImage = `url(${c.toDataURL()})`; } e.style.width = rows[0].length * px + 'px'; e.style.height = rows.length * px + 'px'; e.setAttribute('aria-hidden', 'true'); return e;
+  }
   c.width = rows[0].length; c.height = rows.length; c.style.width = c.width * px + 'px'; c.style.height = c.height * px + 'px'; c.setAttribute('aria-hidden', 'true');
   rows.forEach((r, y) => [...r].forEach((k, x) => { const v = swap[k] || PAL[k]; if (v) { g.fillStyle = tint || v; g.fillRect(x, y, 1, 1); } }));
   return c;

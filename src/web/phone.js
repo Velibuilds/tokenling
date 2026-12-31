@@ -12,5 +12,5 @@ addEventListener('message', (e) => { if (e.origin !== location.origin || !e.data
 const got = (ch, d) => { last[ch] = d; Object.values(frames).forEach((f) => tell(f, ch)); if (ch === 'data' || ch === 'media') sift(); };
 // What changed while the phone was asleep is fetched each time the line comes back.
 const fresh = async () => { for (const [ch, p] of [['data', 'get'], ['asked', 'asknow'], ['channels', 'channels']]) try { const r = await fetch('/api/' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); if (r.ok) got(ch, await r.json()); } catch {} };
-function link() { es = new EventSource('/events'); for (const ch of ['data', 'media', 'usage', 'asked', 'channels']) es.addEventListener(ch, (e) => got(ch, JSON.parse(e.data))); es.onopen = () => { off.hidden = true; fresh(); }; es.onerror = () => { off.hidden = false; if (es.readyState === 2) setTimeout(link, 4000); }; }
+function link() { es = new EventSource('/events'); for (const ch of ['data', 'media', 'usage', 'asked', 'channels']) es.addEventListener(ch, (e) => got(ch, JSON.parse(e.data))); es.addEventListener('look', () => location.reload()); es.onopen = () => { off.hidden = true; fresh(); }; es.onerror = () => { off.hidden = false; if (es.readyState === 2) setTimeout(link, 4000); }; }
 sift(); lay(); addEventListener('resize', lay); link();

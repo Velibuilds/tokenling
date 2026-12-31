@@ -2,9 +2,10 @@
 // Your phone and tablet reach the cards through this. It listens on this computer only; Tailscale carries it to your own
 // devices over a private, encrypted connection. A device must be paired once with the code shown on the Phone card.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { mark } = require('./looks');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const FILES = { '/index.html': 'index.html', '/place.js': 'place.js', '/app.js': 'app.js', '/home.js': 'home.js', '/more.js': 'more.js', '/chan.js': 'chan.js', '/sprites.js': 'sprites.js', '/style.css': 'style.css', '/web/web.js': 'web/web.js', '/web/qrcode.js': 'web/qrcode.js', '/web/phone.css': 'web/phone.css', '/web/phone.js': 'web/phone.js', '/web/pair.js': 'web/pair.js', '/web/manifest.webmanifest': 'web/manifest.webmanifest', '/web/icon.png': 'web/icon.png', '/fonts/pixel.ttf': '../fonts/pixel.ttf', '/fonts/mono.ttf': '../fonts/mono.ttf', '/fonts/monob.ttf': '../fonts/monob.ttf' };
-const OPEN = new Set(['/style.css', '/web/phone.css', '/web/pair.js', '/web/manifest.webmanifest', '/web/icon.png', '/fonts/pixel.ttf', '/fonts/mono.ttf', '/fonts/monob.ttf']);
+const FILES = { '/index.html': 'index.html', '/place.js': 'place.js', '/app.js': 'app.js', '/home.js': 'home.js', '/more.js': 'more.js', '/chan.js': 'chan.js', '/sprites.js': 'sprites.js', '/style.css': 'style.css', '/looks.css': 'looks.css', '/look.js': 'look.js', '/web/web.js': 'web/web.js', '/web/qrcode.js': 'web/qrcode.js', '/web/phone.css': 'web/phone.css', '/web/phone.js': 'web/phone.js', '/web/pair.js': 'web/pair.js', '/web/manifest.webmanifest': 'web/manifest.webmanifest', '/web/icon.png': 'web/icon.png', '/fonts/pixel.ttf': '../fonts/pixel.ttf', '/fonts/mono.ttf': '../fonts/mono.ttf', '/fonts/monob.ttf': '../fonts/monob.ttf' };
+const OPEN = new Set(['/style.css', '/looks.css', '/web/phone.css', '/web/pair.js', '/web/manifest.webmanifest', '/web/icon.png', '/fonts/pixel.ttf', '/fonts/mono.ttf', '/fonts/monob.ttf']);
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 
@@ -21,7 +22,7 @@ class Phone {
   async handle(req, res) {
     const u = new URL(req.url, 'http://x'), p = u.pathname, json = (o, c = 200, h = {}) => { res.writeHead(c, { 'content-type': 'application/json', 'cache-control': 'no-store', ...h }); res.end(JSON.stringify(o)); };
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); if (!this.hostOk(req)) return json({ error: 'Not here' }, 403);
-    const me = this.who(req), file = (f) => { res.writeHead(200, { 'content-type': TYPES[path.extname(f)], 'content-security-policy': CSP, 'cache-control': 'no-cache' }); fs.createReadStream(path.join(__dirname, f)).pipe(res); };
+    const me = this.who(req), file = (f) => { res.writeHead(200, { 'content-type': TYPES[path.extname(f)], 'content-security-policy': CSP, 'cache-control': 'no-cache' }); if (f.endsWith('.html')) return void res.end(mark(fs.readFileSync(path.join(__dirname, f), 'utf8'), this.look ? this.look() : 'pixel')); fs.createReadStream(path.join(__dirname, f)).pipe(res); };
     if (req.method === 'GET') {
       if (p === '/') return file(me ? 'web/phone.html' : 'web/pair.html');
       if (Object.hasOwn(FILES, p)) return me || OPEN.has(p) ? file(FILES[p]) : json({ error: 'Pair first' }, 401);

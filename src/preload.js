@@ -10,6 +10,6 @@ contextBridge.exposeInMainWorld('live', {
   media: (c) => ipcRenderer.send('media', c), openProject: (p) => ipcRenderer.send('open-project', p),
   task: (p, d, t) => ipcRenderer.invoke('task', p, d, t), stopTask: (id) => ipcRenderer.invoke('stop-task', id), carryOn: (id) => ipcRenderer.invoke('carry-on', id), openLink: (u) => ipcRenderer.send('open-link', u), openOrca: () => ipcRenderer.send('open-orca'), orcaReply: (id, text) => ipcRenderer.invoke('orca-reply', id, text), orcaLater: (id) => ipcRenderer.send('orca-later', id), orcaShow: (id) => ipcRenderer.send('orca-show', id), callLang: () => ipcRenderer.send('call-lang'),
   phone: () => ipcRenderer.invoke('phone'), phoneStep: () => ipcRenderer.send('phone-step'), removeDevice: (id) => ipcRenderer.send('remove-device', id), onPhone: on('phone'),
-  wall: (o) => ipcRenderer.invoke('wall', o), docs: () => ipcRenderer.invoke('docs'), openDoc: (f, what) => ipcRenderer.invoke('open-doc', f, what), openWall: () => ipcRenderer.send('open-wall'),
+  wall: (o) => ipcRenderer.invoke('wall', o), docs: () => ipcRenderer.invoke('docs'), openDoc: (f, what) => ipcRenderer.invoke('open-doc', f, what), looks: () => ipcRenderer.invoke('looks'), pickLook: (l) => ipcRenderer.invoke('pick-look', l), openWall: () => ipcRenderer.send('open-wall'),
   onData: on('data'), onMe: on('me'), onMedia: on('media'), onUsage: on('usage'),
 });

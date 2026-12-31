@@ -1,7 +1,7 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
+const { app, BrowserWindow, nativeTheme, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('./core'), { Runner } = require('./runner'), { Channels, MAINID } = require('./channels'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Flow } = require('./flow'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
+const { Core } = require('./core'), { Runner } = require('./runner'), { Channels, MAINID } = require('./channels'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Flow } = require('./flow'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), looks = require('./looks'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 // Claude is the only card that is always there. The pipeline and Your yes come by themselves, the rest when you ask.
 const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', chan: 'Channels', clients: 'Clients', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
@@ -48,11 +48,23 @@ function refresh() {
   const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes', 'chan', 'clients']) send(c, 'data', d); if (wall) wall.webContents.send('data', d); }
 }
 const keepOpen = () => { cfg.open = [...asked4]; save(); }; // the widgets that come back after a restart
+// ---- the look. A window's glass is set when it is made, so a new look makes the windows again.
+let look = 'pixel', picker = null;
+const dress = () => ({ look, ...(looks.frost(look) ? { frost: '1' } : {}) }), theme = () => { nativeTheme.themeSource = { glass: 'dark', liquid: 'light', paper: 'light' }[look] || 'system'; };
+function setLook(l) {
+  if (!Object.hasOwn(looks.LOOKS, l)) return; set({ look: l }); const now = looks.chosen(REAL); if (now === look) return; look = now; theme(); told = ''; if (phone) phone.send('look', look);
+  const open = KEYS.filter(alive), board2 = !!wall; for (const c of open) { wins[c].destroy(); delete wins[c]; make(c); } if (board2) { const w = wall; w.once('closed', openWall); w.close(); } if (picker) picker.moveTop();
+}
+function pickLook() {
+  if (picker) { picker.show(); return picker.focus(); } const a = home().workArea, width = Math.min(960, a.width), height = Math.min(910, a.height);
+  const w = picker = new BrowserWindow({ width, height, x: a.x + ((a.width - width) >> 1), y: a.y + ((a.height - height) >> 1), minWidth: 420, minHeight: 420, show: false, title: 'Pick a look', backgroundColor: '#1d1a17', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => w.show()); w.on('closed', () => { picker = null; }); w.loadFile(path.join(__dirname, 'pick.html')).catch((e) => console.error('looks:', e.message));
+}
 const showCard = (c) => { if (c === 'wall') return openWall(); asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
 function openWall() {
   if (wall) { if (wall.isMinimized()) wall.restore(); wall.show(); return wall.focus(); } const b = cfg.wall || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1360, a.width), height = Math.min(b.height || 840, a.height);
-  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', backgroundColor: '#1d1a17', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html')).catch((e) => console.error('board:', e.message));
+  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', ...(looks.frost(look) ? { backgroundColor: '#00000000', backgroundMaterial: 'acrylic' } : { backgroundColor: { pixel: '#1d1a17', glass: '#1a2632', liquid: '#dfe9f5', paper: '#fffefa' }[look] }), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html'), { query: dress() }).catch((e) => console.error('board:', e.message));
 }
 function closeCard(c) { if (c === 'wall') return wall && wall.close(); if (c === 'all') return ['wall', ...KEYS.slice(1)].forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
 // Claude sits top left. A widget takes the first free place: right of it, below it, then the other screen, and keeps its column.
@@ -145,7 +157,7 @@ async function startPhone() {
   phone = new Phone({ core, devices: cfg.devices || [], saveDevices: (l) => { cfg.devices = l; save(); }, api: {
     get: () => core.state(), usage: () => index || { reading: true }, me: () => mine(), answer: (a) => core.answer(String(a.id), a.choice, a.note), task: (a) => core.task(String(a.project), a.dir ? String(a.dir) : '', a.text), stop: (a) => core.stopTask(a.id), carryon: (a) => core.carryOn(a.id), orcareply: (a) => needAnswer(String(a.id), a.text), orcalater: (a) => orca.later(String(a.id)),
     picture: (a) => picture(a.id), media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => channels.main.ask.view(), channels: () => channelView(), askstop: (a) => stopAsk(a.to), askclear: (a) => clearAsk(a.to) }, port: +process.env.TOKENLING_PORT || 4713 });
-  phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
+  phone.look = () => look; phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
 }
 
 // Your own choices, kept in settings.json in your Tokenling folder.
@@ -154,7 +166,7 @@ const lookApps = () => { if (Date.now() - askedApps < 6e4) return; askedApps = D
 function set(o) { try { settings.write(REAL, o); } catch (e) { dialog.showErrorBox('Tokenling', e.message + '.'); } tellMe({}); }
 function setup() {
   lookApps(); whatsapp.look(true); const now = agents.chosen(REAL), s = settings.read(REAL), cals = core.outbox.calendars(), picked = Array.isArray(s.whatsapp) ? s.whatsapp : [], names = [...new Set([...picked, ...whatsapp.names])].sort((a, b) => a.localeCompare(b)), more = connected.filter((n) => /calendar/i.test(n) && !Object.values(cals).includes(n));
-  return [{ label: 'The AI that does the work', submenu: [...Object.entries(agents.AGENTS).map(([id, name]) => { const there = agents.there(id); return { label: name + (there ? '' : ' (not installed)'), type: 'radio', enabled: there, checked: now.id === id, click: () => set({ agent: id }) }; }), ...(now.id === 'own' ? [{ label: now.name, type: 'radio', checked: true }] : [])] },
+  return [{ label: 'Look', submenu: [...Object.entries(looks.LOOKS).map(([id, [name]]) => ({ label: name, type: 'radio', checked: look === id, click: () => setLook(id) })), { type: 'separator' }, { label: 'See them side by side', click: pickLook }] }, { label: 'The AI that does the work', submenu: [...Object.entries(agents.AGENTS).map(([id, name]) => { const there = agents.there(id); return { label: name + (there ? '' : ' (not installed)'), type: 'radio', enabled: there, checked: now.id === id, click: () => set({ agent: id }) }; }), ...(now.id === 'own' ? [{ label: now.name, type: 'radio', checked: true }] : [])] },
     { label: 'Calendar for invites', submenu: [...Object.keys(cals).map((n) => ({ label: n, type: 'checkbox', checked: true, click: () => { const l = { ...cals }; delete l[n]; set({ calendars: l }); } })), ...more.map((n) => ({ label: n.replace(/^claude\.ai /, ''), type: 'checkbox', checked: false, click: () => set({ calendars: { ...cals, [n.replace(/^claude\.ai /, '')]: n } }) })), ...(Object.keys(cals).length || more.length ? [] : [{ label: 'None connected to your Claude. Invites open in your calendar app', enabled: false }])] },
     { label: 'WhatsApp chats to read', submenu: names.length ? names.map((n) => ({ label: n.replace(/&/g, '&&'), type: 'checkbox', checked: picked.includes(n), click: () => set({ whatsapp: picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n] }) })) : [{ label: whatsapp.found() ? 'A chat shows up here after it sends you a notification' : 'Windows notifications weren’t found', enabled: false }] },
     { label: 'My documents folder', enabled: !core.papers.kinds().length, click: () => { const d = path.join(REAL, 'documents'); if (!fs.existsSync(d)) fs.cpSync(path.join(__dirname, '..', 'starter', 'documents'), d, { recursive: true }); shell.openPath(path.join(d, 'brands')); } },
@@ -180,13 +192,13 @@ const menu = () => Menu.buildFromTemplate([
   { type: 'separator' }, { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
 
 async function make(c) {
-  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
+  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? { backgroundColor: '#00000000', backgroundMaterial: 'acrylic' } : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: c !== 'stats' } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault());
   w.on('system-context-menu', (e) => { e.preventDefault(); menu().popup({ window: w }); }); w.webContents.on('context-menu', () => menu().popup({ window: w }));
   w.on('moved', () => { if (placing) return; const [x, y] = w.getPosition(); if (c === 'claude') { cfg.moved.claude = { x, y }; save(); } else if (spots[c]) spots[c].xy = { x, y }; });
   w.on('close', (e) => { if (!app.quitting) { e.preventDefault(); closeCard(c); } }); w.on('blur', away);
-  try { await w.loadFile(path.join(__dirname, 'index.html'), { query: { card: c } }); } catch (e) { if (!w.isDestroyed()) console.error('card:', e.message); return; } if (w.isDestroyed()) return;
+  try { await w.loadFile(path.join(__dirname, 'index.html'), { query: { card: c, ...dress() } }); } catch (e) { if (!w.isDestroyed()) console.error('card:', e.message); return; } if (w.isDestroyed()) return;
   if (c === 'music') tellMedia(); place(); if (topped) w.setAlwaysOnTop(true); if (!gone) w.showInactive(); settle();
 }
 
@@ -198,7 +210,7 @@ app.whenReady().then(() => {
   core.papers.onReady = (p, d) => core.flow.ready(p, d); core.papers.onDrop = (p) => core.flow.dropped(p); core.runner.over = () => core.flow.safely();
   core.keepers = new Keepers({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), view: (u, d) => view(BrowserWindow, u, d), changed: () => core.push(), log: path.join(app.getPath('userData'), 'log.txt'), busy: () => { const s = core.state(); return !!(channels && channels.busy) || (caller && caller.state !== 'idle') || s.tasks.some((t) => t.runner && board.BUSY.includes(t.stage)) || s.hearing.length > 0 || s.chats.some((c) => c.state === 'working'); } });
   try { core.start(); core.papers.recover(); core.outbox.recover(); core.flow.start(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
-  try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
+  let first = false; try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { first = !looks.picked(REAL); cfg = { ...cfg, ...desk.oldSettings() }; save(); } look = looks.chosen(REAL); theme();
   for (const c of Array.isArray(cfg.open) ? cfg.open : ['stats', 'music']) if (CARDS[c] && c !== 'claude') asked4.add(c);
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
@@ -216,12 +228,13 @@ app.whenReady().then(() => {
   ipcMain.handle('ask', (_e, q, to) => { if (!String(q || '').trim()) return false; askNow(q, false, to ? String(to) : undefined); return true; });
   ipcMain.handle('orca-reply', (_e, id, text) => needAnswer(String(id), text)); ipcMain.on('orca-later', (_e, id) => orca.later(String(id))); ipcMain.on('orca-show', (_e, id) => orca.open(String(id)));
   ipcMain.handle('ask-now', () => channels.main.ask.view()); ipcMain.on('ask-stop', (_e, to) => stopAsk(to)); ipcMain.on('ask-clear', (_e, to) => clearAsk(to)); ipcMain.handle('channels', () => ({ list: channelView(), open: chan })); ipcMain.on('open-docs', (_e, id) => openDocs(String(id))); ipcMain.on('open-client', (_e, c, p) => { try { openIn(core.flow.where({ client: String(c), project: p ? String(p) : '' })); } catch (e) { console.error('client:', e.message); } }); ipcMain.on('open-channel', (_e, id) => openChannel(String(id)));
+  ipcMain.handle('looks', () => ({ now: look, looks: looks.LOOKS })); ipcMain.handle('pick-look', (e, l) => { if (!picker || e.sender !== picker.webContents) return null; setLook(String(l)); return { now: look, looks: looks.LOOKS }; });
   ipcMain.on('call', call); ipcMain.on('media', (_e, c) => media2(c));
   ipcMain.on('open-project', (_e, p) => { if (index && index.projects.some((x) => x.path === p) && desk.isDir(p)) shell.openPath(p); });
   ipcMain.on('height', (e, h) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c && h > 100 && h < 1200 && high[c] !== h) { high[c] = h; place(); } });
   setInterval(() => whatsapp.look(), 4000); hearMeetings(!!cfg.meetings); setInterval(() => core.meetings.look().catch((e) => console.error('meetings:', e.message)), 20000);
   setInterval(() => { if (!demo) try { core.keepers.look(); } catch (e) { console.error('keepers:', e.message); } }, 60000);
-  takeKey(); make('claude').then(() => { begun = true; startHelper(); startPhone(); collector.load().then(readUsage); refresh(); });
+  takeKey(); make('claude').then(() => { begun = true; startHelper(); startPhone(); collector.load().then(readUsage); refresh(); if (first && !demo) pickLook(); });
   screen.on('display-metrics-changed', place); screen.on('display-removed', place); screen.on('display-added', place);
   const px = Buffer.alloc(16 * 16 * 4); for (let i = 0; i < 256; i++) { const x = i % 16, y = i >> 4, on = x > 1 && x < 14 && y > 2 && y < 13, eye = on && (x === 5 || x === 10) && y > 5 && y < 9; px.set(eye ? [19, 20, 20, 255] : on ? [87, 119, 217, 255] : [0, 0, 0, 0], i * 4); }
   tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 })); tray.setToolTip('Tokenling'); tray.on('click', toggle); tray.on('right-click', () => tray.popUpContextMenu(menu()));
