@@ -70,34 +70,44 @@ async function info(dir) {
   return o;
 }
 
-// ---- Claude Code chats that are open now, read from the end of each chat file
+// ---- Claude Code chats of the last day, read from the end of each chat file
 const seen = new Map();
 const words = (s) => String(s || '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const TOOL = { Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Looking for files', Bash: 'Running', PowerShell: 'Running', WebSearch: 'Searching the web', WebFetch: 'Reading a page', Task: 'Asking a helper', Agent: 'Asking a helper', TodoWrite: 'Planning' };
 function toolText(t) { const i = t.input || {}; if (t.name === 'Retry') return i.busy ? 'Claude is busy. Trying again' : 'Can’t reach Claude. Check your internet. Trying again'; const f = i.file_path || i.path; return ((TOOL[t.name] || 'Using ' + String(t.name).replace(/^mcp__/, '').replace(/__/g, ' ')) + ' ' + (f ? path.basename(String(f).replace(/\\/g, '/')) : i.description || i.pattern || '')).trim().slice(0, 90); }
 function tail(f, size, n) { const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(Math.min(n, size)); fs.readSync(fd, b, 0, b.length, size - b.length); return b.toString('utf8'); } finally { fs.closeSync(fd); } }
+const CUT = /^\[Request interrupted/; // you stopped it, so it isn't working any more
 function readChat(f, st) {
-  const l = tail(f, st.size, 262144).split('\n'), o = { id: path.basename(f, '.jsonl'), at: st.mtimeMs, title: '', step: '', state: 'working' }; let done = false;
+  const l = tail(f, st.size, 2097152).split('\n'), o = { id: path.basename(f, '.jsonl'), at: 0, title: '', step: '', state: 'working' }; let done = false;
   for (let i = l.length - 1; i >= 0; i--) {
-    let e; try { e = JSON.parse(l[i]); } catch { continue; } if (e.isSidechain) return null; if (e.entrypoint === 'sdk-cli') o.helper = true; if (e.cwd && !o.cwd) o.cwd = e.cwd;
+    let e; try { e = JSON.parse(l[i]); } catch { continue; } if (e.isSidechain) return null; if (e.entrypoint === 'sdk-cli' || (e.entrypointInherited && e.turnOrigin === 'sdk' && e.entrypoint !== 'tokenling')) o.helper = true; if (e.cwd && !o.cwd) o.cwd = e.cwd;
+    // Opening the Claude app writes in old chats too, so its last message says how old a chat is, not its file.
+    if (!o.at && !e.isCompactSummary && (e.type === 'user' || e.type === 'assistant' || (e.attachment && e.attachment.type === 'queued_command'))) o.at = Date.parse(e.timestamp) || 0;
     if (!o.title && (e.aiTitle || e.customTitle)) o.title = words(e.customTitle || e.aiTitle);
     const m = e.message, c = m && (Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]); if (!c) continue;
-    if (!done && (e.type === 'assistant' || e.type === 'user')) { done = true; const t = c.find((x) => x.type === 'tool_use'), x = c.find((y) => y.type === 'text'); if (e.type === 'assistant') { if (t) o.step = toolText(t); else if (x) { o.step = words(x.text).slice(0, 140); if (m.stop_reason !== 'tool_use') o.state = 'waiting'; } } }
+    if (!done && (e.type === 'assistant' || e.type === 'user')) { done = true; const t = c.find((x) => x.type === 'tool_use'), x = c.find((y) => y.type === 'text'); if (e.type === 'assistant') { if (t) o.step = toolText(t); else if (x) { o.step = words(x.text).slice(0, 140); if (m.stop_reason !== 'tool_use') o.state = 'waiting'; } } else if (x && CUT.test(x.text)) o.state = 'waiting'; }
     if (!o.step && e.type === 'assistant') { const t = c.find((x) => x.type === 'tool_use'); if (t) o.step = toolText(t); }
-    if (!o.ask && e.type === 'user' && !e.isMeta) { const x = c.find((y) => y.type === 'text' && words(y.text)); if (x) o.ask = words(x.text).slice(0, 90); }
+    if (!o.ask && e.type === 'user' && !e.isMeta) { const x = c.find((y) => y.type === 'text' && words(y.text) && !CUT.test(y.text)); if (x) o.ask = words(x.text).slice(0, 90); }
     if (o.title && o.ask && o.step && o.cwd) break;
   }
-  o.title = (o.title || o.ask || 'Claude Code chat').slice(0, 90); return o;
+  if (!o.title && !o.ask) return null; if (!o.at) o.at = st.mtimeMs; o.title = (o.title || o.ask).slice(0, 90); return o; // opened, but nothing was said in it
+}
+// Claude Code writes down which chats are open, and whether each is busy. Null when it doesn't, as older versions.
+function open() {
+  const d = path.join(os.homedir(), '.claude', 'sessions'), out = new Map(); let l; try { l = fs.readdirSync(d); } catch { return null; }
+  for (const n of l) if (n.endsWith('.json')) try { const e = JSON.parse(fs.readFileSync(path.join(d, n), 'utf8')); process.kill(e.pid, 0); out.set(e.sessionId, e); } catch {}
+  return out;
 }
 function chats(now = Date.now()) {
-  const out = []; let dirs = []; try { dirs = fs.readdirSync(CHATS, { withFileTypes: true }); } catch { return out; }
+  const on = open(), out = []; let dirs = []; try { dirs = fs.readdirSync(CHATS, { withFileTypes: true }); } catch { return out; }
   for (const d of dirs) if (d.isDirectory()) { let fsx = []; try { fsx = fs.readdirSync(path.join(CHATS, d.name)); } catch { continue; }
-    for (const n of fsx) if (n.endsWith('.jsonl') && !n.startsWith('agent-')) { const f = path.join(CHATS, d.name, n); let st; try { st = fs.statSync(f); } catch { continue; } if (now - st.mtimeMs > 2 * 36e5) { seen.delete(f); continue; }
+    for (const n of fsx) if (n.endsWith('.jsonl') && !n.startsWith('agent-')) { const f = path.join(CHATS, d.name, n); let st; try { st = fs.statSync(f); } catch { continue; } if (now - st.mtimeMs > 24 * 36e5) { seen.delete(f); continue; }
       let c = seen.get(f); if (!c || c.size !== st.size) { try { c = { size: st.size, o: readChat(f, st) }; } catch { continue; } seen.set(f, c); }
-      if (!c.o) continue; const o = { ...c.o }; if (o.state === 'working' && now - o.at > 6 * 6e4) o.state = 'quiet'; out.push(o); } }
+      if (!c.o || now - c.o.at > 24 * 36e5) continue; const o = { ...c.o }, s = on && (on.get(o.id) || {}).status; if (s === 'busy') o.state = 'working'; else if (s === 'idle') o.state = 'waiting'; else if (o.state === 'working' && now - o.at > (on ? 1 : 6) * 6e4) o.state = 'quiet'; out.push(o); } }
   return out.sort((a, b) => b.at - a.at);
 }
+const fileOf = (id) => [...seen.keys()].find((f) => path.basename(f, '.jsonl') === id); // only a chat that is on the list
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, add, nameOf, adopt, inner, ready, create, mainOf, left, snapshot, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, nameOf, adopt, inner, ready, create, mainOf, left, snapshot, info, git, chats, open, fileOf, inside, isDir, words, toolText };

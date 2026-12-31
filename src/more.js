@@ -41,7 +41,7 @@ if (CARD === 'orca') {
 if (CARD === 'phone') {
   const draw = (p) => {
     const url = p.url, h = el('div', 'phone'), t = el('div', 't');
-    if (url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), c = el('canvas', 'qr'); c.width = c.height = n + 4; const g = c.getContext('2d'); g.fillStyle = '#f0eee6'; g.fillRect(0, 0, n + 4, n + 4); g.fillStyle = '#141413'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(x + 2, y + 2, 1, 1); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'QR code for ' + url); h.append(c); }
+    if (url) h.append(qrPic(url));
     else h.append(sprite('phonepad', 7));
     if (url) t.append(el('div', 'sub', 'Scan, then type this code'), el('div', 'code', p.code.slice(0, 3) + ' ' + p.code.slice(3)), el('div', 'sub', url.replace('https://', '')));
     else t.append(el('h1', 'm', 'Phone and tablet'), el('p', 'txt', p.tail === 'missing' ? 'Install Tailscale on this computer, your phone and your tablet, with the same account. It’s a private line between your own devices.' : p.tail === 'off' ? 'Tailscale is here but not signed in. Open it and sign in.' : 'Tailscale is ready. One more step switches on the private link.'));

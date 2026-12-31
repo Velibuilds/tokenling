@@ -4,7 +4,7 @@ cd "$(dirname "$0")" || exit 1
 export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 APP="node_modules/electron/dist/Electron.app"
 stop() { echo; echo "$1"; echo; read -r -p "Press Return to close."; exit 1; }
-if [ ! -d "$APP" ] || [ ! -d "node_modules/node-pty" ]; then
+if [ ! -d "$APP" ] || [ ! -d "node_modules/node-pty" ] || [ ! -d "node_modules/pg" ]; then
   command -v npm >/dev/null || stop "Tokenling needs Node.js 22 or newer. Get it from https://nodejs.org and open this again."
   echo "First start: getting Electron and the terminal part for calls. This takes a minute or two."
   npm install --no-fund --no-audit

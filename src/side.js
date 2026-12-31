@@ -1,0 +1,60 @@
+'use strict';
+// The panel beside a Claude Code chat: what it changed, the files of its folder, its plan and its details. And what is behind the three dots.
+const Side = (() => {
+const kept = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const SIDE = { tab: '', big: false, env: kept('env', true), named: kept('named', {}), off: kept('off', {}), id: '', open: new Set(), lists: {}, find: '', file: '', v: null };
+const TABS = { changes: 'Changes', files: 'Files', plan: 'Plan', details: 'Details' }, MODES = { default: 'Asks before it acts', acceptEdits: 'Edits without asking', auto: 'Auto', plan: 'Plans only', bypassPermissions: 'Everything allowed', dontAsk: 'Refuses what isn’t allowed' };
+function showTab(t) { SIDE.tab = SIDE.tab === t ? '' : t; if (!SIDE.tab) SIDE.big = false; draw(); }
+const row = (i, t, ...more) => { const r = el('div', 'row', icon(i), el('span', '', t), ...more); r.title = t; return r; }, btn = (c, label, fn, ...kids) => { const b = el('button', c, ...kids); b.type = 'button'; if (label) { b.title = label; b.setAttribute('aria-label', label); } b.onclick = fn; return b; };
+// The short version shows by itself. A tab takes its place while it is open.
+function about(s) {
+  const c = s && s.kind === 'chat' && !s.x.orca && (talks[s.id] || {}).d, on = !!(c && c.ok), a = $('#about'), g = on && c.git, sub = s ? [s.x.project, on && c.branch, s.sub].filter(Boolean).join(' · ') : ''; $('#sub').hidden = !sub; $('#sub').textContent = sub; if (!on) SIDE.big = false;
+  for (const id of ['edits', 'files', 'dots', 'env']) $('#' + id).hidden = !on; root.classList.toggle('big', SIDE.big); root.classList.toggle('tabbed', on && !!SIDE.tab); a.classList.toggle('deep', !!SIDE.tab); a.hidden = !on || !(SIDE.tab || SIDE.env); if (!on) return;
+  $('#edits').setAttribute('aria-pressed', String(SIDE.tab === 'changes')); $('#files').setAttribute('aria-pressed', String(SIDE.tab === 'files')); $('#env').setAttribute('aria-pressed', String(!a.hidden)); if (a.hidden) return;
+  if (SIDE.id !== s.id) Object.assign(SIDE, { id: s.id, open: new Set(), lists: {}, find: '', file: '', v: null, hits: null }); let out;
+  if (SIDE.tab) {
+    const tabs = el('div', 'tabbar', ...Object.entries(TABS).map(([k, t]) => { const b = btn('', '', () => { SIDE.tab = k; draw(); }, t); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SIDE.tab === k)); return b; }), el('span', 'gap'), btn('i', SIDE.big ? 'Make it smaller' : 'Make it bigger', () => { SIDE.big = !SIDE.big; draw(); }, icon('big')), btn('i', 'Close', () => showTab(SIDE.tab), icon('close'))); tabs.setAttribute('role', 'tablist');
+    out = [tabs, el('div', 'body ' + SIDE.tab, ...({ changes, files: folder, plan, details }[SIDE.tab])(s, c).filter(Boolean))];
+  } else {
+    const where = row('folder', s.x.project || c.cwd), more = btn('row', 'See what changed', () => showTab('changes'), icon('edits'), el('span', '', !g ? 'No git here' : g.files ? many(g.files, 'changed file') : 'Nothing changed'), ...(g ? sums(g) : [])); where.title = c.cwd;
+    out = [el('div', 'top', el('h2', '', 'Environment'), btn('link', '', () => showTab('details'), 'Details')), row('screen', 'Your computer'), where, c.branch ? row('branch', c.branch) : null, el('h2', '', 'Changes'), more].filter(Boolean);
+  }
+  const k = s.id + out.map((e) => e.outerHTML).join(''); if (a.k === k) return; a.k = k; const old = a.querySelector('.body'), y = old ? old.scrollTop : 0, l = a.querySelector('.tree'), ly = l ? l.scrollTop : 0, typing = document.activeElement === seekFile, f = a.contains(document.activeElement) && document.activeElement.dataset.f; a.replaceChildren(...out); const slot = a.querySelector('.slot'); if (slot) slot.replaceWith(seekFile);
+  const b = a.querySelector('.body'); if (b && old && old.className === b.className) { b.scrollTop = y; if (l) b.querySelector('.tree').scrollTop = ly; } if (typing) seekFile.focus(); else if (f) { const n = [...a.querySelectorAll('[data-f]')].find((e) => e.dataset.f === f); if (n) n.focus({ preventScroll: true }); }
+}
+const nothing = (t) => [el('p', 'none', t)];
+function changes(s, d) { const l = merge(d.turns.flatMap((t) => t.parts)); return l.length ? [el('div', 'top', el('b', '', 'Claude’s edits'), el('small', '', many(l.length, 'file')), ...sums(total(l))), d.more ? el('p', 'none', 'Edits from the start of this long chat aren’t listed.') : null, ...fileRows(s.x, l, 'p:' + s.id, d.cwd)] : nothing('It hasn’t changed any files.'); }
+function plan(s, d) { const l = arr(d.plan); return l.length ? [el('ol', 'plan', ...l.map((p) => { const li = el('li', p.state, p.state === 'in_progress' && s.busy ? el('b', 'spin') : icon(p.state === 'completed' ? 'check' : 'ring'), el('span', '', p.text)); li.dir = 'auto'; li.setAttribute('aria-label', p.text + (p.state === 'completed' ? ', done' : p.state === 'in_progress' ? ', now' : '')); return li; }))] : nothing('It hasn’t written a plan.'); }
+function details(s, d) {
+  const model = String(d.model || '').replace(/^claude-(\w+)-(\d+)(?:-(\d{1,2}))?(-.*)?$/, (_, n, a, b) => n[0].toUpperCase() + n.slice(1) + ' ' + a + (b ? '.' + b : '')), l = [['Folder', d.cwd], ['Branch', d.branch], ['Model', model], ['Permissions', MODES[d.mode] || d.mode], ['Reads each time', d.context ? `about ${kilo(d.context)} tokens` : ''], ['Started', !d.more && d.turns[0] ? day(d.turns[0].at) : ''], ['Last message', day(s.x.at)], ['Session ID', s.id]].filter((x) => x[1]);
+  return [el('dl', '', ...l.flatMap(([k, v]) => { const b = el('dd', '', v); b.dir = 'auto'; return [el('dt', '', k), b]; }))];
+}
+// ---- the files of its folder, read only when you open them
+const seekFile = document.createElement('input'); let typed = 0; seekFile.className = 'seek'; seekFile.placeholder = 'Find a file'; seekFile.setAttribute('aria-label', 'Find a file');
+seekFile.oninput = () => { clearTimeout(typed); typed = setTimeout(async () => { const f = SIDE.find = seekFile.value.trim(), id = SIDE.id; SIDE.hits = null; if (f) { const r = await window.live.talkFiles(id, '', f).catch(() => null); if (SIDE.find !== f || SIDE.id !== id) return; SIDE.hits = r && r.ok ? r : { list: [] }; } draw(); }, 180); };
+async function list(rel, again) { const id = SIDE.id; if (!again && SIDE.lists[rel]) return; SIDE.lists[rel] = SIDE.lists[rel] || { list: [], wait: true }; const r = await window.live.talkFiles(id, rel, '').catch((e) => ({ ok: false, error: e.message })); if (SIDE.id !== id) return; SIDE.lists[rel] = r && r.ok ? r : { list: [], error: (r && r.error) || 'It couldn’t be read' }; draw(); }
+async function read(path) { const id = SIDE.id; SIDE.file = path; SIDE.v = null; draw(); const v = await window.live.talkFile(id, path).catch((e) => ({ ok: false, error: e.message })); if (SIDE.id !== id || SIDE.file !== path) return; SIDE.v = v || { ok: false }; draw(); }
+function folder() {
+  if (seekFile.value.trim() !== SIDE.find && document.activeElement !== seekFile) seekFile.value = SIDE.find; const name = (p) => p.split('/').pop();
+  const arrow = (dir) => { const i = icon('next'); i.classList.add('go'); if (!dir) i.style.visibility = 'hidden'; return i; };
+  const line = (e, deep, label) => { const on = SIDE.open.has(e.path), b = btn('f', '', () => { if (!e.dir) return read(e.path); if (on) SIDE.open.delete(e.path); else { SIDE.open.add(e.path); list(e.path); } draw(); }, ...(SIDE.find && !e.dir ? [] : [arrow(e.dir)]), icon(e.dir ? 'folder' : 'file'), el('span', '', label)); b.title = e.path; b.dataset.f = 'f:' + e.path; b.style.paddingInlineStart = 8 + deep * 16 + 'px'; if (e.dir) b.setAttribute('aria-expanded', String(on)); else if (SIDE.file === e.path) b.setAttribute('aria-current', 'true'); return b; };
+  const walk = (rel, deep) => { const r = SIDE.lists[rel]; if (!r) { list(rel); return []; } return [...r.list.flatMap((e) => [line(e, deep, name(e.path)), ...(e.dir && SIDE.open.has(e.path) ? walk(e.path, deep + 1) : [])]), r.error || r.more ? el('p', 'none', r.error || 'Not all files are listed') : null]; };
+  const l = SIDE.find ? (SIDE.hits ? [...SIDE.hits.list.map((e) => line(e, 0, e.path)), SIDE.hits.list.length ? (SIDE.hits.more ? el('p', 'none', 'There are more. Write a bit more of the name.') : null) : el('p', 'none', 'No file with that name')] : [el('p', 'none', 'Looking...')]) : walk('', 0), v = SIDE.v;
+  const shown = !SIDE.file ? hello('No file open', 'Choose a file to read it here.') : !v ? el('p', 'none', 'Opening it...') : v.ok === false ? hello(name(SIDE.file), v.error || 'It couldn’t be read') : v.img ? (() => { const i = el('img'); i.src = v.img; i.alt = name(SIDE.file); return i; })() : (() => { const p = el('pre', '', v.text); p.tabIndex = 0; return p; })();
+  return [el('div', 'tree', el('div', 'top', el('i', 'slot'), btn('i', 'Read the list again', () => { for (const k of Object.keys(SIDE.lists)) list(k, true); if (SIDE.file) read(SIDE.file); }, icon('again'))), ...l), el('div', 'file', SIDE.file ? el('p', 'path', SIDE.file, v && v.cut ? el('small', '', ' Only its beginning') : null) : null, shown)];
+}
+// ---- the three dots
+const isPinned = (id) => pins.includes('~' + id), pinIt = (id) => { pins = isPinned(id) ? pins.filter((x) => x !== '~' + id) : [...pins, '~' + id]; keep('pins', pins); sideK = ''; side(); };
+async function copyIt(t, what) { try { await navigator.clipboard.writeText(t); tell(what + ' is copied'); } catch { tell('It couldn’t be copied', true); } }
+function rename(s) {
+  const b = $('#dots'), i = el('input', 'seek'), f = el('form', '', el('h3', '', 'Its name in Tokenling'), i, el('button', '', 'Save')); i.value = s.title; i.maxLength = 90; i.dir = 'auto'; i.setAttribute('aria-label', 'Its name in Tokenling');
+  f.onsubmit = (e) => { e.preventDefault(); const n = i.value.trim(); if (n && n !== s.x.title) SIDE.named[s.id] = n; else delete SIDE.named[s.id]; keep('named', SIDE.named); shut(); sideK = ''; side(); draw(); }; from = b; pop.replaceChildren(f); pop.hidden = false; const r = b.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = r.bottom + 6 + 'px'; i.select(); i.focus();
+}
+function dots() {
+  const s = sessions().find((x) => x.id === at.id), d = s && (talks[s.id] || {}).d; if (!d || !d.ok) return; const says = (t) => t.parts.filter((p) => p.say).map((p) => p.say), all = d.turns.flatMap(says), mac = root.classList.contains('mac'), dir = mac ? `'${d.cwd.replace(/'/g, "'\\''")}'` : `"${d.cwd}"`;
+  menu($('#dots'), [['Show'], ...Object.entries(TABS).map(([k, t]) => [t, () => { if (SIDE.tab !== k) showTab(k); }, SIDE.tab === k]), ['This session'], ['Rename...', () => rename(s)], [isPinned(s.id) ? 'Unpin' : 'Pin to the top', () => pinIt(s.id)], ['Open its folder', async () => { const r = await window.live.talkOpen(s.id).catch((e) => ({ ok: false, error: e.message })); if (r && r.ok === false) tell(r.error, true); }], ['Continue in its project', () => carryFrom(s.x.project, `Carry on from my Claude Code chat “${s.title}” in ${d.cwd}. Its ID is ${s.id}. `)],
+    ['Copy'], all.length ? ['The last answer', () => copyIt(all[all.length - 1], 'The last answer')] : null, ['The whole conversation', () => copyIt(d.turns.flatMap((t) => [t.text && 'You: ' + t.text, ...says(t).map((x) => 'Claude: ' + x)]).filter(Boolean).join('\n\n'), 'The conversation')], ['The command to resume it', () => copyIt(`cd ${dir} && claude --resume ${s.id}`, 'The command')], ['Its ID', () => copyIt(s.id, 'The ID')],
+    s.busy ? null : ['Its place in the list'], s.busy ? null : ['Hide from the list', () => { SIDE.off[s.id] = s.x.at; keep('off', SIDE.off); sideK = ''; go({ t: 'chat', id: (L[0] || { id: 'claude' }).id }); side(); tell('It’s hidden until something new happens in it. It’s still under History.'); }]].filter(Boolean));
+}
+return { about, dots, showTab, state: SIDE, env: () => { if (SIDE.tab) SIDE.tab = ''; else { SIDE.env = !SIDE.env; keep('env', SIDE.env); } SIDE.big = false; draw(); } };
+})();

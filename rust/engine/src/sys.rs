@@ -53,6 +53,11 @@ pub fn rename_over(from: &Path, to: &Path) -> Res<()> { if let Some(d) = to.pare
 /// A few letters that make a name unlike any other. TOKENLING_DICE fixes them for a test.
 pub fn dice(n: usize) -> String { use std::hash::{BuildHasher, Hasher}; if let Ok(s) = std::env::var("TOKENLING_DICE") { return s; } let x = std::collections::hash_map::RandomState::new().build_hasher().finish(); let s = b36(x); s[s.len().saturating_sub(n)..].to_string() }
 /// Stops a program and everything it started. On a Mac or Linux it has to be the head of its own group.
+/// Sends a signal to a program; 0 only asks whether it is there. Windows has no signals, so there it can only ask.
+pub fn signal(pid: u32, n: i32) -> bool {
+    #[cfg(unix)] { extern "C" { fn kill(pid: i32, n: i32) -> i32; } i32::try_from(pid).is_ok_and(|p| p > 0 && unsafe { kill(p, n) } == 0) }
+    #[cfg(windows)] { #[link(name = "kernel32")] extern "system" { fn OpenProcess(a: u32, b: i32, pid: u32) -> isize; fn GetExitCodeProcess(h: isize, c: *mut u32) -> i32; fn CloseHandle(h: isize) -> i32; } unsafe { let h = OpenProcess(0x1000, 0, pid); if h == 0 { return false; } let mut c = 0; let ok = GetExitCodeProcess(h, &mut c) != 0 && c == 259; CloseHandle(h); ok && n == 0 } }
+}
 pub fn kill_tree(pid: u32) { let p = pid.to_string(); let mut c = if cfg!(windows) { let mut c = Command::new("taskkill"); c.args(["/pid", &p, "/T", "/F"]); c } else { let mut c = Command::new("kill"); c.args(["-KILL", "--", &format!("-{p}")]); c }; let _ = run(&mut c, Duration::from_secs(20)); }
 /// A file as an address a browser or git understands.
 pub fn file_url(p: &Path) -> String { let s = p.to_string_lossy().replace('\\', "/"); let s = s.strip_prefix("//?/").unwrap_or(&s); let e: String = s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()/:@&=+$,;".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect(); format!("file://{}{e}", if e.starts_with('/') { "" } else { "/" }) }

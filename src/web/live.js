@@ -21,6 +21,8 @@
     call: () => { window.live.widget('talk', true); say('go', { t: 'widget', id: 'talk' }); }, openWeb: (u) => { if (/^https?:/i.test(u)) window.open(u, '_blank', 'noopener'); }, orcaReply: () => Promise.resolve({ ok: false, error: 'Not in this version' }), orcaLater: () => {}, orcaShow: () => {}, openMenu: () => {},
     onData: on('data'), onChannels: on('channels'), onMe: on('me'), onWidgets: on('widgets'), onSize: on('size'), onGo: on('go'), onOld: on('old'),
   };
+  // The side panel and the lists in the message box belong to Claude Code chats, and those open only on the computer.
+  const not = () => {}; window.Side = { about: not, state: { off: {}, named: {}, pins: {} } }; window.Box = { flush: not, held: () => [], keep: (d) => d, tip: () => '', key: () => false, look: not, hide: not, reset: not };
   // The news goes to the page and to every widget in it.
   const frames = () => [...document.querySelectorAll('iframe')], tell = (f, ch) => f.contentWindow && f.contentWindow.postMessage({ ch, d: last[ch] }, location.origin);
   const got = (ch, d) => { last[ch] = d; frames().forEach((f) => tell(f, ch)); if (ch === 'data') auto = { ...auto, yes: !!((d.approvals || []).length + (d.needs || []).length), notes: !!(d.decisions || []).length }; if (ch === 'media') auto = { ...auto, music: !!(d && d.has) }; say(ch, d); if (ch === 'data' || ch === 'media') shift(); };

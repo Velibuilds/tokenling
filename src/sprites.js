@@ -266,3 +266,5 @@ function sprite(name, px, tint, swap = {}, look = lookOf()) {
   rows.forEach((r, y) => [...r].forEach((k, x) => { const v = swap[k] || PAL[k]; if (v) { g.fillStyle = tint || v; g.fillRect(x, y, 1, 1); } }));
   return c;
 }
+// A QR code of an address, for the phone card and for test builds.
+function qrPic(url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), c = document.createElement('canvas'); c.width = c.height = n + 4; const g = c.getContext('2d'); g.fillStyle = '#f0eee6'; g.fillRect(0, 0, n + 4, n + 4); g.fillStyle = '#141413'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(x + 2, y + 2, 1, 1); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'QR code for ' + url); c.className = 'qr'; return c; }

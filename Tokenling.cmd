@@ -15,7 +15,7 @@ start "" "%RUST%" %*
 exit /b 0
 :electron
 set "APP=node_modules\electron\dist\electron.exe"
-if exist "%APP%" if exist "node_modules\node-pty" goto start
+if exist "%APP%" if exist "node_modules\node-pty" if exist "node_modules\pg" goto start
 echo First start: getting Electron and the terminal part for calls. This takes a minute or two.
 call npm install --no-fund --no-audit
 if not exist "%APP%" if exist "node_modules\electron\install.js" node "node_modules\electron\install.js"

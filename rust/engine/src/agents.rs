@@ -73,7 +73,7 @@ pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> 
         }
         _ => { if level == "write" { return Err(format!("{} can answer and write documents, but not change projects. Choose Claude Code for that", a.name)); } let c = &a.command[0]; let at = find(c).or_else(|| (Path::new(c).is_absolute() && Path::new(c).exists()).then(|| vec![c.clone()])).ok_or_else(missing)?; args.extend(a.command[1..].iter().cloned()); at }
     };
-    let mut c = Command::new(&cmd[0]); c.args(&cmd[1..]).args(&args).current_dir(r.cwd).env_remove("CLAUDECODE").env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut c = Command::new(&cmd[0]); c.args(&cmd[1..]).args(&args).current_dir(r.cwd).env_remove("CLAUDECODE").env_remove("CLAUDE_CODE_ENTRYPOINT").env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if a.id == "claude" { c.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN"); } else { c.env_remove("OPENAI_API_KEY").env("GIT_CONFIG_PARAMETERS", "'protocol.allow=never'"); if level == "none" { prompt = format!("Answer from the words below only. Do not open files or run anything.\n\n{prompt}"); } } // git can't reach any other copy from there, so nothing is pushed
     let mut kid = quiet(&mut c).spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { missing() } else { es(e) })?;
     let (mut input, out, mut wrong) = (kid.stdin.take().unwrap(), kid.stdout.take().unwrap(), kid.stderr.take().unwrap()); let kid = Arc::new(Mutex::new(kid)); r.job.hold(&kid);

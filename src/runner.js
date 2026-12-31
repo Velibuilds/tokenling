@@ -245,6 +245,7 @@ class Runner {
   }
   static exe() { const l = [process.env.TOKENLING_CLAUDE, path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude')]; return l.find((p) => p && fs.existsSync(p)) || 'claude'; }
   // Installed by npm, Claude Code is a script that needs its own program in front.
+  static env() { const env = { ...process.env }; for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ELECTRON_RUN_AS_NODE']) delete env[k]; return env; }
   static cmd() { const e = Runner.exe(); return e === 'claude' ? agents.find('claude') || [e] : [e]; }
   // One run of the AI you chose, without a window. No connected apps (mail, calendar, drive) are available to it.
   claude(t, job, cwd, mode, allow, turns, prompt, resume) {
@@ -254,7 +255,7 @@ class Runner {
       return agents.run(a, { level: agents.level(mode, allow), cwd, prompt, resume, job, saw, log: (d) => log && log.write(d) }).finally(() => log && log.end());
     }
     return new Promise((ok, no) => {
-      const env = { ...process.env }; for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'ELECTRON_RUN_AS_NODE']) delete env[k];
+      const env = Runner.env();
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', mode, '--max-turns', String(turns), '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', ...(allow.length ? ['--allowedTools', allow.join(',')] : ['--tools', '']), '--disallowedTools', NEVER.join(','), ...(a.model ? ['--model', a.model] : []), ...(job && job.chat ? ['--input-format', 'stream-json', '--replay-user-messages', '--include-partial-messages'] : [])]; if (resume) args.push('--resume', resume);
       const cmd = Runner.cmd(), c = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, env, windowsHide: true }); if (job) job.child = c; let buf = '', err = '', res = null; const log = t && fs.createWriteStream(path.join(this.dir(t.id), 'log.jsonl'), { flags: 'a' });
       const time = setTimeout(() => { err = 'It took too long'; c.kill(); }, 45 * 6e4); c.stdout.setEncoding('utf8'); c.stdin.on('error', () => {});

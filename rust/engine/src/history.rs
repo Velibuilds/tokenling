@@ -15,7 +15,7 @@ pub fn hide(s: &str) -> String {
     let s = KEYS.replace_all(s, "[hidden key]"); let s = PRIVATE.replace_all(&s, "[hidden key]"); let s = LOGIN.replace_all(&s, "${1}[hidden]@"); WORD.replace_all(&s, "${1}[hidden]").into_owned()
 }
 /// Without the parts that Claude Code adds by itself.
-fn clean(s: &str) -> String {
+pub fn clean(s: &str) -> String {
     re!(TAG, r"<(system-reminder|command-[a-z]+|local-command-[a-z]+|task-notification|ide_[a-z_]+)[^>]*>"); let (mut o, mut at) = (String::new(), 0);
     while let Some(m) = TAG.captures_at(s, at) { let (all, end) = (m.get(0).unwrap(), format!("</{}>", &m[1])); match s[all.end()..].find(&end) { Some(i) => { o.push_str(&s[at..all.start()]); at = all.end() + i + end.len(); } None => { o.push_str(&s[at..all.end()]); at = all.end(); } } } o.push_str(&s[at..]); hide(&o).trim().into()
 }

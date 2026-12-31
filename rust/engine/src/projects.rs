@@ -1,5 +1,5 @@
 //! Your projects: which folders belong to each, what git says, work that was started before, and the Claude Code chats open in them.
-use crate::{github, store::{load, text}, sys::{base, cut, Bad, home, is_dir, millis, run, write_json, Res}};
+use crate::{board::parsed, clients::yes, github, store::{load, text}, sys::{base, cut, Bad, home, is_dir, millis, run, signal, write_json, Res}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom, Write}, path::{Path, PathBuf}, process::Command, sync::{LazyLock, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
@@ -122,37 +122,44 @@ pub fn info(dir: &str) -> Value {
     o
 }
 
-// ---- Claude Code chats that are open now, read from the end of each chat file
+// ---- Claude Code chats of the last day, read from the end of each chat file
 pub fn words(s: &str) -> String { static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]+>.*?</[^>]+>").unwrap()); TAG.replace_all(s, " ").split_whitespace().collect::<Vec<_>>().join(" ") }
 pub fn tool_text(t: &Value) -> String {
     let (i, n) = (&t["input"], text(t, "name")); if n == "Retry" { return if i["busy"] == Value::Bool(true) { "Claude is busy. Trying again" } else { "Can’t reach Claude. Check your internet. Trying again" }.into(); } if let Some(b) = n.strip_prefix("mcp__browser__") { return match b { "open" => cut(format!("Opening the page {}", text(i, "path")).trim(), 90), "look" => "Looking at the page".into(), "click" => "Trying the page".into(), _ => "Filling in the page".into() }; } let v = match n { "Read" => "Reading", "Edit" | "MultiEdit" => "Editing", "Write" => "Writing", "Grep" => "Searching", "Glob" => "Looking for files", "Bash" | "PowerShell" => "Running", "WebSearch" => "Searching the web", "WebFetch" => "Reading a page", "Task" | "Agent" => "Asking a helper", "TodoWrite" => "Planning", _ => "" };
     let v = if v.is_empty() { format!("Using {}", n.strip_prefix("mcp__").unwrap_or(n).replace("__", " ")) } else { v.into() }; let first = |l: [&str; 2]| l.iter().map(|k| text(i, k)).find(|x| !x.is_empty()).unwrap_or("").to_string();
     let f = first(["file_path", "path"]); cut(format!("{v} {}", if f.is_empty() { first(["description", "pattern"]) } else { base(&f) }).trim(), 90)
 }
-fn tail(f: &Path, size: u64) -> Option<String> { let mut h = fs::File::open(f).ok()?; h.seek(SeekFrom::Start(size.saturating_sub(262_144))).ok()?; let mut b = vec![]; h.take(262_144).read_to_end(&mut b).ok()?; Some(String::from_utf8_lossy(&b).into_owned()) }
+fn tail(f: &Path, size: u64) -> Option<String> { let mut h = fs::File::open(f).ok()?; h.seek(SeekFrom::Start(size.saturating_sub(2_097_152))).ok()?; let mut b = vec![]; h.take(2_097_152).read_to_end(&mut b).ok()?; Some(String::from_utf8_lossy(&b).into_owned()) }
+const CUT: &str = "[Request interrupted"; // you stopped it, so it isn't working any more
 pub fn read_chat(f: &Path, size: u64, at: u64) -> Option<Value> {
-    let (mut title, mut ask, mut step, mut cwd, mut state, mut done, mut helper) = (String::new(), String::new(), String::new(), String::new(), "working", false, false);
+    let mut last = 0; let (mut title, mut ask, mut step, mut cwd, mut state, mut done, mut helper) = (String::new(), String::new(), String::new(), String::new(), "working", false, false);
     for l in tail(f, size)?.lines().rev() {
-        let Ok(e) = serde_json::from_str::<Value>(l) else { continue }; if e["isSidechain"] == json!(true) { return None; } if e["entrypoint"] == "sdk-cli" { helper = true; } if cwd.is_empty() { cwd = text(&e, "cwd").into(); }
+        let Ok(e) = serde_json::from_str::<Value>(l) else { continue }; if e["isSidechain"] == json!(true) { return None; } if e["entrypoint"] == "sdk-cli" || (yes(&e["entrypointInherited"]) && e["turnOrigin"] == "sdk" && e["entrypoint"] != "tokenling") { helper = true; } if cwd.is_empty() { cwd = text(&e, "cwd").into(); }
         if title.is_empty() { title = words([text(&e, "customTitle"), text(&e, "aiTitle")].into_iter().find(|x| !x.is_empty()).unwrap_or("")); }
+        // Opening the Claude app writes in old chats too, so its last message says how old a chat is, not its file.
+        if last == 0 && !yes(&e["isCompactSummary"]) && (e["type"] == "user" || e["type"] == "assistant" || e["attachment"]["type"] == "queued_command") { last = parsed(text(&e, "timestamp")).unwrap_or(0) as u64; }
         let c = match &e["message"]["content"] { Value::Array(a) => a.clone(), Value::String(s) => vec![json!({ "type": "text", "text": s })], _ => continue };
         let kind = text(&e, "type"); let (tool, say) = (c.iter().find(|x| x["type"] == "tool_use"), c.iter().find(|x| x["type"] == "text"));
-        if !done && (kind == "assistant" || kind == "user") { done = true; if kind == "assistant" { if let Some(t) = tool { step = tool_text(t); } else if let Some(x) = say { step = cut(&words(text(x, "text")), 140); if e["message"]["stop_reason"] != "tool_use" { state = "waiting"; } } } }
+        if !done && (kind == "assistant" || kind == "user") { done = true; if kind == "assistant" { if let Some(t) = tool { step = tool_text(t); } else if let Some(x) = say { step = cut(&words(text(x, "text")), 140); if e["message"]["stop_reason"] != "tool_use" { state = "waiting"; } } } else if say.is_some_and(|x| text(x, "text").starts_with(CUT)) { state = "waiting"; } }
         if step.is_empty() && kind == "assistant" { if let Some(t) = tool { step = tool_text(t); } }
-        if ask.is_empty() && kind == "user" && e["isMeta"] != json!(true) { if let Some(x) = c.iter().find(|y| y["type"] == "text" && !words(text(y, "text")).is_empty()) { ask = cut(&words(text(x, "text")), 90); } }
+        if ask.is_empty() && kind == "user" && e["isMeta"] != json!(true) { if let Some(x) = c.iter().find(|y| y["type"] == "text" && !words(text(y, "text")).is_empty() && !text(y, "text").starts_with(CUT)) { ask = cut(&words(text(x, "text")), 90); } }
         if !title.is_empty() && !ask.is_empty() && !step.is_empty() && !cwd.is_empty() { break; }
     }
-    let t = [title.as_str(), ask.as_str(), "Claude Code chat"].into_iter().find(|x| !x.is_empty()).unwrap(); let mut o = json!({ "id": f.file_stem()?.to_string_lossy(), "at": at, "title": cut(t, 90), "step": step, "state": state });
+    let t = [title.as_str(), ask.as_str()].into_iter().find(|x| !x.is_empty())?; let mut o = json!({ "id": f.file_stem()?.to_string_lossy(), "at": if last > 0 { last } else { at }, "title": cut(t, 90), "step": step, "state": state });
     if helper { o["helper"] = json!(true); } if !cwd.is_empty() { o["cwd"] = json!(cwd); } if !ask.is_empty() { o["ask"] = json!(ask); } Some(o)
 }
 pub type Seen = HashMap<PathBuf, (u64, Option<Value>)>;
+/// Claude Code writes down which chats are open, and whether each is busy. None when it doesn't, as older versions.
+pub fn open() -> Option<HashMap<String, Value>> {
+    Some(fs::read_dir(home().join(".claude/sessions")).ok()?.flatten().filter(|f| f.path().extension().is_some_and(|x| x == "json")).filter_map(|f| serde_json::from_slice::<Value>(&fs::read(f.path()).ok()?).ok()).filter(|e| e["pid"].as_u64().and_then(|p| u32::try_from(p).ok()).is_some_and(|p| signal(p, 0))).map(|e| (text(&e, "sessionId").to_string(), e)).collect())
+}
 pub fn chats(seen: &mut Seen) -> Vec<Value> {
-    let now = SystemTime::now(); let mut out = vec![];
+    let (now, on) = (SystemTime::now(), open()); let mut out = vec![];
     for d in fs::read_dir(home().join(".claude/projects")).into_iter().flatten().flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) { for f in fs::read_dir(d.path()).into_iter().flatten().flatten() {
         let (p, n) = (f.path(), f.file_name().to_string_lossy().into_owned()); if !n.ends_with(".jsonl") || n.starts_with("agent-") { continue; } let Some((m, t)) = f.metadata().ok().and_then(|m| { let t = m.modified().ok()?; Some((m, t)) }) else { continue };
-        let age = now.duration_since(t).unwrap_or_default(); if age > Duration::from_secs(7200) { seen.remove(&p); continue; } let at = t.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+        let age = now.duration_since(t).unwrap_or_default(); if age > Duration::from_secs(86400) { seen.remove(&p); continue; } let at = t.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
         if seen.get(&p).map(|s| s.0) != Some(m.len()) { let c = read_chat(&p, m.len(), at); seen.insert(p.clone(), (m.len(), c)); }
-        if let Some((_, Some(c))) = seen.get(&p) { let mut c = c.clone(); if c["state"] == "working" && age > Duration::from_secs(360) { c["state"] = json!("quiet"); } out.push(c); }
+        if let Some((_, Some(c))) = seen.get(&p) { let old = millis().saturating_sub(c["at"].as_u64().unwrap_or(0)); if old > 86_400_000 { continue; } let mut c = c.clone(); match on.as_ref().and_then(|m| m.get(text(&c, "id"))).map_or("", |e| text(e, "status")) { "busy" => c["state"] = json!("working"), "idle" => c["state"] = json!("waiting"), _ => if c["state"] == "working" && old > if on.is_some() { 60_000 } else { 360_000 } { c["state"] = json!("quiet"); } } out.push(c); }
     } }
     out.sort_by_key(|c| std::cmp::Reverse(c["at"].as_u64())); out
 }

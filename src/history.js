@@ -89,4 +89,4 @@ if (!isMainThread && workerData && workerData.root && parentPort) {
   const s = new Shelf(workerData.root, workerData.chats || undefined); parentPort.on('message', ({ id, what, arg }) => { try { parentPort.postMessage({ id, out: { list: () => s.list(arg), chat: () => s.chat(arg), notes: () => s.notes(), note: () => s.note(arg), bring: () => s.bring(arg) }[what]() }); } catch (e) { parentPort.postMessage({ id, error: e.message }); } });
   const go = () => { try { parentPort.postMessage({ news: s.sync(() => parentPort.postMessage({ news: 1, busy: true })), busy: false }); } catch (e) { console.error('history:', e.message); parentPort.postMessage({ news: 0, busy: false }); } }; setTimeout(go, 1500); setInterval(go, 5 * 60000);
 }
-module.exports = { History, Shelf, owner, hide };
+module.exports = { History, Shelf, owner, hide, clean };

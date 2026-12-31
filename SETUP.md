@@ -14,6 +14,7 @@ About these steps: only the first three are needed. Everything after that is opt
 | [8. Your phone](#8-your-phone) | The cards in your pocket | No |
 | [9. Documents](#9-documents) | Proposals, invoices, minutes | No |
 | [10. WhatsApp](#10-whatsapp) | Messages, and chats that become work | No |
+| [11. Your team](docs/team.md) | Shared project status and releases, in your own Postgres | No |
 
 ## 1. Node.js and git
 
