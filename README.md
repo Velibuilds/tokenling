@@ -269,6 +269,8 @@ The page only listens on your own computer. [Tailscale](https://tailscale.com) c
 
 The page shows what is going on now: talking to Claude, what needs your yes, the agents that are working, and every task on a board. Cards with nothing to say stay away.
 
+In the Rust version the phone has its own layout, light or dark like the phone itself. The tabs at the bottom are your chat, your tasks and **Make**, where you start something in a project. Tap a task to open it as a card, and swipe to the next one. The button at the top left opens your channels, projects and sessions, and the laptop button shows the widgets. You can add files and answer what needs your yes. Meetings, documents, old chats and unfinished work stay on the computer. The Electron version shows the cards, as in the picture.
+
 Talk to Claude is the same chat as the card on your computer, by typing or by calling. It starts, changes and stops work in any project. Approving is still a button. A call uses your phone's own voice typing, which may send audio to Google or Apple.
 
 ## The Rust version

@@ -1,7 +1,7 @@
 'use strict';
 // Runs before the page is drawn: which look it is, and what that means for the colors and drawings made in code.
 {
-  const h = document.documentElement, q = new URLSearchParams(location.search), l = h.dataset.look || q.get('look') || 'pixel';
+  const h = document.documentElement, q = new URLSearchParams(location.search), l = (q.get('look') === 'window' && 'window') || h.dataset.look || q.get('look') || 'pixel';
   if (/^(glass|liquid|paper|window)$/.test(l)) { h.dataset.look = l; h.classList.add('smooth'); if (q.get('frost')) h.classList.add('frost'); if (l === 'window' && q.get('card')) h.classList.add('slim'); } // slim: as narrow as on a phone
 }
 // The pixel colors, and what each one is in the other looks.
