@@ -7,11 +7,13 @@ use sha2::{Digest, Sha256};
 use std::{io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, path::Path, process::Command, sync::{atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}, mpsc, Arc, Mutex}, thread, time::Duration};
 
 macro_rules! re { ($n:ident, $r:expr) => { static $n: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new($r).unwrap()); } }
-const FILES: [(&str, &str); 20] = [("/index.html", "index.html"), ("/place.js", "place.js"), ("/app.js", "app.js"), ("/home.js", "home.js"), ("/more.js", "more.js"), ("/chan.js", "chan.js"), ("/sprites.js", "sprites.js"), ("/style.css", "style.css"), ("/looks.css", "looks.css"), ("/look.js", "look.js"), ("/web/web.js", "web/web.js"), ("/web/qrcode.js", "web/qrcode.js"), ("/web/phone.css", "web/phone.css"), ("/web/phone.js", "web/phone.js"), ("/web/pair.js", "web/pair.js"), ("/web/manifest.webmanifest", "web/manifest.webmanifest"), ("/web/icon.png", "web/icon.png"), ("/fonts/pixel.ttf", "fonts/pixel.ttf"), ("/fonts/mono.ttf", "fonts/mono.ttf"), ("/fonts/monob.ttf", "fonts/monob.ttf")];
+const FILES: [(&str, &str); 26] = [("/index.html", "index.html"), ("/place.js", "place.js"), ("/app.js", "app.js"), ("/home.js", "home.js"), ("/more.js", "more.js"), ("/chan.js", "chan.js"), ("/sprites.js", "sprites.js"), ("/style.css", "style.css"), ("/looks.css", "looks.css"), ("/look.js", "look.js"), ("/web/web.js", "web/web.js"), ("/window.js", "window.js"), ("/window.css", "window.css"), ("/md.js", "md.js"), ("/web/live.js", "web/live.js"), ("/web/live.css", "web/live.css"), ("/web/app.js", "web/app.js"), ("/web/qrcode.js", "web/qrcode.js"), ("/web/phone.css", "web/phone.css"), ("/web/phone.js", "web/phone.js"), ("/web/pair.js", "web/pair.js"), ("/web/manifest.webmanifest", "web/manifest.webmanifest"), ("/web/icon.png", "web/icon.png"), ("/fonts/pixel.ttf", "fonts/pixel.ttf"), ("/fonts/mono.ttf", "fonts/mono.ttf"), ("/fonts/monob.ttf", "fonts/monob.ttf")];
 /// What a device may load before it is paired.
 const OPEN: [&str; 9] = ["/style.css", "/looks.css", "/web/phone.css", "/web/pair.js", "/web/manifest.webmanifest", "/web/icon.png", "/fonts/pixel.ttf", "/fonts/mono.ttf", "/fonts/monob.ttf"];
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 const LONGEST: usize = 65536;
+/// A file from a paired device: 15 MB, as text.
+const FILE: usize = 21 << 20;
 fn kind(f: &str) -> &'static str { match f.rsplit('.').next().unwrap_or("") { "html" => "text/html; charset=utf-8", "js" => "text/javascript; charset=utf-8", "css" => "text/css; charset=utf-8", "ttf" => "font/ttf", "png" => "image/png", "webmanifest" => "application/manifest+json", _ => "application/octet-stream" } }
 fn hash(s: &str) -> String { Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect() }
 fn secret(n: usize) -> String { let mut b = vec![0u8; n]; getrandom::fill(&mut b).expect("the computer gives random numbers"); b.iter().map(|b| format!("{b:02x}")).collect() }
@@ -37,12 +39,12 @@ struct Ask { how: String, path: String, heads: Vec<(String, String)>, body: Vec<
 impl Ask { fn head(&self, k: &str) -> &str { self.heads.iter().find(|h| h.0 == k).map(|h| h.1.as_str()).unwrap_or("") } }
 enum Bad { Gone, Say(u16, &'static str) }
 fn line(r: &mut impl BufRead, left: &mut usize) -> Result<String, Bad> { let mut b = vec![]; let n = r.by_ref().take(*left as u64 + 1).read_until(b'\n', &mut b).map_err(|_| Bad::Gone)?; if n == 0 { return Err(Bad::Gone); } if n > *left { return Err(Bad::Say(431, "Too long")); } *left -= n; Ok(String::from_utf8_lossy(&b).trim_end_matches(['\r', '\n']).to_string()) }
-fn read(r: &mut impl BufRead) -> Result<Ask, Bad> {
+fn read(r: &mut impl BufRead, most: impl Fn(&Ask) -> usize) -> Result<Ask, Bad> {
     let mut left = 32768; let first = line(r, &mut left)?; let mut p = first.split(' '); let (Some(how), Some(at), Some(v)) = (p.next(), p.next(), p.next()) else { return Err(Bad::Say(400, "Not here")) }; if !v.starts_with("HTTP/1.") { return Err(Bad::Say(400, "Not here")); }
     let mut heads: Vec<(String, String)> = vec![]; loop { let l = line(r, &mut left)?; if l.is_empty() { break; } let Some((k, v)) = l.split_once(':') else { return Err(Bad::Say(400, "Not here")) }; heads.push((k.trim().to_ascii_lowercase(), v.trim().into())); }
-    let path = at.split(['?', '#']).next().unwrap_or("").to_string(); let mut a = Ask { how: how.into(), path, heads, body: vec![] }; if a.heads.iter().filter(|h| h.0 == "host").count() != 1 { return Err(Bad::Say(400, "Not here")); } if a.how != "POST" { return Ok(a); }
-    if a.head("transfer-encoding").eq_ignore_ascii_case("chunked") { loop { let mut l = 64; let n = usize::from_str_radix(line(r, &mut l)?.split(';').next().unwrap_or("").trim(), 16).map_err(|_| Bad::Say(400, "Not here"))?; if a.body.len().saturating_add(n) > LONGEST { return Err(Bad::Say(413, "Too long")); } let was = a.body.len(); a.body.resize(was + n, 0); r.read_exact(&mut a.body[was..]).map_err(|_| Bad::Gone)?; let _ = line(r, &mut l); if n == 0 { break; } } }
-    else { let n = match a.head("content-length") { "" => 0, s => s.parse::<usize>().map_err(|_| Bad::Say(400, "Not here"))? }; if n > LONGEST { return Err(Bad::Say(413, "Too long")); } a.body = vec![0; n]; r.read_exact(&mut a.body).map_err(|_| Bad::Gone)?; } Ok(a)
+    let path = at.split(['?', '#']).next().unwrap_or("").to_string(); let mut a = Ask { how: how.into(), path, heads, body: vec![] }; if a.heads.iter().filter(|h| h.0 == "host").count() != 1 { return Err(Bad::Say(400, "Not here")); } if a.how != "POST" { return Ok(a); } let most = most(&a);
+    if a.head("transfer-encoding").eq_ignore_ascii_case("chunked") { loop { let mut l = 64; let n = usize::from_str_radix(line(r, &mut l)?.split(';').next().unwrap_or("").trim(), 16).map_err(|_| Bad::Say(400, "Not here"))?; if a.body.len().saturating_add(n) > most { return Err(Bad::Say(413, "Too long")); } let was = a.body.len(); a.body.resize(was + n, 0); r.read_exact(&mut a.body[was..]).map_err(|_| Bad::Gone)?; let _ = line(r, &mut l); if n == 0 { break; } } }
+    else { let n = match a.head("content-length") { "" => 0, s => s.parse::<usize>().map_err(|_| Bad::Say(400, "Not here"))? }; if n > most { return Err(Bad::Say(413, "Too long")); } a.body = vec![0; n]; r.read_exact(&mut a.body).map_err(|_| Bad::Gone)?; } Ok(a)
 }
 fn give(w: &mut TcpStream, code: u16, heads: &[(&str, &str)], body: &[u8]) {
     let why = match code { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 413 => "Payload Too Large", 431 => "Request Header Fields Too Large", 503 => "Service Unavailable", _ => "Error" };
@@ -72,12 +74,12 @@ impl Phone {
     }
     fn handle(&self, c: TcpStream) {
         let _ = c.set_read_timeout(Some(Duration::from_secs(20))); let _ = c.set_write_timeout(Some(Duration::from_secs(20))); let _ = c.set_nodelay(true); let Ok(mut w) = c.try_clone() else { return }; let mut r = BufReader::new(c); let no = |w: &mut TcpStream, code, t: &str| say(w, code, &json!({ "error": t }), &[]);
-        let a = match read(&mut r) { Ok(a) => a, Err(Bad::Gone) => return, Err(Bad::Say(n, t)) => { no(&mut w, n, t); let _ = w.shutdown(std::net::Shutdown::Write); let _ = r.get_ref().set_read_timeout(Some(Duration::from_millis(500))); let mut b = [0u8; 8192]; for _ in 0..64 { if !matches!(r.read(&mut b), Ok(n) if n > 0) { break; } } return; } };
+        let a = match read(&mut r, |a| if a.path == "/api/addfile" && self.who(a).is_some() { FILE } else { LONGEST }) { Ok(a) => a, Err(Bad::Gone) => return, Err(Bad::Say(n, t)) => { no(&mut w, n, t); let _ = w.shutdown(std::net::Shutdown::Write); let _ = r.get_ref().set_read_timeout(Some(Duration::from_millis(500))); let mut b = [0u8; 8192]; for _ in 0..64 { if !matches!(r.read(&mut b), Ok(n) if n > 0) { break; } } return; } };
         re!(PORT, r":\d+$"); let h = a.head("host").to_lowercase(); let h = PORT.replace(&h, ""); if !(h == "localhost" || h == "127.0.0.1" || h.ends_with(".ts.net")) { return no(&mut w, 403, "Not here"); }
         let (me, p) = (self.who(&a), a.path.as_str());
         if a.how == "GET" {
             let file = |w: &mut TcpStream, f: &str| { let Some(mut b) = (self.0.a.page)(f) else { return no(w, 404, "Not here") }; if f.ends_with(".html") { b = mark(&String::from_utf8_lossy(&b), &(self.0.a.look)()).into_bytes(); } give(w, 200, &[("content-type", kind(f)), ("content-security-policy", CSP), ("cache-control", "no-cache")], &b); };
-            if p == "/" { return file(&mut w, if me.is_some() { "web/phone.html" } else { "web/pair.html" }); }
+            if p == "/" { return file(&mut w, if me.is_some() { "web/app.html" } else { "web/pair.html" }); }
             if let Some((_, f)) = FILES.iter().find(|x| x.0 == p) { return if me.is_some() || OPEN.contains(&p) { file(&mut w, f) } else { no(&mut w, 401, "Pair first") }; }
             if p == "/events" { let Some(id) = me else { return no(&mut w, 401, "Pair first") }; return self.stream(w, id); } return no(&mut w, 404, "Not here");
         }

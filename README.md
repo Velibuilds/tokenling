@@ -246,6 +246,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
    - It is never a forced push. If a project only takes pull requests, the work goes up on its own branch and you get the link.
    - Your own folder follows only when it is on main with no unsaved changes to its files.
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
+   - The Rust version picks the GitHub account by itself. Sign in to each one with `gh auth login`, and every project uses the one that can push to it. The account the rest of your computer uses doesn't change, and Git's credential manager isn't used.
 5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
 
 ## Safety
@@ -268,6 +269,8 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 The page only listens on your own computer. [Tailscale](https://tailscale.com) carries it to your other devices over a private, encrypted link, and it is never opened to the public internet. Each device is paired once with a code, and can be removed on the card.
 
 The page shows what is going on now: talking to Claude, what needs your yes, the agents that are working, and every task on a board. Cards with nothing to say stay away.
+
+In the Rust version the phone has its own layout, light or dark like the phone itself. The tabs at the bottom are your chat, your tasks and **Make**, where you start something in a project. Tap a task to open it as a card, and swipe to the next one. The button at the top left opens your channels, projects and sessions, and the laptop button shows the widgets. You can add files and answer what needs your yes. Meetings, documents, old chats and unfinished work stay on the computer. The Electron version shows the cards, as in the picture.
 
 Talk to Claude is the same chat as the card on your computer, by typing or by calling. It starts, changes and stops work in any project. Approving is still a button. A call uses your phone's own voice typing, which may send audio to Google or Apple.
 

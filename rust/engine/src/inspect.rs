@@ -1,6 +1,6 @@
 //! What can be known about a project without an opinion. It reads your folder and never writes in it: building and opening the project
 //! happens in a throwaway copy, without your .env files, so nothing there can reach your real accounts or data.
-use crate::{agents::{find, Job}, clients::yes, projects::{git, git_for}, store::{load, text}, sys::{cut, es, file_url, kill_tree, millis, quiet, run, Res}};
+use crate::{agents::{find, Job}, clients::yes, github, online::repo, projects::{git, git_for}, store::{load, text}, sys::{cut, es, file_url, kill_tree, millis, quiet, Res}};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::{fs, io::Read, path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::{Arc, LazyLock, Mutex}, thread, time::{Duration, Instant}};
@@ -43,7 +43,7 @@ pub fn facts(dir: &str) -> Res<Value> {
     let old: Vec<String> = g(&["for-each-ref", "refs/heads", "--format=%(refname:short)|%(committerdate:unix)|%(HEAD)"]).lines().filter_map(|l| { let p: Vec<_> = l.split('|').collect(); (p.len() > 2 && p[2] != "*" && secs - p[1].parse::<i64>().ok()? > 45 * 86400).then(|| p[0].to_string()) }).take(20).collect();
     let mut o = json!({ "unsaved": n(&st), "online": first.is_some(), "unpushed": first.map(|_| n(&g(&["log", "--branches", "--not", "--remotes", "--oneline", "-n", "200"]))), "lastSave": g(&["log", "-1", "--format=%cI"]), "oldBranches": old, "readme": fs::read_dir(dir).map_err(es)?.flatten().any(|e| README.is_match(&e.file_name().to_string_lossy())), "scripts": pkg["scripts"].as_object().map(|s| s.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(), "uses": deps(&pkg).keys().filter(|k| USES.is_match(k)).collect::<Vec<_>>() });
     if url.contains("github.com") {
-        let gh = |a: &[&str]| run(Command::new("gh").args(a).current_dir(dir), Duration::from_secs(20)).ok().and_then(|o| serde_json::from_str::<Value>(&o.out).ok()).unwrap_or(Value::Null);
+        let who = github::account(&repo(&url)); let gh = |a: &[&str]| github::gh(a, who.as_ref(), Some(dir), 20).ok().and_then(|o| serde_json::from_str::<Value>(&o).ok()).unwrap_or(Value::Null);
         let l = &gh(&["run", "list", "-L", "1", "--json", "conclusion,status,workflowName,createdAt"])[0]; if yes(l) { let c = text(l, "conclusion"); o["onlineBuild"] = json!(format!("{}, {}, {}", if c.is_empty() { text(l, "status") } else { c }, text(l, "workflowName"), cut(text(l, "createdAt"), 10))); } let h = gh(&["repo", "view", "--json", "homepageUrl"]); if text(&h, "homepageUrl").starts_with("https://") { o["site"] = h["homepageUrl"].clone(); }
     } Ok(o)
 }

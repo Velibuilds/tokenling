@@ -65,10 +65,10 @@ fn page(w: &WebviewWindow, f: &str, a: &[Value], from: &str) -> Value {
     match f {
         "get" => ui::with_pipe(c.state()), "me" => ui::mine(), "usage" => s.index.lock().unwrap().clone().unwrap_or(Value::Null), "answer" => c.answer(x(0), x(1), x(2)), "demo" => { set_demo(some(&v(0))); Value::Null }
         "openFolder" => { if let Err(e) = folder(&c.root()) { ui::sorry(&e); } Value::Null } "height" => { let (n, h) = (from.to_string(), v(0).as_f64().unwrap_or(0.0)); ui::on(move || ui::height(&n, h)); Value::Null }
-        "ask" => { let files = v(3).as_array().into_iter().flatten().filter_map(|f| f.as_str()).filter(|f| chat(&v(2)).is_some_and(|c| Path::new(f).parent() == Some(&c.ask.file("files")))).take(10).map(String::from).collect(); ask_now(x(0), false, x(2), files, None).into() }
+        "ask" => ask_now(x(0), false, x(2), own_files(&v(2), &v(3)), None).into(),
         "askNow" => c.channels().main().ask.view(), "askStop" => { stop_ask(&v(0)); Value::Null } "askClear" => { clear_ask(&v(0)); Value::Null } "askBack" => json!(chat(&v(0)).is_some_and(|c| c.ask.back())) , "dropWaiting" => { if let Some(c) = chat(&v(0)) { c.ask.drop(v(1).as_u64().unwrap_or(u64::MAX) as usize, x(2)); } Value::Null }
         "channels" => json!({ "list": ui::channel_view(), "open": s.ui.lock().unwrap().chan }), "newChannel" => match c.channels().make(x(0)) { Ok(c) => json!({ "ok": true, "id": c.id }), Err(e) => no(&e) }, "seenChannel" => { c.channels().seen(x(0)); Value::Null } "openChannel" => { let id = x(0).to_string(); ui::on(move || ui::open_channel(&id)); Value::Null }
-        "said" => { let Some(ch) = c.channels().get(x(0)) else { return json!([]) }; let since = ch.ask.kept()["since"].as_f64(); json!(ch.ask.said(v(1).as_u64().unwrap_or(60).min(5000) as usize).iter().map(|m| { let mut o = json!({ "at": m["at"], "from": text(m, "from"), "q": text(m, "q"), "text": text(m, "text"), "old": since.is_some_and(|s| m["at"].as_f64().unwrap_or(0.0) <= s) }); for k in ["error", "more", "files", "talk", "did", "start"] { if let Some(y) = m.get(k) { o[k] = y.clone(); } } o }).collect::<Vec<_>>()) }
+        "said" => said(x(0), v(1).as_u64().unwrap_or(60)),
         // What you were writing, on every page, so closing Tokenling doesn't lose it.
         "drafts" => { let f = s.data.join("drafts.json"); if v(0).is_object() { if let Err(e) = write_json(&f, &v(0)) { eprintln!("drafts: {e}"); } Value::Null } else { engine::store::load(&f).unwrap_or_else(|| json!({})) } }
         "addFile" => yes((|| { let big = || "That file is over 50 MB".to_string(); if let Some(b) = a.get(2).and_then(|b| b.as_str()) { let b = B64.decode(b).map_err(es)?; if b.len() as u64 > BIG { return Err(big()); } add_file(&v(0), x(1), |f| fs::write(f, b).map_err(es)) } else { let p = Path::new(x(1)); let m = fs::metadata(p).map_err(es)?; if !m.is_file() { return Err("Drop a file, not a folder".into()); } if m.len() > BIG { return Err(big()); } add_file(&v(0), &base(x(1)), |f| fs::copy(p, f).map(|_| ()).map_err(es)) } })()),
@@ -92,12 +92,19 @@ fn page(w: &WebviewWindow, f: &str, a: &[Value], from: &str) -> Value {
     }
 }
 
+/// Only files that were added to this chat go with a question.
+fn own_files(to: &Value, l: &Value) -> Vec<String> { l.as_array().into_iter().flatten().filter_map(|f| f.as_str()).filter(|f| chat(to).is_some_and(|c| Path::new(f).parent() == Some(&c.ask.file("files")))).take(10).map(String::from).collect() }
+fn said(id: &str, n: u64) -> Value { let Some(ch) = st().core.channels().get(id) else { return json!([]) }; let since = ch.ask.kept()["since"].as_f64(); json!(ch.ask.said(n.min(5000) as usize).iter().map(|m| { let mut o = json!({ "at": m["at"], "from": text(m, "from"), "q": text(m, "q"), "text": text(m, "text"), "old": since.is_some_and(|s| m["at"].as_f64().unwrap_or(0.0) <= s) }); for k in ["error", "more", "files", "talk", "did", "start"] { if let Some(y) = m.get(k) { o[k] = y.clone(); } } o }).collect::<Vec<_>>()) }
+
 /// What a paired phone or tablet asks for.
 pub fn phone(f: &str, a: &Value) -> Option<Value> {
     let c = &st().core; let t = |k: &str| text(a, k); Some(match f {
         "get" => c.state(), "usage" => st().index.lock().unwrap().clone().unwrap_or(json!({ "reading": true })), "me" => ui::mine(), "answer" => c.answer(t("id"), t("choice"), t("note")), "task" => c.task(t("project"), t("dir"), t("text")), "stop" => c.stop_task(t("id")), "carryon" => c.carry_on(t("id")),
         "picture" => json!(picture(t("id"))), "media" => { media(t("c")); Value::Null } "asknow" => c.channels().main().ask.view(), "channels" => ui::channel_view(), "askstop" => { stop_ask(&a["to"]); Value::Null } "askclear" => { clear_ask(&a["to"]); Value::Null } "orca" | "orcareply" | "orcalater" => no("Not in this version"),
-        "ask" => { let q = t("q").trim(); if q.is_empty() { return Some(no("I didn’t hear anything")); } if !t("to").is_empty() && c.channels().get(t("to")).is_none() { return Some(no("That channel is gone")); } let spoken = some(&a["spoken"]); let (d, r) = mpsc::channel(); ask_now(q, spoken, t("to"), vec![], spoken.then_some(d)); if !spoken { return Some(json!({ "ok": true })); } match r.recv() { Ok((t, e)) if e.is_empty() => json!({ "ok": true, "text": t }), Ok((_, e)) => no(&e), Err(_) => no("Stopped") } }
+        "ask" => { let (q, files) = (t("q").trim(), own_files(&a["to"], &a["files"])); if q.is_empty() && files.is_empty() { return Some(no("I didn’t hear anything")); } if !t("to").is_empty() && c.channels().get(t("to")).is_none() { return Some(no("That channel is gone")); } let spoken = some(&a["spoken"]); let (d, r) = mpsc::channel(); ask_now(q, spoken, t("to"), files, spoken.then_some(d)); if !spoken { return Some(json!({ "ok": true })); } match r.recv() { Ok((t, e)) if e.is_empty() => json!({ "ok": true, "text": t }), Ok((_, e)) => no(&e), Err(_) => no("Stopped") } }
+        "said" => said(t("id"), a["n"].as_u64().unwrap_or(60)), "seen" => { c.channels().seen(t("id")); Value::Null } "askback" => json!({ "ok": chat(&a["id"]).is_some_and(|c| c.ask.back()) }), "drop" => { if let Some(c) = chat(&a["id"]) { c.ask.drop(a["i"].as_u64().unwrap_or(u64::MAX) as usize, t("q")); } Value::Null }
+        "newchannel" => match c.channels().make(t("name")) { Ok(c) => json!({ "ok": true, "id": c.id }), Err(e) => no(&e) }, "newproject" => c.create(t("name"), ""), "ready" => c.ready(t("name")), "amend" => amend(t("id"), t("text")),
+        "addfile" => { if c.demo() { return Some(no("Leave the demo first")); } yes(B64.decode(t("data")).map_err(es).and_then(|b| add_file(&a["to"], t("name"), |f| fs::write(f, b).map_err(es)))) }
         _ => return None,
     })
 }
