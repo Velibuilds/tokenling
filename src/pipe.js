@@ -6,7 +6,7 @@ if (CARD === 'pipe') {
   const h = el('h1', 'm'), sub = el('div', 'sub'), track = el('div', 'track', el('div', 'belt')), lanes = el('div', 'lanes', ...LANES.map((l) => el('div', '', l[1]))), foot = el('div'), bots = new Map(); let L = [], pick = '';
   box.replaceChildren(el('div', 'top', sprite('bot', 7), el('div', 't', h, sub)), track, lanes, foot);
   const draw = () => {
-    const rows = {}, n = (s) => L.filter((b) => b.state === s).length, busy = n('busy'), yes = n('waiting'), off = n('stopped'), names = [...new Set(L.map((b) => b.project))]; track.querySelectorAll('.more').forEach((x) => x.remove());
+    const rows = {}, n = (s) => L.filter((b) => b.state === s).length, busy = n('busy'), yes = n('waiting'), off = n('stopped'), names = [...new Set(L.map((b) => b.project).filter(Boolean))]; track.querySelectorAll('.more').forEach((x) => x.remove());
     for (const [id, e] of bots) if (!L.some((b) => b.id === id)) { e.remove(); bots.delete(id); }
     for (const b of L) {
       const i = LANES.findIndex((l) => l[0] === b.lane), row = rows[b.lane] = (rows[b.lane] || 0) + 1; let e = bots.get(b.id);

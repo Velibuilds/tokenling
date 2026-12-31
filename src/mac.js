@@ -7,7 +7,7 @@ const MORE = [path.join(HOME, '.local', 'bin'), path.join(HOME, '.claude', 'loca
 const join = (...lists) => [...new Set(lists.flatMap((l) => String(l || '').split(':')).concat(MORE).filter((d) => d.startsWith('/')))].join(':');
 function programs() {
   if (!MAC) return; let own = '';
-  try { own = (/<<(.*?)>>/s.exec(execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "<<%s>>" "$PATH"'], { timeout: 6000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) || [])[1]; } catch {}
+  try { own = (/<<(.*?)>>/s.exec(execFileSync(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "<<%s>>" "$PATH"'], { timeout: 6000, killSignal: 'SIGKILL', encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) || [])[1]; } catch {}
   process.env.PATH = join(own, process.env.PATH);
 }
 const name = () => { try { return MAC ? execFileSync('id', ['-F'], { encoding: 'utf8', timeout: 3000 }).trim().split(/\s+/)[0] : ''; } catch { return ''; } };
@@ -21,8 +21,8 @@ function music(tell, wanted = () => true) {
   const say = (o) => { const j = JSON.stringify(o); if (j !== last) { last = j; tell(o); } };
   const look = async () => {
     let wait = 2500; try {
-      if (wanted()) { app = ''; let o = { has: false }; for (const a of ['Spotify', 'Music']) if (await run('pgrep', ['-x', a])) { const x = JSON.parse(await run('osascript', ['-l', 'JavaScript', '-e', ASK(a)]) || '{}'); if (x.denied) wait = 60000; if (x.has && (!o.has || (x.playing && !o.playing))) { o = x; app = a; } }
-        const { cover, denied, ...m } = o; void denied; say({ kind: 'media', ...m, ...(m.has ? { pos: Math.round(m.pos * 10) / 10, dur: Math.round(m.dur * 10) / 10 } : {}) });
+      if (wanted()) { app = ''; let o = { has: false }; for (const a of ['Spotify', 'Music']) if (await run('pgrep', ['-x', a])) { const x = JSON.parse(await run('osascript', ['-l', 'JavaScript', '-e', ASK(a)]) || '{}'); if (x.denied) { wait = 60000; o.denied = true; } if (x.has && (!o.has || (x.playing && !o.playing))) { o = x; app = a; } }
+        const { cover, ...m } = o; say({ kind: 'media', ...m, ...(m.has ? { pos: Math.round(m.pos * 10) / 10, dur: Math.round(m.dur * 10) / 10 } : {}) });
         const k = m.has ? m.title + '|' + m.artist : ''; if (k !== key) { key = k; tell({ kind: 'art', data: '' }); if (/^https:\/\/[\w.-]+\.(scdn\.co|spotifycdn\.com)\//.test(cover || '')) { const b = Buffer.from(await (await fetch(cover, { signal: AbortSignal.timeout(8000) })).arrayBuffer()); if (key === k && b.length < 8 << 20) tell({ kind: 'art', data: b.toString('base64') }); } } }
     } catch {} if (!off) timer = setTimeout(look, wait);
   };

@@ -31,7 +31,7 @@ if (CARD === 'music') {
   const draw = () => {
     const title = !m.has ? 'Nothing playing' : m.title || 'Unknown track', cover = el('div', 'cover' + (m.has && m.art ? ' art' : '')); if (m.has && m.art) { const i = el('img'); i.src = m.art; i.alt = ''; cover.append(i); } else cover.append(sprite('cassette', 8));
     const eq = el('div', 'eq'); for (let i = 0; i < 8; i++) eq.append(el('i'));
-    const send = (c) => () => window.live.media(c), t = el('div', 't', el('div', 'top', el('div', 't', el('h1', 'm', title), el('div', 'sub', m.has ? m.artist : 'Start a song in any app')), eq),
+    const send = (c) => () => window.live.media(c), t = el('div', 't', el('div', 'top', el('div', 't', el('h1', 'm', title), el('div', 'sub', m.has ? m.artist : m.denied ? 'Allow it in System Settings, Privacy & Security, Automation' : 'Start a song in any app')), eq),
       el('div', 'row', icon('', 'mprev', 2, '#f0eee6', send('prev'), 'Previous'), icon('hot', m.playing ? 'pause' : 'play', 2, '#141413', send('play'), m.playing ? 'Pause' : 'Play'), icon('', 'mnext', 2, '#f0eee6', send('next'), 'Next')));
     t.firstChild.style.minHeight = '60px'; const seg = el('div', 'seg'); for (let i = 0; i < 24; i++) seg.append(el('i')); show(el('div', 'music', cover, t), seg, window.live.closeMe ? note(m.playing ? 'on' : '', m.playing ? 'Playing' : m.has ? 'Paused' : 'Nothing playing') : null); move();
   };

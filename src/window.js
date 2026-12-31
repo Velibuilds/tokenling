@@ -164,7 +164,7 @@ async function send() {
   if (ok) { drafts[from] = ''; delete added[from]; if (key() === from) { q.value = ''; extra(); draw(); size(); view.scrollTop = view.scrollHeight; } }
 }
 q.oninput = size; q.onkeydown = (e) => { if (tip && !q.value && e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); q.value = tip; return size(); } if (tip && !q.value && e.key === 'Escape') { e.stopPropagation(); off = tip; return draw(); } if (e.key === 'ArrowUp' && !q.value && at.t === 'chat') { const l = said[at.id] || [], m = [...l].reverse().find((x) => !x.talk && !x.from); if (m) { e.preventDefault(); q.value = m.q; return size(); } } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } }; $('#say').onsubmit = (e) => { e.preventDefault(); send(); };
-$('#stop').onclick = () => window.live.askStop(at.id); $('#call').onclick = () => window.live.call(); $('#menu').onclick = () => window.live.openMenu();
+$('#stop').onclick = () => window.live.askStop(at.id); $('#call').onclick = () => { me.was = ' '; window.live.call(); }; $('#menu').onclick = () => window.live.openMenu();
 
 // ---- keys
 const KEYS = [['Search', 'K'], ['New chat', 'N'], ['Everything', '1'], ['Tasks', '2'], ['Show or hide the sidebar', 'B'], ['These shortcuts', '/']], mod = root.classList.contains('mac') ? '⌘ ' : 'Ctrl + ';

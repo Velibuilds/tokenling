@@ -11,8 +11,9 @@ function guess() {
     const m = best && tail(best.f, best.size, 262144).match(/"cwd":\s*"((?:[^"\\]|\\.)*)"/); if (!m) continue; let c; try { c = JSON.parse('"' + m[1] + '"'); } catch { continue; } if (isDir(path.join(c, '.git')) && (seen.get(c) || 0) < best.at) seen.set(c, best.at); }
   const used = new Set(); return [...seen].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => { let id = path.basename(c).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (used.has(id)) id += '-2'; used.add(id); return { id, name: path.basename(c), folders: [c] }; });
 }
+const read = (root) => JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, ''));
 function load(root) {
-  let l = null; try { l = JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code !== 'ENOENT') return []; }
+  let l = null; try { l = read(root); } catch (e) { if (e.code !== 'ENOENT') return []; }
   if (!Array.isArray(l)) { l = guess(); if (l.length) try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify(l, null, 2), { flag: 'wx' }); } catch {} }
   return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).map((p) => ({ ...p, name: p.name || p.id, kind: p.folders.some((d) => fs.existsSync(path.join(d, '.git'))) ? 'git' : 'folder' }));
 }
@@ -22,8 +23,10 @@ function adopt(root, theirs) {
   for (const p of [...theirs, ...mine.filter((x) => x.folders.some((d) => !known.has(norm(d))))]) { const base = String(p.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; let id = base; for (let i = 2; used.has(id); i++) id = base + '-' + i; used.add(id); out.push({ id, name: p.name, ...(p.icon ? { icon: p.icon } : {}), folders: p.folders }); }
   fs.mkdirSync(path.dirname(f), { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, path.join(path.dirname(f), 'projects-before-' + Date.now() + '.json')); fs.writeFileSync(f + '.new', JSON.stringify(out, null, 2)); fs.renameSync(f + '.new', f); return out.length;
 }
+// Your list, to add to. One with a typo in it is not written over.
+function toAdd(root) { try { read(root); } catch (e) { if (e.code !== 'ENOENT') throw new Error('There is a typo in projects.json. Fix it first, so your list isn’t lost'); } return load(root); }
 // A folder you picked yourself, for when Orca isn't there to list your projects.
-function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [...(fs.existsSync(path.join(dir, '.git')) ? [] : inner(dir).slice(0, 1)), dir] }], null, 2)); }
+function add(root, dir) { const l = toAdd(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [...(fs.existsSync(path.join(dir, '.git')) ? [] : inner(dir).slice(0, 1)), dir] }], null, 2)); }
 const SKIP = /^(node_modules|dist|build|out|\.next|\.expo|\.venv|venv|__pycache__|target|Pods|\.git)$/;
 // Git folders inside a plain one, one or two levels down. A project is often kept in a folder of its own.
 function inner(dir, deep = 2) { const out = []; let l = []; try { l = fs.readdirSync(dir, { withFileTypes: true }); } catch {} for (const e of l) if (e.isDirectory() && !SKIP.test(e.name)) { const d = path.join(dir, e.name); if (fs.existsSync(path.join(d, '.git'))) out.push(d); else if (deep > 1) out.push(...inner(d, deep - 1)); } return out; }
@@ -31,7 +34,7 @@ function inner(dir, deep = 2) { const out = []; let l = []; try { l = fs.readdir
 async function ready(dir) {
   if (fs.existsSync(path.join(dir, '.git'))) return; if (inner(dir).length) throw new Error('There is a git project inside this folder. Add that one'); let made = false;
   try {
-    await git(dir, ['init', '-q', '-b', 'main']); made = true; fs.mkdirSync(path.join(dir, '.git', 'info'), { recursive: true }); fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\nnode_modules/\ndist/\nbuild/\n.next/\n.expo/\nvenv/\n.venv/\n__pycache__/\n.env*\n*.pem\n*.key\n*.p12\n*.keystore\n*credential*\n*password*\n*secret*\n');
+    await git(dir, ['init', '-q', '-b', 'main']); made = true; fs.mkdirSync(path.join(dir, '.git', 'info'), { recursive: true }); fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\nnode_modules/\ndist/\nbuild/\n.next/\n.expo/\nvenv/\n.venv/\n__pycache__/\n.env*\n*.pem\n*.key\n*.p12\n*.keystore\n*credential*\n*password*\n*secret*\n.DS_Store\n');
     const l = (await git(dir, ['ls-files', '-o', '--exclude-standard', '-z'], 60000)).split('\0').filter(Boolean); if (!l.length) throw new Error('There are no files in it to work on'); let size = 0; for (const f of l) try { size += fs.statSync(path.join(dir, f)).size; } catch {}
     if (size > 1e9 || l.length > 30000) throw new Error(`It is too big to copy for every job (${Math.round(size / 1e6)} MB). Add the folder with the code in it instead`);
     await git(dir, ['add', '-A'], 300000); const who = await git(dir, ['config', 'user.email']).catch(() => ''); await git(dir, [...(who ? [] : ['-c', 'user.name=Tokenling', '-c', 'user.email=tokenling@localhost']), 'commit', '-q', '-m', 'First version'], 300000);
@@ -41,7 +44,7 @@ async function ready(dir) {
 const git = (dir, args, ms = 15000, env) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 26, windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) }, (e, out, err) => (e ? no(Object.assign(new Error(String(err || e.message).trim().split('\n').pop()), { full: String(err || e.message).trim() })) : ok(String(out).trimEnd()))));
 // A new project: a folder with a first version in it, next to your other projects unless you name a place.
 async function create(root, name, place) {
-  name = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 60); if (!name) throw new Error('A project needs a name'); const l = load(root); if (l.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error('There is already a project called ' + name);
+  name = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 60); if (!name) throw new Error('A project needs a name'); const l = toAdd(root); if (l.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error('There is already a project called ' + name);
   const count = {}; for (const p of l) if (p.kind === 'git') { const d = path.dirname(p.folders.find((x) => fs.existsSync(path.join(x, '.git')))); count[d] = (count[d] || 0) + 1; } const usual = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([d]) => d).find(isDir);
   if (place && (!path.isAbsolute(place) || !isDir(place))) throw new Error('That place isn’t there: ' + place); const dir = path.join(place || usual || path.join(root, 'code'), name); if (fs.existsSync(dir)) throw new Error('There is already a folder ' + dir);
   fs.mkdirSync(dir, { recursive: true }); try { fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n`); await ready(dir); } catch (e) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); throw e; } add(root, dir); return dir;

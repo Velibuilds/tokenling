@@ -74,12 +74,14 @@ function pickLook() {
 }
 const showCard = (c) => { if (c === 'wall') return openWall(); if (oneWin()) { if (c === 'chan') return goStudio({ t: 'chat', id: chan || MAINID }); asked4.add(c); keepOpen(); refresh(); return goStudio({ t: 'widget', id: c }); } asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
 // ---- the one window. Closing it puts it away, Tokenling goes on in the tray.
+// On a Mac a window that hides in full screen leaves an empty black screen behind, so it leaves full screen first.
+const putAway = (w) => { if (MAC && w.isFullScreen()) { w.once('leave-full-screen', () => w.hide()); w.setFullScreen(false); } else w.hide(); };
 function openStudio() {
   if (studio) { if (studio.isMinimized()) studio.restore(); studio.show(); return Promise.resolve(studio.focus()); } const b = cfg.studio || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1480, a.width), height = Math.min(b.height || 900, a.height), mac = process.platform === 'darwin';
   const w = studio = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 760, minHeight: 480, show: false, title: 'Tokenling', backgroundColor: '#1a1a19', autoHideMenuBar: true, titleBarStyle: mac ? 'hiddenInset' : 'hidden', ...(mac ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#b4b2a8', height: 46 } }), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, sandbox: true } });
   if (!mac) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.webContents.on('will-frame-navigate', (e) => { if (!/^file:/.test(e.url)) e.preventDefault(); }); w.webContents.on('context-menu', (_e, p) => { if (!p.isEditable && !p.selectionText) openMenu(w); else Menu.buildFromTemplate([{ role: 'cut', enabled: p.isEditable }, { role: 'copy' }, { role: 'paste', enabled: p.isEditable }]).popup({ window: w }); });
   w.webContents.on('did-frame-finish-load', (_e, top) => { if (!top) tellMedia(); }); const keep = () => { cfg.studio = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }; w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); });
-  w.on('close', (e) => { keep(); if (!app.quitting && oneWin()) { e.preventDefault(); w.hide(); } }); w.on('closed', () => { studio = null; }); return w.loadFile(path.join(__dirname, 'window.html'), { query: { look: 'window' } }).catch((e) => console.error('window:', e.message));
+  w.on('close', (e) => { keep(); if (!app.quitting && oneWin()) { e.preventDefault(); putAway(w); } }); w.on('closed', () => { studio = null; }); return w.loadFile(path.join(__dirname, 'window.html'), { query: { look: 'window' } }).catch((e) => console.error('window:', e.message));
 }
 const goStudio = (to) => Promise.resolve(openStudio()).then(() => { if (studio) studio.webContents.send('go', to); });
 function setLayout(l) {
@@ -109,7 +111,7 @@ function place() {
 const visible = () => (oneWin() ? !!studio && studio.isVisible() && studio.isFocused() : KEYS.some((c) => alive(c) && wins[c].isVisible()));
 const show = () => (oneWin() ? openStudio() : each((w) => w.showInactive()));
 function lift() { if (oneWin()) return openStudio(); lifted = true; gone = false; mem.closed = {}; refresh(); place(); if (MAC) settle(); show(); each((w) => w.moveTop()); if (alive('claude')) wins.claude.focus(); }
-const toggle = () => (oneWin() ? (visible() ? studio.hide() : openStudio()) : visible() && (lifted || !cfg.behind) ? (lifted = false, gone = true, each((w) => w.hide())) : lift());
+const toggle = () => (oneWin() ? (visible() ? putAway(studio) : openStudio()) : visible() && (lifted || !cfg.behind) ? (lifted = false, gone = true, each((w) => w.hide())) : lift());
 // While you talk, the cards are in front of your work without taking the keyboard. Afterwards they go back behind it.
 const upNow = () => (caller && caller.state !== 'idle') || Date.now() < topTill;
 function layer() { const up = upNow() && !gone; if (up !== topped) { topped = up; if (MAC) return settle(); each((w) => w.setAlwaysOnTop(up)); if (!up) settle(); } }
@@ -142,7 +144,7 @@ const openDocs = (id) => { const c = channels.all.get(id), b = c && (c.brands ||
 const openChannel = (id) => { if (!channels.all.has(id)) return; chan = id; channels.seen(id); if (oneWin()) return goStudio({ t: 'chat', id }); showCard('chan'); send('chan', 'chan', id); };
 // Orca on or off. Off takes its projects over into your own list.
 function setOrca(on) { try { core.useOrca(on ? orca : null); settings.write(REAL, { orca: on ? undefined : false }); } catch (e) { dialog.showErrorBox('Not switched', e.message + '.'); } }
-async function addProject() { const r = await dialog.showOpenDialog({ title: 'Pick a project folder', properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return; projects.add(REAL, r.filePaths[0]); core.look(); }
+async function addProject() { const r = await dialog.showOpenDialog({ title: 'Pick a project folder', properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return; try { projects.add(REAL, r.filePaths[0]); } catch (e) { return dialog.showErrorBox('Not added', e.message + '.'); } core.look(); }
 // Off until you switch it on, and then only meetings that end from that moment.
 function hearMeetings(on) { cfg.meetings = on ? cfg.meetings || Date.now() : 0; save(); core.meetings.switch(on, cfg.meetings); }
 // ---- a voice call: Claude's own /voice call, out of sight
@@ -173,7 +175,7 @@ function startHelper() {
     else if (o.kind === 'moon') { moon = process.platform === 'win32' ? screen.screenToDipPoint({ x: o.x, y: o.y }) : { x: o.x, y: o.y }; place(); }
     else if (o.kind === 'log') console.error('helper:', o.text);
   };
-  helper = MAC ? mac.music(heard, () => !!alive('music')) : desk.run('desk', [], heard, () => { helper = null; });
+  helper = MAC ? mac.music(heard, () => up('music')) : desk.run('desk', [], heard, () => { helper = null; });
 }
 
 // ---- Tokenling: usage read from the Claude Code chats on this computer

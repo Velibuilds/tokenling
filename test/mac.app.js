@@ -6,7 +6,7 @@ const HERE = path.join(__dirname, '..'), T = fs.mkdtempSync(path.join(os.tmpdir(
 let bad = 0; const ok = (what, yes, more = '') => { console.log(yes ? 'ok  ' : 'BAD ', what, more); if (!yes) bad++; }, sh = (f, ...a) => { try { return cp.execFileSync(f, a, { encoding: 'utf8', timeout: 60000 }).trim(); } catch (e) { return 'ERR ' + (e.stderr || e.message); } }, shot = (n) => { const r = sh('screencapture', '-x', path.join(SHOTS, n + '.png')); if (r) console.log('picture', n, r); };
 setTimeout(() => { console.log('BAD  took too long'); process.exit(1); }, 170000).unref();
 (async () => {
-  fs.mkdirSync(SHOTS, { recursive: true }); fs.mkdirSync(path.join(T, 'ec', 'projects'), { recursive: true }); fs.writeFileSync(path.join(T, 'ec', 'settings.json'), '{"look":"pixel"}');
+  fs.mkdirSync(SHOTS, { recursive: true }); fs.mkdirSync(path.join(T, 'ec', 'projects'), { recursive: true }); fs.writeFileSync(path.join(T, 'ec', 'settings.json'), '{"look":"pixel","layout":"cards"}');
   // Only on a test machine: a stand-in for Wispr Flow's file, where Wispr Flow keeps it on a Mac.
   const w = path.join(os.homedir(), 'Library/Application Support/Wispr Flow/flow.sqlite'); if (process.env.CI && !fs.existsSync(w)) { fs.mkdirSync(path.dirname(w), { recursive: true }); new DatabaseSync(w).close(); }
   // 1. The way a person starts it.
