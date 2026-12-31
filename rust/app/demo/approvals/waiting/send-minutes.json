@@ -1,9 +1,0 @@
-{
-  "id": "send-minutes",
-  "title": "Send the minutes to 2 people?",
-  "kind": "Email",
-  "project": "Example app",
-  "detail": "sara@example.com and omar@example.com. One page, 4 decisions, 3 screenshots.",
-  "urgent": true,
-  "updated": "2026-12-30T12:58:00Z"
-}

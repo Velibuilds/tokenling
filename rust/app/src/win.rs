@@ -1,16 +1,9 @@
-//! What only Windows can do: what's playing, which screen has the moon, and staying just above the wallpaper.
+//! What only Windows can do: what is playing, which screen has the moon, and staying just above the wallpaper.
 use serde_json::{json, Value};
 
-/// Shrinks a cover to 17 x 17 big pixels.
-pub fn pixel_art(bytes: &[u8]) -> Option<String> {
-    use base64::Engine; let i = image::load_from_memory(bytes).ok()?; let n = i.width().min(i.height());
-    let s = i.crop_imm((i.width() - n) / 2, (i.height() - n) / 2, n, n).resize_exact(17, 17, image::imageops::FilterType::Triangle); let mut out = std::io::Cursor::new(vec![]);
-    s.write_to(&mut out, image::ImageFormat::Png).ok()?; Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
-}
-
-#[cfg(windows)]
 mod imp {
     use super::*;
+    use crate::desk::pixel_art;
     use std::{sync::mpsc::Receiver, time::Duration};
     use windows::{core::{Interface, PCWSTR}, Media::Control::*, Storage::Streams::*, Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*}};
 
@@ -56,7 +49,7 @@ mod imp {
     /// The device name of the screen whose WinRust wallpaper is the moon.
     pub fn moon() -> Option<String> {
         let f = std::path::Path::new(&std::env::var_os("APPDATA")?).join("WinRust").join("wallpaper.txt"); let s = std::fs::read_to_string(f).ok()?;
-        let id = s.lines().filter_map(|l| l.trim().strip_prefix("monitor=")?.split_once('\t')).find(|(_, v)| crate::projects::base(v).to_lowercase().contains("moon"))?.0.to_string();
+        let id = s.lines().filter_map(|l| l.trim().strip_prefix("monitor=")?.split_once('\t')).find(|(_, v)| engine::sys::base(v).to_lowercase().contains("moon"))?.0.to_string();
         unsafe {
             for i in 0.. {
                 let mut d = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() }; if !EnumDisplayDevicesW(PCWSTR::null(), i, &mut d, 0).as_bool() { return None; }
@@ -66,12 +59,5 @@ mod imp {
         }
         None
     }
-}
-#[cfg(not(windows))]
-mod imp {
-    use super::*;
-    pub fn media(cmds: std::sync::mpsc::Receiver<String>, show: impl Fn(Value)) { let mut p = std::env::var_os("TOKENLING_FAKE").is_some(); if !p { return; } loop { show(json!({ "has": true, "playing": p, "title": "Example song", "artist": "Example artist", "pos": 80, "dur": 200 })); if cmds.recv().is_err() { return; } p = !p; } }
-    pub fn settle(_: &[isize]) {}
-    pub fn moon() -> Option<String> { None }
 }
 pub use imp::*;

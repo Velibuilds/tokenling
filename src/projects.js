@@ -23,6 +23,7 @@ function adopt(root, theirs) {
   fs.mkdirSync(path.dirname(f), { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, path.join(path.dirname(f), 'projects-before-' + Date.now() + '.json')); fs.writeFileSync(f + '.new', JSON.stringify(out, null, 2)); fs.renameSync(f + '.new', f); return out.length;
 }
 // A folder you picked yourself, for when Orca isn't there to list your projects.
+const nameOf = (root, dir) => (load(root).find((p) => p.folders.some((f) => norm(f) === norm(dir))) || {}).name || path.basename(dir);
 function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [...(fs.existsSync(path.join(dir, '.git')) ? [] : inner(dir).slice(0, 1)), dir] }], null, 2)); }
 const SKIP = /^(node_modules|dist|build|out|\.next|\.expo|\.venv|venv|__pycache__|target|Pods|\.git)$/;
 // Git folders inside a plain one, one or two levels down. A project is often kept in a folder of its own.
@@ -70,7 +71,7 @@ async function info(dir) {
 const seen = new Map();
 const words = (s) => String(s || '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const TOOL = { Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', Grep: 'Searching', Glob: 'Looking for files', Bash: 'Running', PowerShell: 'Running', WebSearch: 'Searching the web', WebFetch: 'Reading a page', Task: 'Asking a helper', Agent: 'Asking a helper', TodoWrite: 'Planning' };
-function toolText(t) { const i = t.input || {}, f = i.file_path || i.path; return ((TOOL[t.name] || 'Using ' + String(t.name).replace(/^mcp__/, '').replace(/__/g, ' ')) + ' ' + (f ? path.basename(String(f).replace(/\\/g, '/')) : i.description || i.pattern || '')).trim().slice(0, 90); }
+function toolText(t) { const i = t.input || {}; if (t.name === 'Retry') return i.busy ? 'Claude is busy. Trying again' : 'Can’t reach Claude. Check your internet. Trying again'; const f = i.file_path || i.path; return ((TOOL[t.name] || 'Using ' + String(t.name).replace(/^mcp__/, '').replace(/__/g, ' ')) + ' ' + (f ? path.basename(String(f).replace(/\\/g, '/')) : i.description || i.pattern || '')).trim().slice(0, 90); }
 function tail(f, size, n) { const fd = fs.openSync(f, 'r'); try { const b = Buffer.alloc(Math.min(n, size)); fs.readSync(fd, b, 0, b.length, size - b.length); return b.toString('utf8'); } finally { fs.closeSync(fd); } }
 function readChat(f, st) {
   const l = tail(f, st.size, 262144).split('\n'), o = { id: path.basename(f, '.jsonl'), at: st.mtimeMs, title: '', step: '', state: 'working' }; let done = false;
@@ -96,4 +97,4 @@ function chats(now = Date.now()) {
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, add, adopt, inner, ready, create, mainOf, left, snapshot, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, nameOf, adopt, inner, ready, create, mainOf, left, snapshot, info, git, chats, inside, isDir, words, toolText };
