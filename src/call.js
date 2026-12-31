@@ -9,11 +9,12 @@ Read NOW.md before you answer anything about projects, jobs, documents or channe
 const ALLOW = ['Read', 'Glob', 'Grep', 'Write(do/**)', 'Edit(do/**)']; // only its own requests
 const plain = (s) => s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?<>=]*[A-Za-z]/g, ' ').replace(/\s+/g, ' ');
 // What the hidden terminal shows, in words for the card. Signing in and trusting the folder are yours to do, in a window you can see.
-const SETUP = 'Right-click and choose Set up calls';
-const STOPS = [[/Unknown mode: .{0,3}call/i, `This Claude account doesn’t have /voice call. ${SETUP}, and sign in with one that does`], [/Select login method|Please run \/login|Not logged in|Choose the text style|Invalid API key/i, `Calls aren’t signed in yet. ${SETUP}`], [/trust this folder|trust the files|Do you trust|Is this a project you/i, `Claude asks if you trust the call folder. ${SETUP}`], [/microphone.{0,60}(denied|access|not found|unavailable)|No microphone/i, 'Claude can’t use the microphone. Check it in Windows settings']];
+const STOPS = [[/Unknown mode: .{0,3}call/i, 'This Claude account doesn’t have voice calls yet. Sign in for calls with one that does', 'own'], [/Select login method|Please run \/login|Not logged in|Choose the text style|Invalid API key/i, 'Claude isn’t signed in for calls yet', 'own'], [/trust this folder|trust the files|Do you trust|Is this a project you/i, 'One thing first: tell Claude you trust its call folder', 'trust'], [/microphone.{0,60}(denied|access|not found|unavailable)|No microphone/i, 'Claude can’t use the microphone. Check it in your privacy settings']];
+// npm can lose the right to run on the little helper a Mac needs for this.
+function terminal() { if (process.platform === 'darwin') { const d = path.join(__dirname, '..', 'node_modules', 'node-pty', 'prebuilds'); try { for (const n of fs.readdirSync(d)) if (n.startsWith('darwin')) fs.chmodSync(path.join(d, n, 'spawn-helper'), 0o755); } catch {} } return require('node-pty'); }
 class Call {
   // words(): the lists Everything gets with every message. act(o, said): does one thing, resolves with '' or what went wrong.
-  constructor({ dir, own, words, act, tell = () => {}, pty = () => require('node-pty'), cmd = () => Runner.cmd(), log = () => {} }) { Object.assign(this, { dir, own, words, act, tell, pty, cmd, log }); this.at = 0; this.state = 'idle'; }
+  constructor({ dir, own, words, act, tell = () => {}, pty = terminal, cmd = () => Runner.cmd(), log = () => {} }) { Object.assign(this, { dir, own, words, act, tell, pty, cmd, log }); this.at = 0; this.state = 'idle'; }
   file(...p) { return path.join(this.dir, ...p); }
   put(name, text) { const f = this.file(name); let was = ''; try { was = fs.readFileSync(f, 'utf8'); } catch {} if (was === text) return; fs.writeFileSync(f + '.new', text); fs.renameSync(f + '.new', f); }
   room() {
@@ -22,7 +23,7 @@ class Call {
     this.put(path.join('.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ALLOW, deny: NEVER } }, null, 2)); this.now();
   }
   now() { this.put('NOW.md', this.words() + '\n'); }
-  set(state, status) { this.state = state; this.tell(state, status); }
+  set(state, status, fix = '') { this.state = state; this.fix = fix; this.tell(state, status, fix); }
   // Calls can have a Claude sign-in of their own, so the account you work with stays as it is.
   env() { const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(CLAUDE(?!_CONFIG_DIR)|ANTHROPIC|ELECTRON_RUN)/.test(k)) delete env[k]; if (fs.existsSync(this.own)) env.CLAUDE_CONFIG_DIR = this.own; return env; }
   home() { return this.env().CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); }
@@ -31,11 +32,11 @@ class Call {
   start() {
     if (this.state !== 'idle') return; this.room(); this.at = Date.now(); this.watch(); this.set('dialing', 'Calling Claude...'); const id = crypto.randomUUID(), [exe, ...pre] = this.cmd(); let out = '', p;
     try { p = this.pty().spawn(exe, [...pre, '--session-id', id, '--permission-mode', 'dontAsk', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--allowedTools', ALLOW.join(','), '--disallowedTools', NEVER.join(','), '--', '/voice call'], { cols: 120, rows: 40, cwd: this.dir, env: this.env() }); } catch (e) { return this.set('idle', 'The call couldn’t start: ' + e.message.slice(0, 100)); }
-    this.term = p; const began = Date.now(), done = (why) => { if (this.term !== p) return; this.term = null; clearInterval(this.eye); try { p.kill(); } catch {} this.set('idle', why); }; this.done = done;
+    this.term = p; const began = Date.now(), done = (why, fix) => { if (this.term !== p) return; this.term = null; clearInterval(this.eye); try { p.kill(); } catch {} this.set('idle', why, fix); }; this.done = done;
     p.onData((d) => { out = (out + d).slice(-20000); }); p.onExit(() => done(this.state === 'live' ? 'Call ended' : 'Claude closed before the call started'));
     this.eye = setInterval(() => {
       const n = this.noted(id); this.at = Date.now(); if (n === 'ended') return done('Call ended'); if (n === 'started') { if (this.state !== 'live') this.set('live', 'On a call. Just talk'); return; }
-      const t = plain(out), s = STOPS.find(([r]) => r.test(t)); if (s) return done(s[1]); if (Date.now() - began > 40000) done('The call didn’t start. Try again');
+      const t = plain(out), s = STOPS.find(([r]) => r.test(t)); if (s) return done(s[1], s[2]); if (Date.now() - began > 40000) done('The call didn’t start. Try again');
     }, 500);
   }
   hangUp() { if (this.done) this.done('Call ended'); }

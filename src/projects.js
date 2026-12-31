@@ -38,7 +38,23 @@ async function ready(dir) {
   } catch (e) { if (made) fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true, maxRetries: 3 }); throw e; } // only the one made just now
 }
 // Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
-const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(Object.assign(new Error(String(err || e.message).trim().split('\n').pop()), { full: String(err || e.message).trim() })) : ok(String(out).trimEnd()))));
+const git = (dir, args, ms = 15000, env) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 26, windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) }, (e, out, err) => (e ? no(Object.assign(new Error(String(err || e.message).trim().split('\n').pop()), { full: String(err || e.message).trim() })) : ok(String(out).trimEnd()))));
+// A new project: a folder with a first version in it, next to your other projects unless you name a place.
+async function create(root, name, place) {
+  name = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '').slice(0, 60); if (!name) throw new Error('A project needs a name'); const l = load(root); if (l.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error('There is already a project called ' + name);
+  const count = {}; for (const p of l) if (p.kind === 'git') { const d = path.dirname(p.folders.find((x) => fs.existsSync(path.join(x, '.git')))); count[d] = (count[d] || 0) + 1; } const usual = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([d]) => d).find(isDir);
+  if (place && (!path.isAbsolute(place) || !isDir(place))) throw new Error('That place isn’t there: ' + place); const dir = path.join(place || usual || path.join(root, 'code'), name); if (fs.existsSync(dir)) throw new Error('There is already a folder ' + dir);
+  fs.mkdirSync(dir, { recursive: true }); try { fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n`); await ready(dir); } catch (e) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); throw e; } add(root, dir); return dir;
+}
+// ---- work that was started before Tokenling, in your own folder or in another copy of the project
+async function mainOf(dir) { for (const r of ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master', 'HEAD']) { const c = await git(dir, ['rev-parse', '--verify', '-q', r + '^{commit}']).catch(() => ''); if (c) return c; } return ''; }
+async function left(dir, ours = () => false) {
+  const main = await mainOf(dir), out = []; if (!main) return out; const l = (await git(dir, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).map((b) => ({ dir: (/^worktree (.*)$/m.exec(b) || [])[1], branch: (/^branch refs\/heads\/(.*)$/m.exec(b) || [])[1] || '' }));
+  for (const [i, w] of l.entries()) { if (!w.dir || !isDir(w.dir) || (i && (ours(w.dir) || inside(w.dir, os.tmpdir()) || /[\\/]Temp[\\/]/i.test(w.dir)))) continue; try { const files = (await git(w.dir, ['status', '--porcelain'])).split('\n').filter(Boolean).length, commits = (await git(w.dir, ['cherry', main, 'HEAD'], 30000)).split('\n').filter((x) => x.startsWith('+')).length; if (files || commits) { const [when, last] = (await git(w.dir, ['log', '-1', '--format=%cI%n%s'])).split('\n'); out.push({ dir: path.normalize(w.dir), branch: w.branch, own: !i, files, commits, when, last }); } } catch {} }
+  return out;
+}
+// Everything in a folder as it is now, saved and unsaved, without touching the folder.
+async function snapshot(dir) { const f = path.join(os.tmpdir(), 'tokenling-' + process.pid + '-' + Date.now() + '.index'), env = { GIT_INDEX_FILE: f }; try { await git(dir, ['read-tree', 'HEAD'], 60000, env); await git(dir, ['add', '-A'], 300000, env); return await git(dir, ['write-tree'], 60000, env); } finally { fs.rmSync(f, { force: true }); fs.rmSync(f + '.lock', { force: true }); } }
 async function info(dir) {
   if (!isDir(dir)) return { dir, name: path.basename(dir.replace(/\\/g, '/')), missing: true };
   const o = { dir, name: path.basename(dir) };
@@ -80,4 +96,4 @@ function chats(now = Date.now()) {
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, add, adopt, inner, ready, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, adopt, inner, ready, create, mainOf, left, snapshot, info, git, chats, inside, isDir, words, toolText };

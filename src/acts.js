@@ -14,8 +14,8 @@ class Acts {
     const C = this.channels(), part = ch && C && ch !== C.main ? ch : null, all = this.core.list || [], l = part ? all.filter((p) => C.owner(p) === part) : all, ours = new Set(l.map((p) => p.name)), mine = (x) => !part || ours.has(x.project), s = this.core.state(), or = (a, none) => (a.length ? a.join('\n') : none);
     const now = new Date(), O = this.core.outbox;
     return `Now: ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${now.toTimeString().slice(0, 5)}
-${part ? `Your folder: ${path.dirname(part.ask.file('x'))}\n` : ''}Projects (name | folder):\n${or(l.map((x) => `${x.name} | ${x.folders[0]}${x.kind && x.kind !== 'git' ? ' | plain folder, agents can’t work here' : ''}`), this.core.orca ? 'none, Orca is closed' : 'none yet, they can add a folder in the right-click menu')}
-Jobs (id | project | state | asked for | result):\n${or(this.jobs(s).filter(mine).map((t) => `${t.id} | ${t.project} | ${t.stage === 'waiting' ? 'finished, waiting for Approve on Your yes' : t.stage + ', ' + flat(t.step, 120)} | ${flat(t.ask, 200)} | ${flat(t.summary, 300)}`), 'none')}
+${part ? `Your folder: ${path.dirname(part.ask.file('x'))}\n` : ''}Projects (name | folder):\n${or(l.map((x) => `${x.name} | ${x.folders[0]}${x.kind && x.kind !== 'git' ? ' | plain folder, agents can’t work here' : ''}`), this.core.orca ? 'none, Orca is closed' : 'none yet, you can make one, or they can add a folder in the right-click menu')}
+${this.core.old ? this.core.old() + '\n' : ''}Jobs (id | project | state | asked for | result):\n${or(this.jobs(s).filter(mine).map((t) => `${t.id} | ${t.project} | ${t.stage === 'waiting' ? 'finished, waiting for Approve on Your yes' : t.stage + ', ' + flat(t.step, 120)} | ${flat(t.ask, 200)} | ${flat(t.summary, 300)}`), 'none')}
 Documents: ${this.core.papers && this.core.papers.kinds().join(', ') || 'none, there is no documents folder'}
 Documents waiting on Your yes (id | what | still needs):\n${or(this.core.papers ? this.core.papers.waiting().slice(0, 8).map((p) => `${p.id} | ${p.kind}: ${flat(p.name, 90)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
 Invites and messages waiting on Your yes (id | what | still needs):\n${or(O ? O.waiting().slice(0, 8).map((p) => `${p.id} | ${O.label(p)} | ${(p.needs || []).join(', ') || 'nothing'}`) : [], 'none')}
@@ -31,6 +31,7 @@ Open widgets: ${this.open().join(', ') || 'none'}`;
   async act(o, said = '', ch = null) {
     try {
       const C = this.channels(); if (o.do === 'tell') return !C ? 'I can’t do that here.' : ch && ch !== C.main ? 'Only the main Claude can pass things on.' : C.tell(o.channel, o.text);
+      if (o.do === 'project') { const r = await this.core.create(o.name, String(o.in || '').trim()); return r.ok ? '' : r.error + '.'; }
       if (o.do === 'channel') { if (!C) return 'I can’t do that here.'; C.make(o.name); return ''; }
       if (o.do === 'paper') { if (!this.core.papers) return 'I can’t make documents here.'; if (!String(o.about || '').trim()) return 'Say what it is about.'; this.core.papers.create({ kind: String(o.kind), about: o.about + (said ? '\n\nIn their own words: ' + said : ''), brand: ch && (ch.brands || []).length === 1 ? ch.brands[0] : '' }); return ''; }
       const F = this.core.flow; if (['accepted', 'paid', 'finished', 'client', 'folder'].includes(o.do)) { if (!F) return 'I can’t do that here.'; if (o.do === 'folder') { this.folder(F.where(o)); return ''; } if (!flat(o.client, 80)) return 'Say which client.'; return o.do === 'client' ? F.about(o, said) : F[o.do](o, said); }

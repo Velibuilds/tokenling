@@ -10,13 +10,14 @@
   <a href="#start">Start</a> ·
   <a href="#your-own-setup">Your setup</a> ·
   <a href="#the-cards">The cards</a> ·
+  <a href="SETUP.md">Setup guide</a> ·
   <a href="#what-happens-to-a-task">How a task works</a> ·
   <a href="#safety">Safety</a> ·
   <a href="#phone-and-tablet">Phone</a> ·
   <a href="#the-rust-version">Rust</a>
 </p>
 
-Tokenling puts pixel cards on your Windows desktop. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have, while you watch the pipeline move. The papers around the work, from the proposal to the receipt, are prepared as well. Nothing goes out until you press **Approve**, on your PC or your phone.
+Tokenling is one window for all your work with coding agents, on Windows or a Mac. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have, while you watch the pipeline move. The papers around the work, from the proposal to the receipt, are prepared as well. Nothing goes out until you press **Approve**, on your computer or your phone.
 
 ![The cards on a desktop](docs/desktop.png)
 
@@ -27,39 +28,41 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 ![Tokenling from asleep to full](docs/stages.png)
 
 > [!WARNING]
-> This is an early version. It has been tested on Windows with practice projects. Try it first on a project that is already pushed somewhere safe.
+> This is an early version. It has been tested on Windows with practice projects. The Mac version is newer and less tested. Try it first on a project that is already pushed somewhere safe.
 
 ## Start
 
-You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
+**New here? The [setup guide](SETUP.md) goes through it step by step, including Claude, Wispr Flow, Gmail, Calendar and your phone.**
+
+You need Windows 10 or 11, or a Mac, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
 
 1. Download or clone this repository.
-2. Double-click `Tokenling.cmd`. The first start downloads Electron.
-3. Tokenling finds the projects you used Claude Code in last. Add others with **Add a project folder** in the right-click menu. With Orca installed, your Orca projects show up instead.
-4. Right-click the card and pick **Demo work** to see it with made-up work.
+2. Double-click `Tokenling.cmd`, or `Tokenling.command` on a Mac. The first start downloads Electron.
+3. Your projects show up by themselves when Orca is installed. Without it, Tokenling finds the ones you used Claude Code in last. Add others with **Add a project folder** in the right-click menu.
+4. Right-click anywhere and pick **Demo work** to see it with made-up work.
 
-`Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with Windows, or quit.
+`Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with your computer, or quit. On a Mac, `Alt` is the `Option` key, calls start with `Ctrl` + `Option` + `V`, and the menu is in the menu bar too.
 
 ## Pick a look
 
 ![The same card in the four looks: Pixel, Frosted glass, Liquid glass and Paper](docs/looks.png)
 
-The first start asks which one you want. Change it any time in the right-click menu, under **My setup**, **Look**. The cards, the board and the phone page all follow, without a restart.
+This is for the cards, the board and the phone page. Pick one in the right-click menu, under **My setup**, **Look**. The cards, the board and the phone page all follow, without a restart.
 
-The two glass looks blur the desktop behind the cards on Windows 11 (22H2 or newer). On older versions the cards are see-through without the blur. The colors and shapes of each look are in `src/looks.css`, if you want to make your own.
+The two glass looks blur the desktop behind the cards on a Mac and on Windows 11 (22H2 or newer). On older versions of Windows the cards are see-through without the blur. The colors and shapes of each look are in `src/looks.css`, if you want to make your own.
 
 ## Pick a layout
 
 ![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
 
-- **Cards on the desktop** is the one it starts with.
-- **One window** puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock.
+- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac.
+- **Cards on the desktop** shows each widget as a card of its own, behind your other windows.
 
 Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
 
 ## Your own setup
 
-Right-click the card and open **My setup**. Your choices, projects and work are kept in your own folder, `C:\Everything Claude` (or the one in the `EVERYTHING_CLAUDE` variable), and never in this repository.
+Right-click the card and open **My setup**. Your choices, projects and work are kept in your own folder, `C:\Everything Claude`, or `Everything Claude` in your home folder on a Mac (or the one in the `EVERYTHING_CLAUDE` variable), and never in this repository.
 
 | Choice | What you can pick |
 |---|---|
@@ -103,7 +106,7 @@ Everything is the only card that is always there. It is the main Claude, and it 
 | Channels | When you ask | A Claude for each part of your work. Read what was said there, or talk to it yourself |
 | Clients | When you ask | Everyone you work for: how far each project is, what comes next and what is still to be paid |
 | Usage | When you ask | Tokens, projects, activity, models, a focus timer and dice |
-| Music | When you ask | Whatever Windows is playing |
+| Music | When you ask | Whatever Windows is playing. On a Mac, Spotify or Apple Music |
 | Decisions | When you ask | What was decided, and whether jobs ran |
 | Phone and tablet | When you ask | Pairs your own devices |
 
@@ -153,8 +156,8 @@ The transcript and the list of tasks are kept in `meetings` in the Tokenling fol
 ### WhatsApp
 
 - **Calls** taken on this computer come in through Wispr Flow, like any meeting.
-- **Messages to people.** "Tell Omar on WhatsApp that the samples are ready." The message waits on Your yes. **Open WhatsApp** opens the chat on your PC with the words typed in, and you press Send there. The number needs its country code the first time. After that the name is enough. A file can't be added this way.
-- **Messages to you.** With **Take work from my meetings** on, the chats you tick in My setup are read from the notifications Windows shows. When a chat has been quiet for five minutes, Claude looks for work in it. It only sees the other person's side, so it always asks you and never starts anything by itself. A chat that is muted, or open in front of you, sends no notification and isn't read. This part is new and has only been tried with made-up notifications.
+- **Messages to people.** "Tell Omar on WhatsApp that the samples are ready." The message waits on Your yes. **Open WhatsApp** opens the chat on your computer with the words typed in, and you press Send there. The number needs its country code the first time. After that the name is enough. A file can't be added this way.
+- **Messages to you (Windows only).** With **Take work from my meetings** on, the chats you tick in My setup are read from the notifications Windows shows. When a chat has been quiet for five minutes, Claude looks for work in it. It only sees the other person's side, so it always asks you and never starts anything by itself. A chat that is muted, or open in front of you, sends no notification and isn't read. This part is new and has only been tried with made-up notifications.
 
 Tokenling doesn't sign in to WhatsApp or use an unofficial bot, because those can get your number banned.
 
@@ -201,13 +204,28 @@ They only read and suggest. An idea waits on Your yes with the reason and how it
 
 In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must stay out of, and `"sites": {"Web shop": "https://example.com"}` gives it a page to open when a project can't start by itself.
 
+### New projects
+
+"Make a new project for a candle shop and build a one-page site." Everything makes the folder next to your other projects, gives it git and a first version, and the work starts. Say where if you want it somewhere else. **New project** in the sidebar makes an empty one.
+
+### History and unfinished work
+
+- **History** has your old Claude Code chats from this computer, and what Claude remembered about each project. Search in all of them, open one, and press **Carry on from this**. To add chats from the Claude app, export your data there under Settings, Privacy, and pick the zip files with **Add chats from the Claude app**. Everything and the agents can look things up there too.
+- **Unfinished work** lists unsaved files and copies with commits that never reached the main version, for each project. **Finish this** gives one to an agent. It works on a copy, so what you had stays as it is, and it ends at your **Approve** like any other job.
+
+Claude Code's own files are only read. What was said is copied to `history` in the Tokenling folder, with keys and passwords it recognizes taken out.
+
+### Suggestions
+
+After an answer, the empty message box shows in grey what you may want to say next. `Tab` puts it in the box, `Enter` sends it, and `Esc` takes it away.
+
 ### Calls
 
 **Call**, or `Ctrl` + `Alt` + `Space`, starts Claude Code's own `/voice call`: Claude's real voice, in a terminal that stays out of sight. Press it again to hang up.
 
 It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokenling within a few seconds. Approving is still a button.
 
-The first time, right-click and choose **Set up calls**. Sign in to Claude in that window and trust the folder. Calls have a sign-in of their own, so it can be another account than the one your agents use. Not every Claude account has `/voice call` yet. The card says so when yours doesn't.
+The first time, a **Set up calls** button shows up if something is missing. It opens a terminal where you trust the call folder, or sign in. Not every Claude account has `/voice call` yet. If yours doesn't, Tokenling says so, and you can sign in there with one that does. That sign-in is for calls only, and your agents keep using the other one.
 
 ## What happens to a task
 
@@ -255,7 +273,7 @@ cargo build --release --features tauri/custom-protocol
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the thirteen parts needs Linux or macOS.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. `node test/mac.app.js` starts the real app on a Mac and takes pictures.
 
 ## Thanks
 

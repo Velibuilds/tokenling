@@ -21,7 +21,7 @@ if (CARD === 'claude') {
   };
   const draw = (m) => {
     M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; rows(); const on = m.call !== 'idle'; text.textContent = !A || on || m.status !== was ? m.status : A.busy ? 'Claude Code is on it' : 'Sees all your work and channels';
-    dot.className = 'dot ' + (m.call === 'live' || (A && A.busy) ? 'on' : on ? 'ok' : ''); label.textContent = callC.textContent = on ? 'Hang up' : 'Call Claude'; if (!on) callC.textContent = 'Call'; if (!was) was = m.status; callB.replaceChildren(sprite('phone', 3, '#141413'), label); fit();
+    dot.className = 'dot ' + (m.call === 'live' || (A && A.busy) ? 'on' : on ? 'ok' : ''); label.textContent = callC.textContent = on ? 'Hang up' : m.fix ? 'Set up calls' : 'Call Claude'; if (!on && !m.fix) callC.textContent = 'Call'; if (!was) was = m.status; callB.replaceChildren(sprite('phone', 3, '#141413'), label); fit();
   };
   chat(null); window.live.onMe(draw); if (window.live.onAsk) { window.live.onAsk(chat); window.live.askNow().then(chat); } document.fonts.ready.then(() => window.live.me()).then(draw);
 }

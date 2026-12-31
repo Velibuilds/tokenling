@@ -33,6 +33,6 @@ class Channels {
   stopAll() { for (const c of this.all.values()) c.ask.stop(); }
   get busy() { return [...this.all.values()].some((c) => c.ask.busy); }
   // For the cards: who is there, who is busy, and the last of what was said.
-  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, error: v && v.state === 'Stopped' ? v.text : '', said: c.ask.said(6).map((x) => ({ at: x.at, from: x.from || '', q: x.q.slice(0, 600), text: x.text.slice(0, 1500) })) }; }); }
+  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, tip: v ? v.tip : '', error: v && v.state === 'Stopped' ? v.text : '', said: c.ask.said(6).map((x) => ({ at: x.at, from: x.from || '', q: x.q.slice(0, 600), text: x.text.slice(0, 1500) })) }; }); }
 }
 module.exports = { Channels, MAINID };

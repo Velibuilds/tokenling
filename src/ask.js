@@ -2,10 +2,13 @@
 // What you type or say to Claude. Claude Code runs without a window, reading only, and its steps show on the card.
 // To get something done it ends its answer with DO lines, and Tokenling carries those out.
 const fs = require('fs'), path = require('path'), { LOOK } = require('./runner'), { toolText, words } = require('./projects');
-const LINE = /^[ \t]*DO:[ \t]*(\{.*\})[ \t]*$/gm, plain = (s) => s.replace(/^[ \t]*DO:.*$/gm, '').trim();
+// What they would most likely type next, shown in the empty message box. It comes with the answer, so it costs nothing extra.
+const TIP = '\nLast of all, after any DO lines, add one line "NEXT: " with the message this person would most likely send you next, in their own language and way of writing, under 9 words, such as: NEXT: commit and push the menu fix. It must be something you can do or answer. Leave the line out when nothing is likely.';
+const LINE = /^[ \t]*DO:[ \t]*(\{.*\})[ \t]*$/gm, plain = (s) => s.replace(/^[ \t]*(DO|NEXT):.*$/gm, '').trim();
 const RULE = `You are the voice of a small desktop card. You can look at projects but not change anything yourself. Answer in the same language as the person, in plain short sentences without markdown.
 To get something done, end with one line per thing, each exactly like one of these, and nothing after them:
 DO: {"do":"work","project":"exact project name","task":"a clear, complete description of the work"}
+DO: {"do":"project","name":"short name for a new project","in":"full path of the folder to make it in, only if they said where or it clearly belongs with others of its kind"}
 DO: {"do":"paper","kind":"one of the kinds under Documents","about":"everything the person said that belongs in it, with every name, price, date and number exactly as they said it"}
 DO: {"do":"invite","title":"what it is about","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM or empty","guests":[{"name":"","email":"only if they said it"}],"place":"","notes":"","online":false,"calendar":"one of Calendars, only if they named it"}
 DO: {"do":"message","to":"name","phone":"with the country code, only if they said it","text":"the whole WhatsApp message, in the language that person reads"}
@@ -24,6 +27,7 @@ DO: {"do":"remember","text":"one lasting fact, decision or wish, with the date i
 DO: {"do":"show","what":"board|pipeline|yes|channels|clients|usage|music|decisions|phone"}
 DO: {"do":"close","what":"board|pipeline|yes|channels|clients|usage|music|decisions|phone|all"}
 The board is a window with all work and clients in columns, where they drag cards themselves. The pipeline widget shows every job moving along and opens by itself when work starts. The yes widget holds everything waiting for the person.
+A project line makes a new project: its own folder with a first version, on your list right away. Use it when they want something built that has no project yet. Give it a name yourself if they have none, say in one short sentence what you called it, and put the work line for it right after, with exactly the same name. Don't ask where to put it: without a place it goes next to their other projects.
 Work means anything that changes a project: agents do it in a separate copy, and stop for a yes before anything is sent. Several things at once are several lines. Don't study the project first, the agents do that. Before the lines, say back in one short sentence which project and what, so a wrong name is noticed. Speech recognition gets names wrong, so match to the closest project in the list; if two could fit or none is close, ask and write no work line.
 A request about a job below, like "make it shorter", is a change to that job, not new work. When it isn't clear which job, ask.
 A document for a client, such as a proposal, quote, invoice or letter, is a paper line, not work, and needs no project. Don't make up prices, numbers or dates for it and don't ask for them first: the draft shows what is missing. A change to a document that is waiting is a change line with its id. After their yes it gets its number and an email with it is put in their drafts, if that is connected. That sends nothing.
@@ -42,7 +46,7 @@ const LONG = 30, clip = (x, n) => (x.length <= n ? x : x.slice(0, n) + '...'); /
 class Ask {
   // run: the runner. about(): what is going on now. act(o): does one DO line, resolves with '' or what went wrong.
   // home: the folder this chat lives in. It always runs there, and keeps its notes, its session and what was said.
-  constructor({ runner, changed = () => {}, about, act, home, who = MAIN }) { Object.assign(this, { runner, changed, about, act, home, who }); this.line = []; this.now = null; fs.mkdirSync(home, { recursive: true }); const k = this.kept(); if (k.q) this.now = { q: k.q, text: k.text, steps: [], busy: false, at: k.at }; }
+  constructor({ runner, changed = () => {}, about, act, home, who = MAIN }) { Object.assign(this, { runner, changed, about, act, home, who }); this.line = []; this.now = null; fs.mkdirSync(home, { recursive: true }); const k = this.kept(); if (k.q) this.now = { q: k.q, text: k.text, steps: [], busy: false, at: k.at, tip: k.tip }; }
   file(n) { return path.join(this.home, n); }
   kept() { try { return JSON.parse(fs.readFileSync(this.file('chat.json'), 'utf8')) || {}; } catch { return {}; } }
   keep(o) { const f = this.file('chat.json'); fs.writeFileSync(f + '.new', JSON.stringify(o, null, 2)); fs.renameSync(f + '.new', f); }
@@ -60,19 +64,19 @@ class Ask {
     const n = this.now = { q, steps: [], text: '', busy: true, from }; let k = this.kept(); if (!k.session || k.turns >= LONG) k = { turns: 0, clear: k.clear && !k.session };
     const step = (s) => { if (s && n.steps[n.steps.length - 1] !== s) { n.steps = [...n.steps, s].slice(-4); this.changed(); } }; step(spoken ? 'Heard you' : 'Reading your message');
     n.saw = (e) => { for (const c of e.message.content) if (c.type === 'tool_use') step(toolText(c)); else if (c.type === 'text') step(words(plain(c.text)).slice(0, 200)); };
-    const run = () => this.runner.claude(null, n, this.home, 'dontAsk', LOOK, 40, `${k.session ? '' : this.start(k)}${from ? `${from} passed this on from the person` : `They ${spoken ? 'said' : 'typed'}`}: ${q}\n\n---\n${this.who}\n${RULE}${spoken ? '\nThis is a voice call: the words came through speech recognition and your answer is read out loud. Use one or two short sentences, with no file paths, ids or code.' : ''}\n\n${this.about()}`, k.session);
+    const run = () => this.runner.claude(null, n, this.home, 'dontAsk', LOOK, 40, `${k.session ? '' : this.start(k)}${from ? `${from} passed this on from the person` : `They ${spoken ? 'said' : 'typed'}`}: ${q}\n\n---\n${this.who}\n${RULE}${spoken ? '\nThis is a voice call: the words came through speech recognition and your answer is read out loud. Use one or two short sentences, with no file paths, ids or code.' : TIP}\n\n${this.about()}`, k.session);
     try {
       let r; try { r = await run(); } catch (e) { if (!k.session || n.stop || !/session|conversation/i.test(e.message)) throw e; k = { turns: 0 }; r = await run(); } // that chat is gone: go on from the notes
       if (n.stop) throw new Error('stopped'); const todo = [...r.text.matchAll(LINE)].slice(0, 6), wrong = [];
       for (const m of todo) { let o; try { o = JSON.parse(m[1]); } catch { wrong.push('I got mixed up. Say that once more.'); continue; } const w = o && o.do === 'remember' ? this.remember(o.text) : await this.act(o, n.q); if (w) wrong.push(w); }
-      n.text = [wrong.length && wrong.length === todo.length ? '' : plain(r.text), ...new Set(wrong)].filter(Boolean).join(' ') || 'Done.'; n.at = Date.now();
-      const { since } = this.kept(); this.keep({ session: r.session || '', turns: k.turns + 1, q, text: n.text, at: n.at, ...(since ? { since } : {}) }); fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: n.at, from, q, text: n.text }) + '\n');
+      n.text = [wrong.length && wrong.length === todo.length ? '' : plain(r.text), ...new Set(wrong)].filter(Boolean).join(' ') || 'Done.'; n.at = Date.now(); n.tip = ((/^[ \t]*NEXT:[ \t]*(.{2,120}?)[ \t]*$/m.exec(r.text) || [])[1] || '').replace(/^["“]|["”]$/g, '');
+      const { since } = this.kept(); this.keep({ session: r.session || '', turns: k.turns + 1, q, text: n.text, at: n.at, tip: n.tip, ...(since ? { since } : {}) }); fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: n.at, from, q, text: n.text }) + '\n');
     } catch (e) { n.error = n.stop ? 'You stopped it' : /safeguards flagged/i.test(e.message) ? 'Claude’s safety filter stopped this one. It can be wrong. Try again, or say it another way.' : e.message.slice(0, 300); }
     n.busy = false; this.changed(); return n;
   }
   stop() { for (const a of this.line.splice(0)) a.ok({ q: a.q, text: '', error: 'You stopped it' }); const n = this.now; if (n && n.busy) { n.stop = true; if (n.child) n.child.kill(); } this.changed(); }
   clear() { this.stop(); this.now = null; this.keep({ clear: true, since: Date.now() }); this.changed(); } // jobs and notes stay
   get busy() { return !!(this.running || this.line.length); }
-  view() { const n = this.now; return n && { q: n.q, busy: n.busy, steps: n.steps, text: n.error || n.text, state: n.busy ? 'Thinking' : n.error ? 'Stopped' : 'Answered', next: this.line.length }; }
+  view() { const n = this.now; return n && { q: n.q, busy: n.busy, steps: n.steps, text: n.error || n.text, state: n.busy ? 'Thinking' : n.error ? 'Stopped' : 'Answered', next: this.line.length, tip: n.busy || n.error ? '' : n.tip || '' }; }
 }
 module.exports = { Ask, MAIN, PART, RULE };

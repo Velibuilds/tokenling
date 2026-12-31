@@ -28,10 +28,10 @@ module.exports = { run, isDir, oldSettings, projectsRoot, listProjects };
 
 // ---- Tailscale, through its own command
 const { execFile } = require('child_process');
-const cmd = (exe, args, ms = 12000) => new Promise((ok) => execFile(exe, args, { timeout: ms, windowsHide: true, maxBuffer: 1 << 24 }, (e, out, err) => ok({ ok: !e, missing: !!e && (e.code === 'ENOENT' || /not recognized/i.test(String(err))), out: String(out || ''), err: String(err || '') })));
+const cmd = (exe, args, ms = 12000) => new Promise((ok) => execFile(exe, args, { timeout: ms, windowsHide: true, maxBuffer: 1 << 24, env: { ...process.env, TAILSCALE_BE_CLI: '1' } }, (e, out, err) => ok({ ok: !e, missing: !!e && (e.code === 'ENOENT' || /not recognized/i.test(String(err))), out: String(out || ''), err: String(err || '') })));
 const first = (l) => l.find((p) => p && fs.existsSync(p)) || '';
 const parse = (s) => { try { return JSON.parse(s); } catch { try { return JSON.parse(s.slice(s.indexOf('{'))); } catch { return null; } } };
-const tailExe = () => process.env.TOKENLING_TAILSCALE || first(['C:\\Program Files\\Tailscale\\tailscale.exe', 'C:\\Program Files (x86)\\Tailscale\\tailscale.exe']) || 'tailscale';
+const tailExe = () => process.env.TOKENLING_TAILSCALE || first(['C:\\Program Files\\Tailscale\\tailscale.exe', 'C:\\Program Files (x86)\\Tailscale\\tailscale.exe', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']) || 'tailscale';
 async function tail(port) {
   const s = await cmd(tailExe(), ['status', '--json']); if (s.missing) return { tail: 'missing' }; const j = parse(s.out); if (!j || j.BackendState !== 'Running' || !j.Self) return { tail: 'off' };
   const host = String(j.Self.DNSName || '').replace(/\.$/, ''), v = parse((await cmd(tailExe(), ['serve', 'status', '--json'])).out) || {};

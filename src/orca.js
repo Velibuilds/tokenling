@@ -3,15 +3,16 @@
 const { execFile } = require('child_process'), fs = require('fs'), path = require('path');
 const zz = (ms) => new Promise((r) => setTimeout(r, ms)), norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 const first = (l) => l.find((p) => p && fs.existsSync(p)) || '', flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const DIRS = [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Orca'), 'C:\\Program Files\\Orca'];
+const DIRS = [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Orca'), 'C:\\Program Files\\Orca'], MAC = process.platform === 'darwin', APPS = ['/Applications/Orca.app', path.join(require('os').homedir(), 'Applications', 'Orca.app')];
 // What an agent may never do, even with permission prompts off: commit, push, publish, or use connectors such as email.
 const { NEVER } = require('./runner'), RULES = '.claude/settings.local.json';
 const DENY = [...new Set([...NEVER, 'mcp__*', ...['git commit', 'git push', 'git * commit', 'git * push', 'gh', 'vercel', 'npx vercel', 'npm publish'].flatMap((c) => ['Bash', 'PowerShell'].flatMap((t) => [`${t}(${c})`, `${t}(${c} *)`]))])];
 
 class Orca {
   constructor(changed = () => {}, run) { this.changed = changed; if (run) this.run = run; this.up = null; this.repos = []; this.trees = []; this.agents = []; this.away = new Map(); }
-  exe() { return first(DIRS.map((d) => path.join(d, 'Orca.exe'))); }
-  cli() { return process.env.TOKENLING_ORCA || first(DIRS.map((d) => path.join(d, 'resources', 'bin', 'orca.exe'))); }
+  exe() { return first(MAC ? APPS : DIRS.map((d) => path.join(d, 'Orca.exe'))); }
+  front() { const e = this.exe(); if (e) execFile(MAC ? 'open' : e, MAC ? [e] : [], () => {}); return e; }
+  cli() { return process.env.TOKENLING_ORCA || first(MAC ? APPS.map((a) => path.join(a, 'Contents', 'Resources', 'bin', 'orca')) : DIRS.map((d) => path.join(d, 'resources', 'bin', 'orca.exe'))); }
   // Arguments go straight to the program, never through a shell, so typed text can't be run as a command.
   run(args, ms = 60000) { const e = this.cli(); if (!e) return Promise.reject(new Error('Orca isn’t installed')); return new Promise((ok, no) => execFile(e, [...args, '--json'], { timeout: ms, windowsHide: true, maxBuffer: 1 << 26 }, (err, out) => { let j; try { j = JSON.parse(String(out).slice(String(out).indexOf('{'))); } catch {} if (j && j.ok) ok(j.result || {}); else no(new Error((j && j.error && j.error.message) || (err && err.message) || 'Orca didn’t answer')); })); }
   start() { this.look(); this.timer = setInterval(() => this.look(), 2500); }
@@ -35,8 +36,8 @@ class Orca {
   // Agents that need a person: stopped at a question, or finished with one in the last three days and not opened yet.
   needs(ours = new Set()) { return this.agents.filter((a) => !ours.has(norm(a.dir)) && this.away.get(a.id) !== a.changedAt && (a.state === 'needs' || (a.state === 'done' && a.unread && Date.now() - a.at < 3 * 864e5 && /\?\s*$/.test(a.last.trim())))); }
   later(id) { const a = this.agents.find((x) => x.id === id); if (a) this.away.set(id, a.changedAt); this.changed(); }
-  async ready() { await this.look(); if (this.up) return; const e = this.exe(); if (!e) throw new Error('Orca isn’t installed'); execFile(e, [], () => {}); for (let i = 0; i < 40 && !this.up; i++) { await zz(1000); await this.look(); } if (!this.up) throw new Error('Orca didn’t open'); await zz(1500); }
-  async open(id) { const a = this.agents.find((x) => x.id === id), e = this.exe(); if (a) await this.run(['worktree', 'activate', '--worktree', 'id:' + a.tree]).catch(() => {}); if (e) execFile(e, [], () => {}); }
+  async ready() { await this.look(); if (this.up) return; if (!this.front()) throw new Error('Orca isn’t installed'); for (let i = 0; i < 40 && !this.up; i++) { await zz(1000); await this.look(); } if (!this.up) throw new Error('Orca didn’t open'); await zz(1500); }
+  async open(id) { const a = this.agents.find((x) => x.id === id); if (a) await this.run(['worktree', 'activate', '--worktree', 'id:' + a.tree]).catch(() => {}); this.front(); }
 
   // Each job gets its own copy and branch. The rule file is there before the agent starts, and Claude keeps to it even when Orca skips permissions.
   async copy(folder, name) {

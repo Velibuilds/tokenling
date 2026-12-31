@@ -3,7 +3,7 @@
 // The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve.
 // Your one Approve commits it, puts it on top of the newest main version and pushes that. Never forced, and agents can't push at all.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-const crypto = require('crypto'), { git, isDir, toolText } = require('./projects'), online = require('./online'), agents = require('./agents');
+const crypto = require('crypto'), P = require('./projects'), { git, isDir, toolText } = P, online = require('./online'), agents = require('./agents');
 const LOOK = ['Read', 'Glob', 'Grep', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git status *)'];
 const CHECK = ['Bash(npm ci)', 'Bash(npm run build *)', 'Bash(npm run build)', 'Bash(npm run lint)', 'Bash(npm run typecheck)', 'Bash(npm test)', 'Bash(npm run test)', 'Bash(yarn install --frozen-lockfile)', 'Bash(yarn build)', 'Bash(yarn lint)', 'Bash(yarn test)', 'Bash(yarn tsc --noEmit)', 'Bash(npx tsc --noEmit)', 'Bash(flutter analyze)', 'Bash(flutter test)', 'Bash(pnpm install --frozen-lockfile)', 'Bash(pnpm build)', 'Bash(pnpm lint)', 'Bash(pnpm test)'];
 const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)', 'Bash(git reset *)', 'Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*creds*)', 'Read(**/*credential*)', 'Read(**/*password*)', 'Read(**/*.pem)', 'Edit(**/.env*)', 'WebFetch', 'WebSearch'];
@@ -25,9 +25,9 @@ class Runner {
   // Work that was cut off when the app closed is marked, not silently restarted. What you had already approved is carried through.
   recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokenling was closed while this was running', cut: true }); else if (t.runner && t.stage === 'waiting' && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); else if (t.runner && t.stage === 'waiting') this.relabel(t); else if (t.runner && t.check) this.watch(t); } catch {} } }
 
-  create({ project, folder, text, from }) {
+  create({ project, folder, text, from, start }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
-    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0].replace(/\s*:\s*$/, ''), 80), ask: text, project, folder, stage: 'heard', agent: '', model: agents.chosen(this.root).name, runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}) };
+    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0].replace(/\s*:\s*$/, ''), 80), ask: text, project, folder, stage: 'heard', agent: '', model: agents.chosen(this.root).name, runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}), ...(start ? { start } : {}) };
     fs.mkdirSync(this.dir(id), { recursive: true }); this.save(t); this.next(); return t;
   }
   next() {
@@ -56,21 +56,23 @@ class Runner {
   // The same for Orca: what it left may lack the rule file, so the new copy gets a name that isn't taken.
   async freeName(t) { const l = await git(t.folder, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']).catch(() => ''), used = new Set([...l.split('\n').map((b) => b.split('/').pop()), ...this.orca.trees.map((x) => path.basename(String(x.path)))]); let name = t.id; for (let i = 2; used.has(name); i++) name = t.id + '-' + i; return name; }
 
+  // Where work that was started earlier left the main version.
+  async fork(t) { if (!isDir(t.start)) throw new Error('That earlier copy isn’t there any more'); return git(t.start, ['merge-base', await P.mainOf(t.folder), 'HEAD']); }
   async carry(t, job, note) {
     // Orca runs Claude Code, with Tokenling's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
     // A project that isn't in Orca runs here as well.
     // A copy Orca once made is still a normal copy, so without Orca the work goes on in it.
     if (t.dir && this.orca) return this.inOrca(t, job, note); const wd = this.copy(t.id); if (t.making) await this.unmake(t, wd); const had = isDir(wd);
-    if (this.orca && !had && agents.chosen(this.root).id === 'claude') { this.save(t, { stage: 'planned', agent: 'Orca', step: 'Opening Orca' }); await this.orca.ready(); if (job.stop) throw new Error('stopped'); if (this.orca.repo(t.folder)) return this.inOrca(t, job, note); }
+    if (this.orca && !had && !t.start && agents.chosen(this.root).id === 'claude') { this.save(t, { stage: 'planned', agent: 'Orca', step: 'Opening Orca' }); await this.orca.ready(); if (job.stop) throw new Error('stopped'); if (this.orca.repo(t.folder)) return this.inOrca(t, job, note); }
     const check = () => { if (job.stop) throw new Error('stopped'); };
     if (!had) {
       this.save(t, { stage: 'planned', agent: 'Planner', step: 'Making a safe copy of the project' }); fs.mkdirSync(path.dirname(wd), { recursive: true });
-      this.save(t, { base: await git(t.folder, ['rev-parse', 'HEAD']), branch: 'tokenling/' + t.id, making: true, resume: undefined }); await git(t.folder, ['worktree', 'add', '-b', t.branch, wd, t.base], 120000); this.save(t, { making: undefined }); check();
+      this.save(t, { base: t.start ? await this.fork(t) : await git(t.folder, ['rev-parse', 'HEAD']), branch: 'tokenling/' + t.id, making: true, resume: undefined }); await git(t.folder, ['worktree', 'add', '-b', t.branch, wd, t.base], 120000); if (t.start) { this.save(t, { step: 'Bringing in what was already done' }); const tree = await P.snapshot(t.start); await git(wd, ['read-tree', '--reset', '-u', tree], 120000); await git(wd, ['reset', '-q'], 60000); } this.save(t, { making: undefined, ...(t.start ? { resume: 'This work was started earlier, and what was done so far is in this folder as changes that are not committed. Check it and finish the task.' } : {}) }); check();
     }
     const plan = path.join(this.dir(t.id), 'PLAN.md');
     if (!fs.existsSync(plan)) {
       this.save(t, { stage: 'planned', agent: 'Planner', step: 'Reading the project' });
-      const r = await this.claude(t, job, wd, 'dontAsk', LOOK, 25, `Plan this task for this project. Do not change anything.\n\nTask:\n${want(t)}\n\nRead the project's own rules first (CLAUDE.md or AGENTS.md). Answer with a short plan in Markdown: the goal, the files to change, the steps, how to check it works, and anything unclear with the choice you made.\n\nOnly if there is a real choice between two or more good ways, where picking wrong would be costly to undo, add one last line "COUNCIL: " followed by the choice in one or two sentences. Most tasks do not need this.`); check();
+      const r = await this.claude(t, job, wd, 'dontAsk', LOOK, 25, `Plan this task for this project. Do not change anything.\n\nTask:\n${want(t)}\n${t.start ? '\nPart of it is already done in this folder: look at git status and git diff first, and plan only what is left.\n' : ''}\nRead the project's own rules first (CLAUDE.md or AGENTS.md).${this.past ? this.past(t) : ''} Answer with a short plan in Markdown: the goal, the files to change, the steps, how to check it works, and anything unclear with the choice you made.\n\nOnly if there is a real choice between two or more good ways, where picking wrong would be costly to undo, add one last line "COUNCIL: " followed by the choice in one or two sentences. Most tasks do not need this.`); check();
       const ask = r.text.match(/^\s*COUNCIL:\s*(.+)$/m); fs.writeFileSync(plan, ask ? r.text.replace(/^\s*COUNCIL:.*$/m, '').trim() + '\n\n## What the council decided\n\n' + (await this.council(t, job, wd, ask[1].trim(), r.text)) : r.text); check();
     }
     for (let round = 0, fix = note; ; round++) {
