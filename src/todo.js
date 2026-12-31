@@ -37,6 +37,6 @@ const DO = {
   },
   accepted(o) { return this.flow().accepted({ client: o.client, project: o.project, number: o.number }); },
   finished(o) { return this.flow().finished({ client: o.client, project: o.project }); },
-  paid(o) { return this.flow().paid({ client: o.client, invoice: o.invoice }); },
+  paid(o) { return this.flow().paid({ client: o.client, invoice: o.invoice, method: o.method }); },
 };
 module.exports = { Todo };

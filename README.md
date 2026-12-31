@@ -82,6 +82,7 @@ Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and
 | Claude | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
 | The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokenling stays for a day with **Carry on** |
 | Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
+| Board | When you ask | All work and clients in columns, to drag around |
 | Channels | When you ask | A Claude for each part of your work. Read what was said there, or talk to it yourself |
 | Clients | When you ask | Everyone you work for: how far each project is, what comes next and what is still to be paid |
 | Usage | When you ask | Tokens, projects, activity, models, a focus timer and dice |
@@ -90,6 +91,17 @@ Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and
 | Phone and tablet | When you ask | Pairs your own devices |
 
 Approving is always a button. It can't be done by voice, because speech gets misheard and Approve sends work out. `Ctrl` + `Alt` + `E` brings everything to the front or hides it, and right-click opens a card without asking.
+
+### The board
+
+**Board** on the Claude card, "open the board", or the right-click menu opens a window with everything in columns. It keeps its size and place.
+
+- **Work** goes from To do to Working, Checking, Your yes and Done. Type your own tasks into To do and drag them into order. Drop one on Working and an agent starts. Drop it back and the agent stops, with the words kept. Tasks that are yours alone can be ticked off by dropping them on Done.
+- **Clients** goes from New to Offer sent, Accepted, Live and Paid. Drop a client where they are now and the next papers are prepared.
+- Dropping never approves anything. A job dropped on Done opens with its details, and Approve is a button there.
+- Every move is also a button on the card itself, for the keyboard. With channels, the row on top shows one part of the work only.
+
+Your own list is `todo.json` in the Tokenling folder.
 
 ### One Claude, and channels behind it
 

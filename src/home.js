@@ -25,7 +25,7 @@ if (CARD === 'claude') {
   };
   setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);
   // One button per channel. The dot says whether it is working or something of it needs your yes.
-  const channels = (l) => { l = l.slice(1); chans.hidden = !l.length; chans.replaceChildren(...l.map((c) => { const b = btn('', '', () => window.live.openChannel(c.id), `${c.name}${c.busy ? ', working' : c.yes ? ', needs your yes' : ''}`); b.append(el('i', 'dot ' + (c.busy ? 'on' : c.yes ? 'ok' : '')), el('span', '', c.name)); return b; })); fit(); };
+  const channels = (l) => { l = l.slice(1); chans.hidden = !l.length; chans.replaceChildren(...l.map((c) => { const b = btn('', '', () => window.live.openChannel(c.id), `${c.name}${c.busy ? ', working' : c.fresh ? ', answered' : c.yes ? ', needs your yes' : ''}`); b.append(el('i', 'dot ' + (c.busy || c.fresh ? 'on' : c.yes ? 'ok' : '')), el('span', '', c.name + (c.fresh && !c.busy ? ' answered' : ''))); return b; })); fit(); };
   if (window.live.onChannels) { window.live.onChannels(channels); window.live.channels().then((o) => channels(o.list)); }
   chat(null); window.live.onMe(draw); if (window.live.onAsk) { window.live.onAsk(chat); window.live.askNow().then(chat); } document.fonts.ready.then(() => window.live.me()).then(draw);
 }

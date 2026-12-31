@@ -98,7 +98,7 @@ const channelNews = (c, text) => { if (caller && caller.state === 'live') caller
 const openIn = (d) => { fs.mkdirSync(d, { recursive: true }); shell.openPath(d); };
 // The documents of one channel: its business, or all clients.
 const openDocs = (id) => { const c = channels.all.get(id), b = c && (c.brands || []); openIn(b && b.length === 1 ? core.papers.clients.home(b[0]) : core.papers.clients.dir()); };
-const openChannel = (id) => { if (!channels.all.has(id)) return; chan = id; showCard('chan'); send('chan', 'chan', id); };
+const openChannel = (id) => { if (!channels.all.has(id)) return; chan = id; channels.seen(id); showCard('chan'); send('chan', 'chan', id); };
 async function addProject() { const r = await dialog.showOpenDialog({ title: 'Pick a project folder', properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return; projects.add(REAL, r.filePaths[0]); core.look(); }
 // Off until you switch it on, and then only meetings that end from that moment.
 function hearMeetings(on) { cfg.meetings = on ? cfg.meetings || Date.now() : 0; save(); core.meetings.switch(on, cfg.meetings); }

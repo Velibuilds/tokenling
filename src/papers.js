@@ -130,7 +130,7 @@ ${old ? `\nThe document so far:\n${JSON.stringify(old)}\n\nThe person asked for 
   }
   // The copy you keep: clients\<business>\<client>\<project>\Invoices\<date, what, number>.pdf. Nothing already there is ever replaced.
   keep(p, d, b) {
-    const at = this.clients.place(p.where, p.kind), name = safe(`${today()} ${p.kind} ${p.name}`, 90); fs.mkdirSync(at, { recursive: true }); let to = path.join(at, name + '.pdf'); for (let i = 2; fs.existsSync(to); i++) to = path.join(at, `${name} ${i}.pdf`); fs.copyFileSync(this.pdf(p.id), to); return to;
+    const at = this.clients.place(p.where, p.kind), name = safe(`${today()} ${p.kind} ${d.number ? d.number + ' ' + ((d.client || {}).name || '') : p.name}`, 400).replace(/^(.{0,90})(?=\s|$).*$/, '$1'); fs.mkdirSync(at, { recursive: true }); let to = path.join(at, name + '.pdf'); for (let i = 2; fs.existsSync(to); i++) to = path.join(at, `${name} ${i}.pdf`); fs.copyFileSync(this.pdf(p.id), to); return to;
   }
   brand(d) { const l = this.brands(), id = d.brand || (l.length === 1 ? l[0].id : ''); return /^[a-z0-9-]+$/.test(id) ? readJson(this.home('brands', id + '.json'), {}) : {}; }
   name(p, d) { return flat([d.title, d.number, d.client && d.client.name].filter(Boolean).join(', '), 90) || p.meeting || p.kind; }
