@@ -27,7 +27,7 @@ class Runner {
 
   create({ project, folder, text, from }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
-    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0], 80), ask: text, project, folder, stage: 'heard', agent: '', model: agents.chosen(this.root).name, runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}) };
+    const id = slug(text) + '-' + Date.now().toString(36), t = { id, title: short(text.split('\n')[0].replace(/\s*:\s*$/, ''), 80), ask: text, project, folder, stage: 'heard', agent: '', model: agents.chosen(this.root).name, runner: true, step: 'Waiting for a free agent', updated: '', ...(from ? { from } : {}) };
     fs.mkdirSync(this.dir(id), { recursive: true }); this.save(t); this.next(); return t;
   }
   next() {
@@ -43,7 +43,8 @@ class Runner {
   ended(t) { if (t.stage === 'done' && !t.check && this.over) this.over(t); }
   // Something said while it is being built. The running job holds its own copy of the task, so that one is changed.
   note(id, text) { const j = this.live.get(id); if (j && j.t) this.save(j.t, { notes: [...(j.t.notes || []), text] }); }
-  stop(id) { const j = this.live.get(id); if (!j) return false; j.stop = true; if (j.child) j.child.kill(); return true; }
+  stop(id) { const j = this.live.get(id); if (!j) { let t; try { t = this.read(id); } catch { return false; } if (t.runner !== true || t.stage !== 'heard') return false; this.save(t, { stage: 'stopped', step: 'You stopped it' }); return true; } // still in the queue
+    j.stop = true; if (j.child) j.child.kill(); return true; }
   // Closing isn't your Stop. A running job keeps its stage on disk, so recover() marks it at the next start.
   stopAll() { this.closing = true; for (const [id, j] of this.live) { if (j.cut) continue; if (j.stop) this.save(j.t, { stage: 'stopped', step: 'You stopped it' }); else j.cut = true; this.stop(id); } }
   // Your press on Carry on. Only for work that closing cut off, and it waits its turn like any other job.

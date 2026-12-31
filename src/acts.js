@@ -2,7 +2,7 @@
 // What Claude may do when you talk to it: start, change or stop a job, and open or close a widget.
 // There is no way to approve anything from here. That takes your press on the widget.
 const path = require('path'), { BUSY } = require('./board');
-const WHAT = { pipeline: 'pipe', yes: 'yes', channels: 'chan', clients: 'clients', usage: 'stats', music: 'music', decisions: 'notes', phone: 'phone' };
+const WHAT = { board: 'wall', pipeline: 'pipe', yes: 'yes', channels: 'chan', clients: 'clients', usage: 'stats', music: 'music', decisions: 'notes', phone: 'phone' };
 const flat = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 class Acts {

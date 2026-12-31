@@ -8,6 +8,7 @@ const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', chan: '
 const high = { claude: 340, pipe: 360, yes: 388, chan: 520, clients: 430, stats: 320, music: 260, notes: 314, phone: 300 }, wins = {}, spots = {}, asked4 = new Set();
 let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, orca = null, acts = null, mem = board.memory(), pipe = [], topped = false, topTill = 0, hotkey = '', channels = null, chan = '', asked = '', askedAll = '', collector, core, phone, link = { tail: 'missing' };
 let cfg = { moved: {}, behind: true }, me = { call: 'idle', status: 'Talk, and Claude answers out loud' }, media = { has: false }, art = '';
+let wall = null; // the board, a normal window
 const cfgFile = () => path.join(app.getPath('userData'), 'cards.json');
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg, null, 2)); } catch (e) { console.error('settings:', e.message); } };
 const root = () => (demo ? demoDir : REAL);
@@ -44,11 +45,16 @@ const alive = (c) => wins[c] && !wins[c].isDestroyed();
 function refresh() {
   if (!last || !begun || app.quitting) return; pipe = board.pipeline(last, mem); const auto = board.wanted(last, mem, pipe), want = new Set(['claude', ...auto, ...asked4]);
   for (const c of KEYS) if (want.has(c) && !alive(c)) make(c); else if (!want.has(c) && alive(c) && !(OWN.includes(c) && wins[c].isFocused())) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); away(); }
-  const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes', 'chan', 'clients']) send(c, 'data', d); }
+  const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes', 'chan', 'clients']) send(c, 'data', d); if (wall) wall.webContents.send('data', d); }
 }
 const keepOpen = () => { cfg.open = [...asked4]; save(); }; // the widgets that come back after a restart
-const showCard = (c) => { asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
-function closeCard(c) { if (c === 'all') return KEYS.slice(1).forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
+const showCard = (c) => { if (c === 'wall') return openWall(); asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
+function openWall() {
+  if (wall) { if (wall.isMinimized()) wall.restore(); wall.show(); return wall.focus(); } const b = cfg.wall || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1360, a.width), height = Math.min(b.height || 840, a.height);
+  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', backgroundColor: '#1d1a17', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html')).catch((e) => console.error('board:', e.message));
+}
+function closeCard(c) { if (c === 'wall') return wall && wall.close(); if (c === 'all') return ['wall', ...KEYS.slice(1)].forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
 // Claude sits top left. A widget takes the first free place: right of it, below it, then the other screen, and keeps its column.
 function place() {
   const d0 = home(), d1 = second(d0), cols = [[d0, 1], [d0, 0], ...(d1 ? [[d1, 0], [d1, 1]] : [])].map(([d, right]) => { const wa = d.workArea, k = scaleOf(d); return { d, k, x: right ? wa.x + wa.width - 715 * k : wa.x + 65 * k, y: wa.y + 62 * k, end: wa.y + wa.height - 10, l: [] }; }); placing = true;
@@ -83,7 +89,7 @@ function mine() {
 }
 const tellMe = (o) => { Object.assign(me, o); send('claude', 'me', mine()); if (o.call) { if (o.call === 'idle') topTill = Date.now() + 4000; layer(); } };
 const channelView = () => channels.view((c) => (c === channels.main || !last ? 0 : last.approvals.filter((a) => { const p = (core.list || []).find((x) => x.name === a.project); return p && channels.owner(p) === c; }).length));
-const tellAsk = () => { if (!channels) return; const v = channels.main.ask.view(), k = JSON.stringify(v); if (k !== asked) { asked = k; send('claude', 'asked', v); if (phone) phone.send('asked', v); } const l = channelView(), kl = JSON.stringify(l); if (kl !== askedAll) { askedAll = kl; for (const c of ['claude', 'chan']) send(c, 'channels', l); if (phone) phone.send('channels', l); } };
+const tellAsk = () => { if (!channels) return; const v = channels.main.ask.view(), k = JSON.stringify(v); if (k !== asked) { asked = k; send('claude', 'asked', v); if (phone) phone.send('asked', v); } const l = channelView(), kl = JSON.stringify(l); if (kl !== askedAll) { askedAll = kl; for (const c of ['claude', 'chan']) send(c, 'channels', l); if (wall) wall.webContents.send('channels', l); if (phone) phone.send('channels', l); } };
 // Typing, calling and the phone all reach the same main Claude. With to, straight to one channel.
 async function askNow(q, spoken, to) { if (!core.list.length && core.orca) await orca.ready().catch(() => {}); return channels.ask(q, { spoken, to }); }
 async function askPhone(a) { const q = String(a.q || '').trim(); if (!q) return { ok: false, error: 'I didn’t hear anything' }; if (a.to && !channels.all.has(String(a.to))) return { ok: false, error: 'That channel is gone' }; const w = askNow(q, !!a.spoken, a.to ? String(a.to) : undefined); if (!a.spoken) return { ok: true }; const n = await w; return n && !n.error ? { ok: true, text: n.text } : { ok: false, error: (n && n.error) || 'Stopped' }; }
@@ -160,6 +166,7 @@ const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '
 const menu = () => Menu.buildFromTemplate([
   { label: 'Bring to front or hide (Ctrl+Alt+E)', click: toggle },
   { label: 'Talk to Claude' + (hotkey ? ` (${hotkey})` : ''), click: press },
+  { label: 'Open the board', click: openWall },
   { label: 'Widgets', submenu: KEYS.slice(1).map((c) => ({ label: CARDS[c], type: 'checkbox', checked: !!alive(c), click: () => (alive(c) ? closeCard(c) : showCard(c)) })) },
   { label: 'Screen', submenu: [{ label: 'Moon wallpaper, or the main one', type: 'radio', checked: !cfg.screen, click: () => { delete cfg.screen; cfg.moved = {}; save(); place(); } },
     ...screen.getAllDisplays().map((d, i) => ({ label: `Screen ${i + 1}: ${d.label || ''} ${d.size.width} x ${d.size.height}`, type: 'radio', checked: cfg.screen === d.id, click: () => { cfg.screen = d.id; cfg.moved = {}; save(); place(); } }))] },
@@ -198,9 +205,9 @@ app.whenReady().then(() => {
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id)); ipcMain.handle('carry-on', (_e, id) => core.carryOn(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('picture', (_e, id) => picture(id)); ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
-  acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]), channels: () => channels, folder: openIn });
+  acts = new Acts({ core, show: showCard, close: closeCard, open: () => [...(wall ? ['Board'] : []), ...KEYS.slice(1).filter(alive).map((c) => CARDS[c])], channels: () => channels, folder: openIn });
   channels = new Channels({ root: REAL, runner: core.runner, changed: () => tellAsk(), about: (c) => acts.about(c), act: (o, said, c) => acts.act(o, said, c), news: channelNews }); core.channels = channels; setInterval(() => { refresh(); layer(); }, 1000);
-  ipcMain.on('close-me', (e) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes'));
+  ipcMain.on('close-me', (e) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes')); ipcMain.on('open-wall', openWall); ipcMain.handle('wall', (e, o) => (wall && e.sender === wall.webContents ? core.todo.act(o || {}) : { ok: false, error: 'Not here' }));
   caller = new Call({ tell: (state, status) => tellMe({ call: state, status }), send: talk, lang: cfg.lang }); ipcMain.on('call-lang', () => { cfg.lang = caller.language(); save(); tellMe({}); });
   ipcMain.handle('ask', (_e, q, to) => { if (!String(q || '').trim()) return false; askNow(q, false, to ? String(to) : undefined); return true; });
   ipcMain.handle('orca-reply', (_e, id, text) => needAnswer(String(id), text)); ipcMain.on('orca-later', (_e, id) => orca.later(String(id))); ipcMain.on('orca-show', (_e, id) => orca.open(String(id)));

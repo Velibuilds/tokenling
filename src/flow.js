@@ -57,7 +57,7 @@ class Flow {
         if (!d.asked) { this.jobs(c, d, full); d.asked = true; dirty = true; }
       }
       for (const p of c.projects) {
-        const mine = jobs.filter((t) => t.from && t.from.link && t.from.link.client === c.name && t.from.link.business === c.business && t.from.link.project === p.name), code = mine.length && mine[0].project; if (code && p.code !== code) { p.code = code; dirty = true; }
+        const mine = jobs.filter((t) => !t.again && t.from && t.from.link && t.from.link.client === c.name && t.from.link.business === c.business && t.from.link.project === p.name), code = mine.length && mine[0].project; if (code && p.code !== code) { p.code = code; dirty = true; }
         const cards = this.cards(c, p); if (p.code) for (const a of cards) if (!a.project) this.ask({ ...a.ask, id: a.id, title: 'Start this?', project: p.code });
         if (!p.finished && mine.length && !cards.length && mine.every((t) => t.stage === 'done' && !t.check && t.live !== false) && c.docs.some((d) => d.accepted && d.project === p.name)) { p.finished = this.today(); dirty = true; }
         if (p.finished) this.close(c, p, L(c), mine);
@@ -84,7 +84,7 @@ class Flow {
   // ---- the Clients card
   view() {
     let all; try { all = this.clients.all(); } catch (e) { return { error: e.message, list: [] }; } const jobs = this.tasks(), wait = this.papers.waiting(), names = Object.fromEntries(this.clients.brands().map((b) => [b.id, b.name]));
-    const list = all.flatMap((c) => { const rows = c.projects.length ? c.projects : [{ name: '' }]; return rows.map((p) => ({ client: c.name, business: c.business, from: names[c.business] || c.business, project: p.name, code: p.code || '', ...this.stage(c, p, jobs, wait), open: this.clients.open(c, p.name), at: c.updated || '' })); }); return { error: this.error || '', list: list.sort((a, b) => b.need - a.need || String(b.at).localeCompare(String(a.at))) };
+    const list = all.flatMap((c) => { const rows = c.projects.length ? c.projects : [{ name: '' }]; return rows.map((p) => ({ client: c.name, business: c.business, from: names[c.business] || c.business, project: p.name, code: p.code || '', ...this.stage(c, p, jobs, wait), open: this.clients.open(c, p.name), bills: this.clients.invoices(c, this.today()).filter((i) => i.left > 0 && (i.project || '') === p.name).map((i) => ({ number: i.number, left: money(i.left, i.currency), due: i.due || '' })), at: c.updated || '' })); }); return { error: this.error || '', list: list.sort((a, b) => b.need - a.need || String(b.at).localeCompare(String(a.at))) };
   }
   // The card asks every moment, the files are read every few seconds.
   card() { if (!this.seen || Date.now() - this.seenAt > 4000) { this.seen = this.view(); this.seenAt = Date.now(); } return this.seen; }
