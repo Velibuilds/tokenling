@@ -1,7 +1,6 @@
 <p align="center"><img src="docs/banner.png" alt="Tokenling. Your coding agents do the work. You say yes."></p>
 
 <p align="center">
-  <a href="https://github.com/velibuilds/tokenling/actions/workflows/check.yml"><img src="https://github.com/velibuilds/tokenling/actions/workflows/check.yml/badge.svg" alt="Check and build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d97757" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b85c3a" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/status-early-6e6c64" alt="Early version">
