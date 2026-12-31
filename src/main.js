@@ -46,8 +46,9 @@ function refresh() {
   for (const c of KEYS) if (want.has(c) && !alive(c)) make(c); else if (!want.has(c) && alive(c) && !(OWN.includes(c) && wins[c].isFocused())) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); away(); }
   const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes']) send(c, 'data', d); }
 }
-const showCard = (c) => { asked4.add(c); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
-function closeCard(c) { if (c === 'all') return KEYS.slice(1).forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
+const keepOpen = () => { cfg.open = [...asked4]; save(); }; // the widgets that come back after a restart
+const showCard = (c) => { asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
+function closeCard(c) { if (c === 'all') return KEYS.slice(1).forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
 // Claude sits top left. A widget takes the first free place: right of it, below it, then the other screen, and keeps its column.
 function place() {
   const d0 = home(), d1 = second(d0), cols = [[d0, 1], [d0, 0], ...(d1 ? [[d1, 0], [d1, 1]] : [])].map(([d, right]) => { const wa = d.workArea, k = scaleOf(d); return { d, k, x: right ? wa.x + wa.width - 715 * k : wa.x + 65 * k, y: wa.y + 62 * k, end: wa.y + wa.height - 10, l: [] }; }); placing = true;
@@ -187,6 +188,7 @@ app.whenReady().then(() => {
   core.keepers = new Keepers({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), view: (u, d) => view(BrowserWindow, u, d), changed: () => core.push(), log: path.join(app.getPath('userData'), 'log.txt'), busy: () => { const s = core.state(); return !!(ask && ask.now && ask.now.busy) || (caller && caller.state !== 'idle') || s.tasks.some((t) => t.runner && board.BUSY.includes(t.stage)) || s.hearing.length > 0 || s.chats.some((c) => c.state === 'working'); } });
   try { core.start(); core.papers.recover(); core.outbox.recover(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
+  for (const c of Array.isArray(cfg.open) ? cfg.open : ['stats', 'music']) if (CARDS[c] && c !== 'claude') asked4.add(c);
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id)); ipcMain.handle('carry-on', (_e, id) => core.carryOn(id));
