@@ -83,11 +83,11 @@ What each one can do:
 
 ## The cards
 
-Claude is the only card that is always there. Press `Ctrl` + `Alt` + `Space` and say what you want, or type it: "fix the header on the web shop, and add a contact page to the bus app". It says back what it understood and the work starts. If another program has that shortcut, Tokenling takes `Ctrl` + `Alt` + `T`; the card shows which one.
+Everything is the only card that is always there. It is the main Claude, and it sees all your work and channels. Press `Ctrl` + `Alt` + `Space` and say what you want, or type it: "fix the header on the web shop, and add a contact page to the bus app". It says back what it understood and the work starts. If another program has that shortcut, Tokenling takes `Ctrl` + `Alt` + `T`; the card shows which one.
 
 | Card | When | What it does |
 |---|---|---|
-| Claude | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
+| Everything | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
 | The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokenling stays for a day with **Carry on** |
 | Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
 | Board | When you ask | All work and clients in columns, to drag around |
@@ -102,7 +102,7 @@ Approving is always a button. It can't be done by voice, because speech gets mis
 
 ### The board
 
-**Board** on the Claude card, "open the board", or the right-click menu opens a window with everything in columns. It keeps its size and place.
+**Board** on the Everything card, "open the board", or the right-click menu opens a window with everything in columns. It keeps its size and place.
 
 - **Work** goes from To do to Working, Checking, Your yes and Done. Type your own tasks into To do and drag them into order. Drop one on Working and an agent starts. Drop it back and the agent stops, with the words kept. Tasks that are yours alone can be ticked off by dropping them on Done.
 - **Clients** goes from New to Offer sent, Accepted, Live and Paid. Drop a client where they are now and the next papers are prepared.

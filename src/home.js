@@ -9,10 +9,10 @@ if (CARD === 'claude') {
   let M = {}, n = 0;
   const ask = async () => { if (await window.live.ask(input.value)) { input.value = ''; input.blur(); } };
   input.onkeydown = (e) => { if (e.key === 'Enter') ask(); if (e.key === 'Escape') input.blur(); };
-  const chans = el('div', 'chans'); chans.hidden = true; callB.onclick = () => window.live.call();
+  callB.onclick = () => window.live.call();
   const hello = el('div', 't', h1, h2), talkQ = el('h1', 'm'), talkS = el('div', 'sub'), talk = el('div', 't', talkQ, talkS), out = el('pre', 'nodrag said'), field = el('div', 'field', out), board = () => (window.live.openWall ? btn('Board', '', () => window.live.openWall()) : null), two = el('div', 'two', callB, board() || '');
-  const stopB = btn('Stop', '', () => window.live.askStop()), newB = btn('New chat', '', () => { window.live.askClear(); input.focus(); }), callC = btn('Call', '', () => window.live.call()), after = el('div', 'row', stopB, callC, newB, board() || ''), langB = btn('', '', () => window.live.callLang(), 'Language of the call'), onCall = el('div', 'row', btn('Hang up', 'hot', () => window.live.call()), langB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
-  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), chans, two, after, onCall, el('div', 'status', dot, text));
+  const stopB = btn('Stop', '', () => window.live.askStop()), callC = btn('Call', '', () => window.live.call()), after = el('div', 'row', stopB, callC, board() || ''), langB = btn('', '', () => window.live.callLang(), 'Language of the call'), onCall = el('div', 'row', btn('Hang up', 'hot', () => window.live.call()), langB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
+  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, onCall, el('div', 'status', dot, text));
   // While Claude works the card shows its steps, then the answer. Nothing opens anywhere else.
   const rows = () => { const c = !!M.lang && M.call !== 'idle'; onCall.hidden = !c; two.hidden = c || !!A; after.hidden = c || !A; langB.textContent = M.lang || ''; callC.hidden = !M.lang; };
   const chat = (a) => {
@@ -24,9 +24,6 @@ if (CARD === 'claude') {
     dot.className = 'dot ' + (live || (A && A.busy) ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
   };
   setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);
-  // One button per channel. The dot says whether it is working or something of it needs your yes.
-  const channels = (l) => { l = l.slice(1); chans.hidden = !l.length; chans.replaceChildren(...l.map((c) => { const b = btn('', '', () => window.live.openChannel(c.id), `${c.name}${c.busy ? ', working' : c.fresh ? ', answered' : c.yes ? ', needs your yes' : ''}`); b.append(el('i', 'dot ' + (c.busy || c.fresh ? 'on' : c.yes ? 'ok' : '')), el('span', '', c.name + (c.fresh && !c.busy ? ' answered' : ''))); return b; })); fit(); };
-  if (window.live.onChannels) { window.live.onChannels(channels); window.live.channels().then((o) => channels(o.list)); }
   chat(null); window.live.onMe(draw); if (window.live.onAsk) { window.live.onAsk(chat); window.live.askNow().then(chat); } document.fonts.ready.then(() => window.live.me()).then(draw);
 }
 

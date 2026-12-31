@@ -178,6 +178,7 @@ const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '
 const menu = () => Menu.buildFromTemplate([
   { label: 'Bring to front or hide (Ctrl+Alt+E)', click: toggle },
   { label: 'Call Everything' + (hotkey ? ` (${hotkey})` : ''), click: press },
+  { label: 'New chat with Everything', click: () => clearAsk() },
   { label: 'Open the board', click: openWall },
   { label: 'Widgets', submenu: KEYS.slice(1).map((c) => ({ label: CARDS[c], type: 'checkbox', checked: !!alive(c), click: () => (alive(c) ? closeCard(c) : showCard(c)) })) },
   { label: 'Screen', submenu: [{ label: 'Moon wallpaper, or the main one', type: 'radio', checked: !cfg.screen, click: () => { delete cfg.screen; cfg.moved = {}; save(); place(); } },
