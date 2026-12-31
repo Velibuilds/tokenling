@@ -43,6 +43,8 @@ class Runner {
   ended(t) { if (t.stage === 'done' && !t.check && this.over) this.over(t); }
   // Something said while it is being built. The running job holds its own copy of the task, so that one is changed.
   note(id, text) { const j = this.live.get(id); if (j && j.t) this.save(j.t, { notes: [...(j.t.notes || []), text] }); }
+  // The same where Tokenling runs the agent: QA checks against it, and what the builder missed is fixed after that.
+  add(id, text) { const j = this.live.get(id), t = j ? j.t : this.read(id); if (!t || !(j ? ['heard', 'planned', 'working'] : ['heard']).includes(t.stage)) return false; this.save(t, { notes: [...(t.notes || []), text] }); return true; }
   stop(id) { const j = this.live.get(id); if (!j) { let t; try { t = this.read(id); } catch { return false; } if (t.runner !== true || t.stage !== 'heard') return false; this.save(t, { stage: 'stopped', step: 'You stopped it' }); return true; } // still in the queue
     j.stop = true; if (j.child) j.child.kill(); return true; }
   // Closing isn't your Stop. A running job keeps its stage on disk, so recover() marks it at the next start.
@@ -57,7 +59,8 @@ class Runner {
   async carry(t, job, note) {
     // Orca runs Claude Code, with Tokenling's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
     // A project that isn't in Orca runs here as well.
-    if (t.dir) return this.inOrca(t, job, note); const wd = this.copy(t.id); if (t.making) await this.unmake(t, wd); const had = isDir(wd);
+    // A copy Orca once made is still a normal copy, so without Orca the work goes on in it.
+    if (t.dir && this.orca) return this.inOrca(t, job, note); const wd = this.copy(t.id); if (t.making) await this.unmake(t, wd); const had = isDir(wd);
     if (this.orca && !had && agents.chosen(this.root).id === 'claude') { this.save(t, { stage: 'planned', agent: 'Orca', step: 'Opening Orca' }); await this.orca.ready(); if (job.stop) throw new Error('stopped'); if (this.orca.repo(t.folder)) return this.inOrca(t, job, note); }
     const check = () => { if (job.stop) throw new Error('stopped'); };
     if (!had) {

@@ -22,8 +22,8 @@ Invites and messages waiting on Your yes (id | what | still needs):\n${or(O ? O.
 ${this.core.flow ? `Clients (client | from | project | stage | next | open):\n${or(this.core.flow.lines((x) => !part || (part.brands || []).includes(x.business) || ours.has(x.code)), 'none yet')}\n` : ''}People: ${O && Object.values(O.people()).slice(0, 60).map((p) => `${p.name} (${[p.email && 'email', p.phone && 'WhatsApp'].filter(Boolean).join(', ')})`).join(', ') || 'none saved yet'}
 ${this.core.keepers ? `Project health, from the Caretaker (project | state | when | note):\n${or(this.core.keepers.notes().filter(mine).slice(0, 12).map((h) => `${h.project} | ${h.health} | ${new Date(h.at).toLocaleDateString('en-GB')} | ${flat(h.note, 200)}`), 'nothing checked yet')}
 Ideas waiting on Your yes:\n${or(s.approvals.filter((a) => a.idea && mine(a)).map((a) => `${a.project}: ${a.title}`), 'none')}\n` : ''}Calendars: ${O && Object.keys(O.calendars()).join(', ') || 'none connected, an invite opens in their own calendar app'}
-Agents in Orca waiting for the person:\n${or((s.needs || []).filter(mine).map((n) => `${n.project}: ${n.title}: ${flat(n.text.slice(-300), 300)}`), 'none')}
-Other busy agents in Orca:\n${or((s.chats || []).filter((c) => c.state === 'working' && mine(c)).map((c) => `${c.project}: ${c.title}: ${flat(c.step, 100)}`), 'none')}
+Other agents waiting for the person:\n${or((s.needs || []).filter(mine).map((n) => `${n.project}: ${n.title}: ${flat(n.text.slice(-300), 300)}`), 'none')}
+Other busy agents:\n${or((s.chats || []).filter((c) => c.state === 'working' && mine(c)).map((c) => `${c.project}: ${c.title}: ${flat(c.step, 100)}`), 'none')}
 Open widgets: ${this.open().join(', ') || 'none'}`;
   }
   project(name) { const l = this.core.list || [], n = l.filter((p) => same(p.name, name)), f = n.length ? n : l.filter((p) => same(path.basename(p.folders[0].replace(/\\/g, '/')), name) || same(p.folders[0], name)); return f; }

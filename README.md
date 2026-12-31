@@ -35,7 +35,7 @@ You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [
 
 1. Download or clone this repository.
 2. Double-click `Tokenling.cmd`. The first start downloads Electron and the speech library.
-3. Your projects show up by themselves when Orca is installed. Without it, Tokenling finds the ones you used Claude Code in last. Add others with **Add a project folder** in the right-click menu.
+3. Tokenling finds the projects you used Claude Code in last. Add others with **Add a project folder** in the right-click menu. With Orca installed, your Orca projects show up instead.
 4. Right-click the card and pick **Demo work** to see it with made-up work.
 
 `Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with Windows, or quit.
@@ -129,11 +129,13 @@ Behind it are channels, one for each part of your work. "Make a channel for the 
 
 They live in `channels\<name>` in the Tokenling folder: `channel.json` (`name`, `folders` for its projects, `brands` for the businesses it writes documents for), `memory.md` with its notes, and a `reference` folder for anything it should be able to look up.
 
-### Orca runs the agents
+### With or without Orca
+
+Tokenling runs the agents itself: each task gets its own copy and branch, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. No terminal opens. In the one window, every job is a session you can open, add to or stop.
 
 With Claude Code and [Orca](https://github.com/stablyai/orca) installed, projects and agents come from Orca. Say the name of any project in Orca to work on it. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
 
-Without Orca, or with another AI, Tokenling does the same steps itself in a separate copy of the project.
+To stop using Orca, untick **Run agents in Orca** in the right-click menu. Your Orca projects move into Tokenling's own list, and jobs that were under way there go on in the same copy.
 
 ### Meetings become work
 
@@ -205,7 +207,7 @@ The microphone is only on from the moment you press the shortcut until you hang 
 
 ## What happens to a task
 
-1. **A separate copy.** Orca makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
+1. **A separate copy.** Tokenling, or Orca if you use it, makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
 4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work.
@@ -219,7 +221,7 @@ The microphone is only on from the moment you press the shortcut until you hang 
 
 - Agents can't push. Only your press on Approve does, and it goes to your main branch.
 - Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
-- Everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
+- With Orca, everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Those rules are for Claude Code. Codex runs behind its own limits instead. It can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
 - The Caretaker runs a project's own build and start commands in a throwaway copy, without `.env` files and without your other environment variables. It is still that project's code running under your account, with internet. Leave out projects you don't trust.
 - Agents you start in Orca yourself don't get these rules.

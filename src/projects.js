@@ -14,7 +14,13 @@ function guess() {
 function load(root) {
   let l = null; try { l = JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code !== 'ENOENT') return []; }
   if (!Array.isArray(l)) { l = guess(); if (l.length) try { fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify(l, null, 2), { flag: 'wx' }); } catch {} }
-  return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).map((p) => ({ ...p, name: p.name || p.id }));
+  return l.filter((p) => p && /^[a-z0-9-]+$/.test(p.id) && Array.isArray(p.folders)).map((p) => ({ ...p, name: p.name || p.id, kind: p.folders.some((d) => fs.existsSync(path.join(d, '.git'))) ? 'git' : 'folder' }));
+}
+// Orca is switched off: its projects become your own list, with the names you know. Your entries stay when they have a folder Orca didn't know, and the old file is kept.
+function adopt(root, theirs) {
+  if (!theirs.length) return 0; const f = file(root), mine = fs.existsSync(f) ? load(root) : [], known = new Set(theirs.flatMap((p) => p.folders.map(norm))), used = new Set(), out = [];
+  for (const p of [...theirs, ...mine.filter((x) => x.folders.some((d) => !known.has(norm(d))))]) { const base = String(p.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; let id = base; for (let i = 2; used.has(id); i++) id = base + '-' + i; used.add(id); out.push({ id, name: p.name, ...(p.icon ? { icon: p.icon } : {}), folders: p.folders }); }
+  fs.mkdirSync(path.dirname(f), { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, path.join(path.dirname(f), 'projects-before-' + Date.now() + '.json')); fs.writeFileSync(f + '.new', JSON.stringify(out, null, 2)); fs.renameSync(f + '.new', f); return out.length;
 }
 // A folder you picked yourself, for when Orca isn't there to list your projects.
 function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [dir] }], null, 2)); }
@@ -61,4 +67,4 @@ function chats(now = Date.now()) {
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, add, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, adopt, info, git, chats, inside, isDir, words, toolText };
