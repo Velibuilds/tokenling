@@ -1,6 +1,6 @@
 //! What you type or say to Claude. Claude Code runs without a window, reading only, and its steps show on the card.
 //! To get something done it ends its answer with DO lines, and Tokenling carries those out.
-use crate::{agents::{Answer, Chat, Job, Run}, clients::{list, yes}, papers::word, projects::{tool_text, words}, store::{load, text}, sys::{cut, es, millis, write_json, Res}};
+use crate::{agents::{Answer, Chat, Job, Run}, clients::{list, yes}, papers::word, projects::{tool_text, words}, store::{load, text}, sys::{base, cut, es, millis, write_json, Res, WORDS}};
 use regex::{Captures, Regex};
 use serde_json::{json, Value};
 use std::{collections::VecDeque, fs, io::Write, path::{Path, PathBuf}, sync::{Arc, LazyLock, Mutex}, thread, time::Duration};
@@ -51,6 +51,13 @@ fn files(l: &[String]) -> String { if l.is_empty() { String::new() } else { form
 /// A call, as text.
 fn talk(c: &Value) -> String { list(c, "talk").iter().map(|x| format!("{}: {}", if x["who"] == "you" { "They" } else { "You" }, text(x, "text"))).chain(list(c, "did").iter().map(|x| format!("Done on the call: {}", word(x)))).collect::<Vec<_>>().join("\n") }
 fn at(v: &Value) -> i64 { v["at"].as_f64().unwrap_or(0.0) as i64 }
+/// A file that went without words goes by its name.
+pub fn label(q: &str, files: &[String]) -> String { re!(MARK, r"^[a-z0-9]{7,9}-"); if q.is_empty() { files.iter().map(|f| MARK.replace(&base(f), "").into_owned()).collect::<Vec<_>>().join(", ") } else { q.into() } }
+/// What you answered, and how it ended when it didn't get that far.
+fn answered(x: &Value, n: usize) -> String { let (t, e) = (clip(text(x, "text"), n), text(x, "error")); if e.is_empty() { t } else { format!("{t}{}(it ended there: {})", if t.is_empty() { "" } else { " " }, clip(e, 200)) } }
+/// Everything they said for one answer.
+fn asked(x: &Value) -> String { let l = |k| list(x, k).iter().map(word).collect::<Vec<_>>(); let mut q = vec![label(text(x, "q"), &l("files"))]; q.extend(l("more")); q.join("\n") }
+const STOPPED: &str = "You stopped it";
 const LONG: i64 = 30; // after this many turns a chat starts again from its notes, so it never gets slow or full
 
 /// Runs the AI. The second part gets the pieces of each message while it works.
@@ -64,7 +71,7 @@ pub struct Say { pub q: String, pub spoken: bool, pub from: String, pub files: V
 pub struct Turn { pub say: Say, pub steps: Vec<String>, pub text: String, pub error: String, pub live: String, pub tip: String, pub more: Vec<String>, pub busy: bool, pub at: i64, id: u64, stop: bool, raw: String, job: Arc<Job>, pipe: Option<Arc<Chat>> }
 type Done = Box<dyn FnOnce(&Turn) + Send>;
 #[derive(Default)]
-struct State { now: Option<Turn>, line: VecDeque<(Say, Option<Done>)>, running: bool, wait: Vec<Done>, count: u64, late: bool }
+struct State { now: Option<Turn>, line: VecDeque<(Say, Option<Done>)>, running: bool, wait: Vec<Done>, count: u64, late: bool, closing: bool }
 /// home: the folder this chat lives in. It always runs there, and keeps its notes, its session and what was said.
 pub struct In { home: PathBuf, who: String, a: Around, s: Mutex<State>, mem: Mutex<Option<Vec<Value>>> }
 #[derive(Clone)]
@@ -73,7 +80,18 @@ pub struct Ask(pub Arc<In>);
 impl Ask {
     pub fn new(home: &Path, who: &str, a: Around) -> Self {
         let _ = fs::create_dir_all(home); let me = Ask(Arc::new(In { home: home.into(), who: who.into(), a, s: Default::default(), mem: Default::default() })); let k = me.kept();
-        if yes(&k["q"]) { me.0.s.lock().unwrap().now = Some(Turn { say: Say { q: text(&k, "q").into(), ..Default::default() }, text: text(&k, "text").into(), at: at(&k), tip: text(&k, "tip").into(), ..Default::default() }); } me
+        me.pick_up(); if yes(&k["q"]) || yes(&k["text"]) { me.0.s.lock().unwrap().now = Some(Turn { say: Say { q: text(&k, "q").into(), ..Default::default() }, text: text(&k, "text").into(), at: at(&k), tip: text(&k, "tip").into(), ..Default::default() }); } me
+    }
+    /// What was still open when Tokenling closed goes into the chat, so nothing you wrote is lost. It doesn't start again by itself.
+    fn pick_up(&self) { let f = self.file("open.json"); for x in load(&f).and_then(|v| v.as_array().cloned()).unwrap_or_default() { let l = |k| list(&x, k).iter().map(word).collect::<Vec<_>>(); self.unanswered(&Say { q: text(&x, "q").into(), from: text(&x, "from").into(), files: l("files"), ..Default::default() }, &l("more"), text(&x, "text"), "Tokenling closed before this was answered"); } let _ = fs::remove_file(f); }
+    /// Keeps what is being answered and what waits behind it, in case Tokenling closes.
+    fn hold(&self, s: &State) {
+        if s.closing { return; } let one = |o: &Say, more: &[String], t: &str| json!({ "q": o.q, "from": o.from, "files": o.files, "more": more, "text": t }); let mut l: Vec<Value> = s.now.iter().filter(|n| n.busy).map(|n| one(&n.say, &n.more, &n.live)).collect(); l.extend(s.line.iter().map(|x| one(&x.0, &[], "")));
+        let f = self.file("open.json"); if l.is_empty() { let _ = fs::remove_file(f); } else if let Err(e) = write_json(&f, &json!(l)) { eprintln!("chat: {e}"); }
+    }
+    /// A question that was stopped or went wrong is part of the chat too, with as much of the answer as there was.
+    fn unanswered(&self, o: &Say, more: &[String], t: &str, why: &str) {
+        let mut l = json!({ "at": millis(), "q": o.q, "text": t, "error": why }); for (k, v) in [("more", more), ("files", &o.files)] { if !v.is_empty() { l[k] = json!(v); } } if !o.from.is_empty() { l["from"] = json!(o.from); } if let Err(e) = self.append("said.jsonl", &(l.to_string() + "\n")) { eprintln!("chat: {e}"); }
     }
     pub fn file(&self, n: &str) -> PathBuf { self.0.home.join(n) }
     pub fn kept(&self) -> Value { load(&self.file("chat.json")).filter(|k| k.is_object()).unwrap_or_else(|| json!({})) }
@@ -98,27 +116,27 @@ impl Ask {
 
     /// One at a time, in the order they came. What you say while it is busy goes to the answer it is working on, or waits its turn.
     pub fn ask(&self, mut o: Say, done: Option<Done>) -> bool {
-        o.q = cut(o.q.trim(), 4000); if o.q.is_empty() { return false; }
+        o.q = o.q.trim().into(); if (o.q.is_empty() && o.files.is_empty()) || o.q.chars().count() > WORDS { return false; } // too long is said, never cut
         {
             let mut s = self.0.s.lock().unwrap(); let free = s.line.is_empty() && s.running && o.from.is_empty() && !o.spoken;
-            if free { if let Some(n) = s.now.as_mut().filter(|n| n.busy && n.say.from.is_empty() && !n.stop) { if n.pipe.as_ref().is_some_and(|p| p.say(&format!("They added while you were working: {}{}", o.q, files(&o.files)))) { n.more.push(o.q); n.live.clear(); s.wait.extend(done); drop(s); (self.0.a.changed)(); return true; } } }
-            s.line.push_back((o, done)); if !s.running { s.running = true; let first = Self::pop(&mut s); let me = self.clone(); thread::spawn(move || { let mut next = first; while let Some(id) = next { me.turn(id); next = { let mut s = me.0.s.lock().unwrap(); let n = Self::pop(&mut s); if n.is_none() { s.running = false; } n }; (me.0.a.changed)(); } }); }
+            if free { if let Some(n) = s.now.as_mut().filter(|n| n.busy && n.say.from.is_empty() && !n.stop) { if n.pipe.as_ref().is_some_and(|p| p.say(&format!("They added while you were working: {}{}", o.q, files(&o.files)))) { if !o.q.is_empty() { n.more.push(o.q); } n.say.files.extend(o.files); s.wait.extend(done); self.hold(&s); drop(s); (self.0.a.changed)(); return true; } } }
+            if s.closing { return false; } s.line.push_back((o, done)); self.hold(&s); if !s.running { s.running = true; let first = Self::pop(&mut s); let me = self.clone(); thread::spawn(move || { let mut next = first; while let Some(id) = next { me.turn(id); next = { let mut s = me.0.s.lock().unwrap(); let n = Self::pop(&mut s); if n.is_none() { s.running = false; } me.hold(&s); n }; (me.0.a.changed)(); } }); }
         } (self.0.a.changed)(); true
     }
-    fn pop(s: &mut State) -> Option<u64> { let (say, done) = s.line.pop_front()?; s.count += 1; let id = s.count; s.wait = done.into_iter().collect(); s.now = Some(Turn { steps: vec![if say.spoken { "Heard you" } else { "Reading your message" }.into()], say, busy: true, id, ..Default::default() }); Some(id) }
+    fn pop(s: &mut State) -> Option<u64> { if s.closing { return None; } let (say, done) = s.line.pop_front()?; s.count += 1; let id = s.count; s.wait = done.into_iter().collect(); s.now = Some(Turn { steps: vec![if say.spoken { "Heard you" } else { "Reading your message" }.into()], say, busy: true, id, ..Default::default() }); Some(id) }
     /// Changes the answer it is on, unless that one was cleared away.
     fn on<T>(&self, id: u64, f: impl FnOnce(&mut Turn) -> T) -> Option<T> { self.0.s.lock().unwrap().now.as_mut().filter(|n| n.id == id).map(f) }
     /// What a fresh session needs to know: the notes, and how the last chat went.
     fn start(&self, clear: bool) -> String {
-        let (l, m) = (if clear { vec![] } else { self.said(10) }, self.notes()); let r = self.file("reference"); let mut s = String::new(); if !m.is_empty() { s += &format!("Your notes from before, in {}:\n{}\n\n", self.file("memory.md").display(), clip(&m, 14000)); } if r.exists() { s += &format!("More about this is in the folder {}. Look there before saying you don't know.\n\n", r.display()); }
-        if !l.is_empty() { s += &format!("The last things said in this chat:\n{}\n\n", l.iter().map(|x| { let mut q = vec![text(x, "q").to_string()]; q.extend(list(x, "more").iter().map(word)); format!("- They said: {}\n  You answered: {}", clip(&q.join("\n"), 500), clip(text(x, "text"), 700)) }).collect::<Vec<_>>().join("\n")); } s
+        let since = if clear { at(&json!({ "at": self.kept()["since"] })) } else { 0 }; let (l, m) = (self.said(10).into_iter().filter(|x| at(x) > since).collect::<Vec<_>>(), self.notes()); let r = self.file("reference"); let mut s = String::new(); if !m.is_empty() { s += &format!("Your notes from before, in {}:\n{}\n\n", self.file("memory.md").display(), clip(&m, 14000)); } if r.exists() { s += &format!("More about this is in the folder {}. Look there before saying you don't know.\n\n", r.display()); }
+        if !l.is_empty() { s += &format!("The last things said in this chat:\n{}\n\n", l.iter().map(|x| { format!("- They said: {}\n  You answered: {}", clip(&asked(x), 500), answered(x, 700)) }).collect::<Vec<_>>().join("\n")); } s
     }
-    /// Take back something that is still waiting.
-    pub fn drop(&self, i: usize) { let x = self.0.s.lock().unwrap().line.remove(i); if let Some(x) = x { gone(x); (self.0.a.changed)(); } }
+    /// Take back something that is still waiting. The line may have moved on since you saw it, so the words count too.
+    pub fn drop(&self, i: usize, q: &str) { let x = { let mut s = self.0.s.lock().unwrap(); let is = |x: &(Say, Option<Done>)| q.is_empty() || clip(&label(&x.0.q, &x.0.files), 600) == q; let i = if s.line.get(i).is_some_and(is) { Some(i) } else if q.is_empty() { None } else { s.line.iter().position(is) }; let x = i.and_then(|i| s.line.remove(i)); self.hold(&s); x }; if let Some(x) = x { gone(x); (self.0.a.changed)(); } }
     fn turn(&self, id: u64) {
         let Some(n) = self.on(id, |n| n.clone()) else { return }; let r = self.reply(&n);
-        let end = |mut n: Turn, r: Res<Turn>| { n.live.clear(); match r { Ok(d) => { n.text = d.text; n.tip = d.tip; n.at = d.at; } Err(e) => n.error = if n.job.stopped() { "You stopped it".into() } else if e.to_lowercase().contains("safeguards flagged") { "Claude’s safety filter stopped this one. It can be wrong. Try again, or say it another way.".into() } else { cut(&e, 300) } } n.busy = false; n.pipe = None; n };
-        let (n, wait) = { let mut s = self.0.s.lock().unwrap(); let wait = std::mem::take(&mut s.wait); let here = s.now.as_ref().is_some_and(|x| x.id == id); let n = end(if here { s.now.clone().unwrap() } else { n }, r); if here { s.now = Some(n.clone()); } (n, wait) }; (self.0.a.changed)(); for w in wait { w(&n); }
+        let end = |mut n: Turn, r: Res<Turn>| { match r { Ok(d) => { n.text = d.text; n.tip = d.tip; n.at = d.at; } Err(e) => { n.text = n.live.clone(); n.live.clear(); n.at = millis() as i64; n.error = if n.job.stopped() { STOPPED.into() } else if e.to_lowercase().contains("safeguards flagged") { "Claude’s safety filter stopped this one. It can be wrong. Try again, or say it another way.".into() } else { cut(&e, 300) } } } n.busy = false; n.live.clear(); n.pipe = None; n };
+        let (n, wait) = { let mut s = self.0.s.lock().unwrap(); let wait = std::mem::take(&mut s.wait); let here = s.now.as_ref().is_some_and(|x| x.id == id); let n = end(if here { s.now.clone().unwrap() } else { n }, r); if here { if !n.error.is_empty() && !s.closing { self.unanswered(&n.say, &n.more, &n.text, &n.error); } s.now = Some(n.clone()); } (n, wait) }; (self.0.a.changed)(); for w in wait { w(&n); }
     }
     /// Words show up while they are written, without the lines that are meant for Tokenling.
     fn typed(&self, id: u64, t: Option<&str>) {
@@ -129,28 +147,37 @@ impl Ask {
     fn reply(&self, n: &Turn) -> Res<Turn> {
         re!(LINE, r"(?m)^[ \t]*DO:[ \t]*(\{.*\})[ \t]*$"); re!(NEXT, r"(?m)^[ \t]*NEXT:[ \t]*(.{2,120}?)[ \t]*$"); re!(LOST, r"(?i)session|conversation"); let (o, id) = (&n.say, n.id);
         let k = self.kept(); let mut session = text(&k, "session").to_string(); let mut turns = k["turns"].as_i64().unwrap_or(0); let mut clear = false; if session.is_empty() || turns >= LONG { clear = yes(&k["clear"]) && session.is_empty(); turns = 0; session.clear(); }
+        let missed: Vec<String> = if session.is_empty() { vec![] } else { let after = at(&k).max(at(&json!({ "at": k["since"] }))); let l: Vec<Value> = self.said(6).into_iter().filter(|x| yes(&x["error"]) && at(x) > after).collect(); l.iter().map(|x| format!("- They said: {}\n  You answered: {}", clip(&asked(x), 1500), answered(x, 1500))).collect() };
         let call = if session.is_empty() { None } else { self.calls().into_iter().filter(|c| at(c) > at(&k)).next_back().map(|c| talk(&c)) };
         let run = |session: &str, clear: bool| {
-            let prompt = format!("{}{}: {}{}\n\n---\n{}\n{RULE}{}\n\n{}{}", if session.is_empty() { self.start(clear) } else { String::new() }, if o.from.is_empty() { format!("They {}", if o.spoken { "said" } else { "typed" }) } else { format!("{} passed this on from the person", o.from) }, o.q, files(&o.files), self.0.who, if o.spoken { "\nThis is a voice call: the words came through speech recognition and your answer is read out loud. Use one or two short sentences, with no file paths, ids or code." } else { TIP }, call.as_ref().map(|c| format!("Since you last spoke here, they had this call with you:\n{}\n\n", clip(c, 3000))).unwrap_or_default(), (self.0.a.about)());
+            let prompt = format!("{}{}: {}{}\n\n---\n{}\n{RULE}{}\n\n{}{}", if session.is_empty() { self.start(clear) } else if missed.is_empty() { String::new() } else { format!("Said here before this, and not finished:\n{}\n\n", missed.join("\n")) }, if o.from.is_empty() { format!("They {}", if o.spoken { "said" } else { "typed" }) } else { format!("{} passed this on from the person", o.from) }, if o.q.is_empty() { "(only files, no words)" } else { &o.q }, files(&o.files), self.0.who, if o.spoken { "\nThis is a voice call: the words came through speech recognition and your answer is read out loud. Use one or two short sentences, with no file paths, ids or code." } else { TIP }, call.as_ref().map(|c| format!("Since you last spoke here, they had this call with you:\n{}\n\n", clip(c, 3000))).unwrap_or_default(), (self.0.a.about)());
             let me = self.clone(); let chat = Arc::new(Chat::new(move |t| me.typed(id, t))); self.on(id, |n| { n.pipe = Some(chat.clone()); n.raw.clear(); }); n.job.check()?;
             (self.0.a.think)(Run { resume: session.into(), chat: Some(&chat), ..Run::new(&self.0.home, &n.job, prompt) }, &mut |l| for c in l { if c["type"] == "tool_use" { self.step(id, tool_text(c)); } else if c["type"] == "text" { self.step(id, cut(&words(&plain(text(c, "text"))), 200)); } })
         };
         let mut r = run(&session, clear); if let Err(e) = &r { if !session.is_empty() && !n.job.stopped() && LOST.is_match(e) { turns = 0; r = run("", false); } } let r = r?; n.job.check()?; // that chat is gone: go on from the notes
-        let more = self.on(id, |n| { n.pipe = None; n.more.clone() }).unwrap_or_default(); let mut all = vec![o.q.clone()]; all.extend(more.iter().cloned()); let all = all.join("\n"); let (mut todo, mut wrong) = (0, vec![]);
+        let (more, sent) = self.on(id, |n| { n.pipe = None; (n.more.clone(), n.say.files.clone()) }).unwrap_or_default(); let mut all = vec![o.q.clone()]; all.extend(more.iter().cloned()); let all = all.join("\n"); let (mut todo, mut wrong) = (0, vec![]);
         for m in LINE.captures_iter(&r.text).take(6) { todo += 1; let w = match serde_json::from_str::<Value>(&m[1]) { Err(_) => "I got mixed up. Say that once more.".into(), Ok(d) if d["do"] == "remember" => self.remember(&word(&d["text"])), Ok(d) => (self.0.a.act)(&d, &all) }; if !w.is_empty() { wrong.push(w); } }
         let mut out = if !wrong.is_empty() && wrong.len() == todo { vec![] } else { vec![plain(&r.text)] }; for w in wrong { if !out.contains(&w) { out.push(w); } } out.retain(|x| !x.is_empty()); let t = if out.is_empty() { "Done.".into() } else { out.join(" ") };
         let tip = NEXT.captures(&r.text).map(|m| { let t = m[1].to_string(); let t = t.strip_prefix(['"', '“']).unwrap_or(&t).to_string(); t.strip_suffix(['"', '”']).unwrap_or(&t).to_string() }).unwrap_or_default(); let now = millis() as i64;
         let mut keep = json!({ "session": r.session, "turns": turns + 1, "q": o.q, "text": t, "at": now, "tip": tip }); let since = self.kept()["since"].clone(); if yes(&since) { keep["since"] = since; } self.keep(&keep)?;
-        let mut l = json!({ "at": now }); if !o.from.is_empty() { l["from"] = json!(o.from); } l["q"] = json!(o.q); if !more.is_empty() { l["more"] = json!(more); } if !o.files.is_empty() { l["files"] = json!(o.files); } l["text"] = json!(t); self.append("said.jsonl", &(l.to_string() + "\n"))?; Ok(Turn { text: t, tip, at: now, ..Default::default() })
+        let mut l = json!({ "at": now }); if !o.from.is_empty() { l["from"] = json!(o.from); } l["q"] = json!(o.q); if !more.is_empty() { l["more"] = json!(more); } if !sent.is_empty() { l["files"] = json!(sent); } l["text"] = json!(t); self.append("said.jsonl", &(l.to_string() + "\n"))?; Ok(Turn { text: t, tip, at: now, ..Default::default() })
     }
     /// Stops the answer it is on. What waits behind it goes on, unless everything has to stop.
-    pub fn stop(&self, all: bool) { let (l, job) = { let mut s = self.0.s.lock().unwrap(); let l: Vec<_> = if all { s.line.drain(..).collect() } else { vec![] }; (l, s.now.as_mut().filter(|n| n.busy).map(|n| { n.stop = true; n.job.clone() })) }; if let Some(j) = job { j.kill(); } l.into_iter().for_each(gone); (self.0.a.changed)(); }
-    pub fn clear(&self) { self.stop(true); self.0.s.lock().unwrap().now = None; if let Err(e) = self.keep(&json!({ "clear": true, "since": millis() })) { eprintln!("chat: {e}"); } (self.0.a.changed)(); } // jobs and notes stay
-    pub fn busy(&self) -> bool { let s = self.0.s.lock().unwrap(); s.running || !s.line.is_empty() }
+    pub fn stop(&self, all: bool) { let (l, job) = { let mut s = self.0.s.lock().unwrap(); let l: Vec<_> = if all { s.line.drain(..).collect() } else { vec![] }; self.hold(&s); (l, s.now.as_mut().filter(|n| n.busy).map(|n| { n.stop = true; n.job.clone() })) }; if let Some(j) = job { j.kill(); } l.into_iter().for_each(gone); (self.0.a.changed)(); }
+    /// Tokenling closes: what is open stays on file for the next start.
+    pub fn close(&self) { let job = { let mut s = self.0.s.lock().unwrap(); self.hold(&s); s.closing = true; s.now.as_mut().filter(|n| n.busy).map(|n| { n.stop = true; n.job.clone() }) }; if let Some(j) = job { j.kill(); } }
+    /// A new chat. The one before is kept until you write here, so you can go back to it.
+    pub fn clear(&self) {
+        let (n, l) = { let mut s = self.0.s.lock().unwrap(); let n = s.now.take().filter(|n| n.busy); let l: Vec<_> = s.line.drain(..).collect(); self.hold(&s); (n, l) }; if let Some(n) = n { n.job.kill(); self.unanswered(&n.say, &n.more, &n.live, STOPPED); } for x in l { self.unanswered(&x.0, &[], "", STOPPED); gone(x); }
+        let mut k = self.kept(); let old = if yes(&k["session"]) { k.as_object_mut().map(|k| k.remove("before")); k } else { k["before"].clone() }; let mut new = json!({ "clear": true, "since": millis() }); if old.is_object() { new["before"] = old; } if let Err(e) = self.keep(&new) { eprintln!("chat: {e}"); } (self.0.a.changed)(); // jobs and notes stay
+    }
+    /// Back to the chat before the new one, as long as nothing was written in the new one.
+    pub fn back(&self) -> bool { if self.busy() { return false; } let k = self.kept(); if yes(&k["session"]) || !k["before"].is_object() || self.keep(&k["before"]).is_err() { return false; } let k = &k["before"]; self.0.s.lock().unwrap().now = Some(Turn { say: Say { q: text(k, "q").into(), ..Default::default() }, text: text(k, "text").into(), at: at(k), tip: text(k, "tip").into(), ..Default::default() }); (self.0.a.changed)(); true }
+    pub fn busy(&self) -> bool { let s = self.0.s.lock().unwrap(); s.running || (!s.closing && !s.line.is_empty()) }
     pub fn now(&self) -> Option<Turn> { self.0.s.lock().unwrap().now.clone() }
     pub fn view(&self) -> Value {
         let s = self.0.s.lock().unwrap(); let Some(n) = &s.now else { return Value::Null }; let bad = !n.error.is_empty();
-        json!({ "q": n.say.q, "busy": n.busy, "steps": n.steps, "text": if bad { &n.error } else { &n.text }, "state": if n.busy { "Thinking" } else if bad { "Stopped" } else { "Answered" }, "next": s.line.len(), "line": s.line.iter().map(|a| cut(&a.0.q, 600)).collect::<Vec<_>>(), "more": n.more, "files": n.say.files, "live": if n.busy { &n.live[..] } else { "" }, "tip": if n.busy || bad { "" } else { &n.tip[..] } })
+        json!({ "q": n.say.q, "busy": n.busy, "steps": n.steps, "text": if bad { &n.error } else { &n.text }, "state": if n.busy { "Thinking" } else if bad { "Stopped" } else { "Answered" }, "next": s.line.len(), "line": s.line.iter().map(|a| clip(&label(&a.0.q, &a.0.files), 600)).collect::<Vec<_>>(), "more": n.more, "files": n.say.files, "live": if n.busy { &n.live[..] } else { "" }, "tip": if n.busy || bad { "" } else { &n.tip[..] } })
     }
 }
 fn gone((say, done): (Say, Option<Done>)) { if let Some(d) = done { d(&Turn { say, error: "You stopped it".into(), ..Default::default() }); } }

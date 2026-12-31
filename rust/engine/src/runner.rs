@@ -1,7 +1,7 @@
 //! Gives a task to Claude Code and carries it through: plan, work, QA, then your yes.
 //! The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve.
 //! Your one Approve commits it, puts it on top of the newest main version and pushes that. Never forced, and agents can't push at all.
-use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, tool_text}, store::{load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res}};
+use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, tool_text}, store::{load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res, WORDS}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, Arc, LazyLock, Mutex, OnceLock}, thread, time::{Duration, SystemTime}};
@@ -53,7 +53,7 @@ impl Runner {
             if STAGES[..4].contains(&&*stage) { self.save(&t, json!({ "stage": "stopped", "step": "Tokenling was closed while this was running", "cut": true })); } else if stage == "waiting" { if self.replied(&id).exists() { self.answered(&id); } else { self.relabel(&t); } } else if check { self.watch(t); } }
     }
     pub fn create(&self, project: &str, folder: &str, ask: &str, from: Value, start: &str) -> Res<Value> {
-        let ask = cut(ask.trim(), 4000); if ask.is_empty() { return Err("Say what to do".into()); } if !is_dir(folder) { return Err("That folder isn’t there".into()); } if !Path::new(folder).join(".git").exists() { return Err("That folder isn’t a git project".into()); }
+        let ask = cut(ask.trim(), WORDS); if ask.is_empty() { return Err("Say what to do".into()); } if !is_dir(folder) { return Err("That folder isn’t there".into()); } if !Path::new(folder).join(".git").exists() { return Err("That folder isn’t a git project".into()); }
         let _one = self.0.picking.lock().unwrap(); let mut at = millis(); let mut id; loop { id = format!("{}-{}", slug(&ask, 32, "task"), b36(at)); if !self.dir(&id).exists() { break; } at += 1; }
         let title = short(ask.lines().next().unwrap_or("").trim_end().trim_end_matches(':').trim_end(), 80); let mut v = json!({ "id": id, "title": title, "ask": ask, "project": project, "folder": folder, "stage": "heard", "agent": "", "model": chosen(&self.0.root).name, "runner": true, "step": "Waiting for a free agent", "updated": "" });
         if !from.is_null() { v["from"] = from; } if !start.is_empty() { v["start"] = json!(start); } fs::create_dir_all(self.dir(&id)).map_err(es)?; let t: Task = Arc::new(Mutex::new(v)); self.save(&t, json!({})); drop(_one); self.next(); let v = t.lock().unwrap().clone(); Ok(v)

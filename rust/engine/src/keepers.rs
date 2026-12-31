@@ -1,6 +1,6 @@
 //! Two agents that keep going by themselves. The Improver suggests how Tokenling can work better, the Caretaker looks after your projects,
 //! one a day. They read and suggest. A suggestion waits on Your yes, and only then goes down the same pipeline as any other work.
-use crate::{agents::Job, board::parsed, clients::{bare, flat, list, yes}, inspect, papers::{inside as object, word}, projects::{folders, inside}, settings, store::{load, now, text}, sys::{b36, base, cut, es, millis, write_json, Res}};
+use crate::{agents::Job, board::parsed, clients::{bare, flat, list, yes}, inspect, papers::{inside as object, word}, projects::{folders, inside}, settings, store::{load, now, text}, sys::{b36, base, cut, es, millis, write_json, Res, WORDS}};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -126,7 +126,7 @@ impl Keepers {
         let mark = |answer: &str| { let _ = fs::remove_file(self.dir().join("ideas").join(format!("{id}.png"))); self.save(text(&i, "who"), |s| for x in s["ideas"].as_array_mut().into_iter().flatten() { if x["id"] == id { x["answer"] = json!(answer); x["note"] = json!(flat(&word(&note), 200)); } }); };
         if a["answer"] == "no" { mark("refused"); return Ok(()); } if a["answer"] == "change" { let mut l = list(&i, "notes").to_vec(); l.push(note.clone()); a["idea"]["notes"] = json!(l); return self.put(&a); }
         let notes = list(&i, "notes"); let words = format!("{}\n\n{}{}{}", text(&i, "title"), text(&i, "task"), if notes.is_empty() { String::new() } else { format!("\n\nThe person added, and this counts most:\n{}", notes.iter().map(|n| format!("- {}", word(n))).collect::<Vec<_>>().join("\n")) }, if yes(&i["test"]) { format!("\n\nHow to check it: {}", text(&i, "test")) } else { String::new() });
-        match (self.0.a.start)(&json!({ "project": a["project"], "folder": i["folder"], "text": cut(&words, 4000) })) { Ok(()) => { mark("started"); Ok(()) } Err(e) => { a["error"] = json!(format!("Couldn’t start it: {}", flat(&e, 120))); self.put(&a) } }
+        match (self.0.a.start)(&json!({ "project": a["project"], "folder": i["folder"], "text": cut(&words, WORDS) })) { Ok(()) => { mark("started"); Ok(()) } Err(e) => { a["error"] = json!(format!("Couldn’t start it: {}", flat(&e, 120))); self.put(&a) } }
     }
     pub fn picture(&self, id: &str) -> Res<PathBuf> { re!(ID, r"^idea-[a-z0-9-]+$"); let a = if ID.is_match(id) { load(&self.approvals().join("waiting").join(format!("{id}.json"))) } else { None }; a.map(|a| text(&a, "picture").to_string()).filter(|p| !p.is_empty() && inside(p, &self.dir().join("ideas").to_string_lossy()) && Path::new(p).exists()).map(PathBuf::from).ok_or_else(|| "No picture".into()) }
 }
