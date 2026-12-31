@@ -1,7 +1,7 @@
 'use strict';
 const CARD = new URLSearchParams(location.search).get('card') || 'yes', box = document.getElementById('in');
 const NAMES = { heard: 'Heard', planned: 'Planned', working: 'Working', qa: 'QA', waiting: 'Your yes', done: 'Done' };
-let S, at = 0, showing = '', mine = '', held = 0, editing = null, draft = '', flash = '', more = '', moreText = '', busy = false, tick = 0, lastH = 0, shown = '';
+let S, at = 0, showing = '', mine = '', held = 0, editing = null, draft = '', picked = '', flash = '', more = '', moreText = '', busy = false, tick = 0, lastH = 0, shown = '';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const el = (t, c, ...kids) => { const e = document.createElement(t); if (c) e.className = c; kids.forEach((k) => k != null && k !== '' && e.append(k)); if (/^(H1|H2|P|B|SMALL)$/.test(e.tagName) || c === 'sub') e.dir = 'auto'; return e; };
 const btn = (label, c, fn, name) => { const b = el('button', c, label); b.onclick = fn; b.disabled = busy; if (name) b.setAttribute('aria-label', name); return b; };
@@ -35,9 +35,12 @@ const views = {
     if (editing === a.id) {
       const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca || a.ask ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };
-      out.push(t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', () => reply(a.id, 'change', draft, a.orca)), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
+      // A question about which project: pick it, and add words only if you want to.
+      const names = a.ask && !a.project ? arr(S.names) : [], s = names.length ? el('select', 'which') : null; if (s) { s.id = 'which'; s.setAttribute('aria-label', 'Which project?'); s.append(new Option('Which project?', ''), ...names.map((x) => new Option(x, x))); s.value = names.includes(picked) ? picked : ''; s.onchange = () => { picked = s.value; }; t.placeholder = 'Anything to add?'; t.setAttribute('aria-label', t.placeholder); }
+      const send = () => { const p = s && s.value; reply(a.id, 'change', [p, draft.trim()].filter(Boolean).join('\n'), a.orca); };
+      out.push(s, t, el('div', 'row', btn(a.orca || a.ask ? 'Send' : 'Send change', 'hot', send), btn('Cancel', '', () => { editing = null; draft = ''; render(); })));
     } else {
-      const write = () => { editing = a.id; draft = ''; render(); document.getElementById('note').focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => { mine = a.id; window.live.orcaLater(a.id); })) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : a.yes || 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
+      const write = () => { editing = a.id; draft = ''; picked = ''; render(); (document.getElementById('which') || document.getElementById('note')).focus(); }, r = a.orca ? el('div', 'row', a.stuck || a.asleep ? null : btn('Answer', 'hot', write), window.live.orcaShow ? btn('Open in Orca', a.stuck || a.asleep ? 'hot' : '', () => window.live.orcaShow(a.id)) : null, btn('Later', '', () => { mine = a.id; window.live.orcaLater(a.id); })) : el('div', 'row', a.ask && !a.project ? null : arr(a.needs).length ? null : btn(a.ask ? 'Start it' : a.yes || 'Approve', 'hot', () => reply(a.id, 'approve', '')), btn(a.ask && !a.project && arr(S.names).length ? 'Pick the project' : a.ask ? 'Answer' : 'Change it', (a.ask && !a.project) || arr(a.needs).length ? 'hot' : '', write), btn('No', '', () => reply(a.id, 'no', '')));
       if (a.more) out.push(el('div', 'row', a.pdf && window.live.openPaper ? btn('See PDF', '', () => window.live.openPaper(a.id)) : null, a.pdf && a.email && window.live.openPaper ? btn('See email', '', () => window.live.openPaper(a.id, 'email')) : null, btn(more === a.id ? 'Close details' : a.email ? 'Details' : 'Read the details', '', () => { more = more === a.id ? '' : a.id; moreText = a.more; render(); })));
       if (held) r.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { free(); ({ at, id: showing } = after(items(S), showing, at)); render(); }, 'Next one')); out.push(r);
@@ -69,7 +72,7 @@ function render() {
   const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = document.getElementById('note'); if (sel && m) { m.focus(); m.setSelectionRange(...sel); }
   fit();
 }
-const take = (d) => { S = d; const k = JSON.stringify({ ...d, at: 0 }); if (k !== shown) { shown = k; render(); } };
+const take = (d) => { S = d; const k = JSON.stringify({ ...d, at: 0 }); const w = document.activeElement; if (k !== shown && !(w && w.id === 'which' && items(S).some((x) => x.id === editing))) { shown = k; render(); } }; // an open list stays open
 function fit() { const h = document.getElementById('card').offsetHeight + 10; if (h !== lastH) { lastH = h; window.live.height(h); } }
 if (document.documentElement.classList.contains('web')) new ResizeObserver(() => fit()).observe(document.getElementById('card')); // turning the phone, or letters that load late
 if (views[CARD]) {
