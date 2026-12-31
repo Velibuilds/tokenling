@@ -21,6 +21,7 @@ About these steps: only the first three are needed. Everything after that is opt
 
 1. Install [Node.js](https://nodejs.org) 22 or newer.
 2. Install [Git for Windows](https://git-scm.com/downloads/win). The standard choices are fine.
+3. Recommended: install [Rust](https://rustup.rs) and say yes to the Visual Studio build tools it asks for. Tokenling then builds its small, light version. Without Rust it uses Electron, which does the same and needs about twice the memory.
 
 **Mac**
 
@@ -61,7 +62,7 @@ If something is off, `claude doctor` tells you what.
    ```
 
    Or press **Code**, **Download ZIP** on the GitHub page and unpack it.
-2. Open the folder and double-click **Tokenling.cmd** on Windows, or **Tokenling.command** on a Mac. The first start downloads Electron and the terminal part for calls, which takes a few minutes.
+2. Open the folder and double-click **Tokenling.cmd** on Windows, or **Tokenling.command** on a Mac. The first start builds or downloads what it needs, which takes a few minutes.
 3. The window opens with the chat in the middle, your projects on the left and widgets on the right. Prefer separate cards on your desktop? Pick **Layout**, **Cards on the desktop** in the menu.
 
 **Mac: "Tokenling.command can't be opened"?** That happens with the ZIP, because macOS blocks downloaded scripts. Open **System Settings**, **Privacy & Security**, scroll down and press **Open Anyway**. A git clone doesn't have this.
@@ -76,8 +77,8 @@ Your settings, projects and work are kept in `C:\Everything Claude` on Windows a
 
 There are two ways:
 
-- **With [Orca](https://github.com/stablyai/orca) (optional).** Install it, open it once and add your projects there. Tokenling finds it at the next start, and your agents run in Orca, where you can watch them.
-- **Without Orca.** The projects you used Claude Code in last show up by themselves. Add others with **Add a project folder** in the menu.
+- **They show up by themselves.** The projects you used Claude Code in last are already on the left. For another one, press **New project**: type a name to start fresh, or press **Use a folder you have**.
+- **With [Orca](https://github.com/stablyai/orca) (optional, Electron version only).** Install it, open it once and add your projects there. Tokenling finds it at the next start, and your agents run in Orca, where you can watch them.
 
 A project has to be a git repository with at least one commit. If it also has a remote, such as GitHub, git must be able to push there: run `git push` in it once yourself to be sure.
 
@@ -176,6 +177,7 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 
 - The menu is also in the menu bar at the top. With the cards layout there is no icon in the Dock.
 - The Music card shows Spotify and Apple Music. macOS may ask once whether Tokenling (shown as Electron) may control them.
+- Tokenling runs on Electron here. The Rust version is in `rust/mac.command`. Nobody has tried it on a real Mac yet, so tell us how it goes.
 - WhatsApp chats can't be read, because macOS keeps notifications closed to other programs.
 - The two glass looks blur your desktop on every Mac.
 - `Ctrl` + `Option` + `E` shows or hides Tokenling.
@@ -184,7 +186,9 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 
 | What happens | What to do |
 |---|---|
-| Nothing opens | Delete the `node_modules` folder and start again, so everything is downloaded fresh |
+| Nothing opens | Delete the `node_modules` folder and `rust/app/target`, and start again, so everything is made fresh |
+| "Tokenling is already open" | Quit the other one first, from its icon next to the clock |
+| You want the Electron version on Windows | Set the `TOKENLING_ELECTRON` variable to 1 and start Tokenling |
 | "Claude wasn't found on this computer" | Do step 2 again, then quit and start Tokenling |
 | Tokenling is hidden | `Ctrl` + `Alt` + `E` on Windows, `Ctrl` + `Option` + `E` on a Mac |
 | Approve says the push failed | Run `git push` in that project yourself once and sign in, then press **Try again** |

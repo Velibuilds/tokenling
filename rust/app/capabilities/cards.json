@@ -1,1 +1,1 @@
-{"identifier":"cards","windows":["*"],"permissions":["core:event:default"]}
+{"identifier": "cards", "description": "The pages may listen for news. Everything else goes through the one command in ipc.rs.", "windows": ["*"], "permissions": ["core:event:default"]}

@@ -37,7 +37,7 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 You need Windows 10 or 11, or a Mac, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
 
 1. Download or clone this repository.
-2. Double-click `Tokenling.cmd`, or `Tokenling.command` on a Mac. The first start downloads Electron.
+2. Double-click `Tokenling.cmd`, or `Tokenling.command` on a Mac. The first start builds or downloads what it needs.
 3. Your projects show up by themselves when Orca is installed. Without it, Tokenling finds the ones you used Claude Code in last. Add others with **Add a project folder** in the right-click menu.
 4. Right-click anywhere and pick **Demo work** to see it with made-up work.
 
@@ -254,6 +254,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 - Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
 - With Orca, everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Those rules are for Claude Code. Codex runs behind its own limits instead. It can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
+- In the Rust version every agent that works on a web project gets its own hidden Chrome or Edge, with an empty profile. It opens the project in the agent's own copy, at phone and desktop size, and closes with the agent. It only opens that project: pages elsewhere and your accounts stay out of reach. Fonts, styles, scripts and pictures can still load from the internet. It stays closed when the copy holds an `.env` file with real settings.
 - The Caretaker runs a project's own build and start commands in a throwaway copy, without `.env` files and without your other environment variables. It is still that project's code running under your account, with internet. Leave out projects you don't trust.
 - Agents you start in Orca yourself don't get these rules.
 - Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
@@ -272,17 +273,18 @@ Talk to Claude is the same chat as the card on your computer, by typing or by ca
 
 ## The Rust version
 
-`rust/` holds a much smaller version of the app, built with Tauri on the same card pages. It has the Claude, Music, work, approval, decision and project cards. Giving tasks, usage, Orca and phone access are still to come.
+On Windows, `Tokenling.cmd` starts the Rust version when [Rust](https://rustup.rs) is installed. It does everything the Electron one does on the same folder, except for Orca, and takes about half the memory. New things are made for this version only, such as the hidden browser for every agent.
 
-```
-node rust/ui.js
-cd rust/app
-cargo build --release --features tauri/custom-protocol
-```
+- `rust/engine` does the work: tasks, documents, meetings, calls, the phone link.
+- `rust/app` is the window, made with Tauri. It shows the same pages from `src/`.
+
+Your widgets, paired phones and meeting choice come along the first time. Only one of the two can be open at a time.
+
+The Mac still starts Electron. `rust/mac.command` builds the Rust version there. It passes the compiler for a Mac, but nobody has run it on one yet.
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. `node test/mac.app.js` starts the real app on a Mac and takes pictures.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. The scripts in `rust/test` run the same steps on the Rust engine and the Electron one and compare every answer and file. `rust/test/window.js` opens the real Rust window on made-up work and goes through every page at three sizes (Windows only). `node test/mac.app.js` starts the real app on a Mac and takes pictures.
 
 ## Thanks
 

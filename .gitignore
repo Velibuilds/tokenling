@@ -1,6 +1,6 @@
 node_modules/
 rust/ui/
-rust/app/target/
+rust/*/target/
 rust/app/gen/
 *.log
 .env*
