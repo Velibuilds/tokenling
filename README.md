@@ -27,14 +27,14 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 ![Tokenling from asleep to full](docs/stages.png)
 
 > [!WARNING]
-> This is an early version. It has been tested on Windows with practice projects, and voice calls so far only in English. Try it first on a project that is already pushed somewhere safe.
+> This is an early version. It has been tested on Windows with practice projects. Try it first on a project that is already pushed somewhere safe.
 
 ## Start
 
 You need Windows 10 or 11, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
 
 1. Download or clone this repository.
-2. Double-click `Tokenling.cmd`. The first start downloads Electron and the speech library.
+2. Double-click `Tokenling.cmd`. The first start downloads Electron.
 3. Tokenling finds the projects you used Claude Code in last. Add others with **Add a project folder** in the right-click menu. With Orca installed, your Orca projects show up instead.
 4. Right-click the card and pick **Demo work** to see it with made-up work.
 
@@ -203,7 +203,11 @@ In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must s
 
 ### Calls
 
-The microphone is only on from the moment you press the shortcut until you hang up, or after 90 seconds of quiet. Speech is turned into text on your own computer and the sound is never saved or sent. The speech model is downloaded once, about 560 MB with a graphics card. Windows reads the answer out, so a language needs a Windows voice; without one the answer is only on the card.
+**Call**, or `Ctrl` + `Alt` + `Space`, starts Claude Code's own `/voice call`: Claude's real voice, in a terminal that stays out of sight. Press it again to hang up.
+
+It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokenling within a few seconds. Approving is still a button.
+
+The first time, right-click and choose **Set up calls**. Sign in to Claude in that window and trust the folder. Calls have a sign-in of their own, so it can be another account than the one your agents use. Not every Claude account has `/voice call` yet. The card says so when yours doesn't.
 
 ## What happens to a task
 

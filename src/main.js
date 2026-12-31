@@ -7,7 +7,7 @@ const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C
 const CARDS = { claude: 'Everything', pipe: 'The pipeline', yes: 'Your yes', chan: 'Channels', clients: 'Clients', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
 const high = { claude: 340, pipe: 360, yes: 388, chan: 520, clients: 430, stats: 320, music: 260, notes: 314, phone: 300 }, wins = {}, spots = {}, asked4 = new Set();
 let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, orca = null, acts = null, mem = board.memory(), pipe = [], topped = false, topTill = 0, hotkey = '', channels = null, chan = '', asked = '', askedAll = '', collector, core, phone, link = { tail: 'missing' };
-let cfg = { moved: {}, behind: true }, me = { call: 'idle', status: 'Talk, and Claude answers out loud' }, media = { has: false }, art = '';
+let cfg = { moved: {}, behind: true }, me = { call: 'idle', status: 'Call, and just talk' }, media = { has: false }, art = '';
 let wall = null; // the board, a normal window
 // The other layout: one window with the chat, the channels and the widgets in it, instead of cards on the desktop.
 let studio = null, layout = 'cards', within = [];
@@ -118,7 +118,7 @@ const tell = (s) => { if (helper && helper.stdin.writable) helper.stdin.write(s 
 // ---- Claude: ask, project, call
 function mine() {
   const h = new Date().getHours(), n = cfg.name || process.env.USERNAME || os.userInfo().username;
-  return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), lang: { en: 'English', ar: 'العربية', tr: 'Türkçe' }[cfg.lang || 'en'] };
+  return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), calls: true };
 }
 const tellMe = (o) => { Object.assign(me, o); send('claude', 'me', mine()); if (o.call) { if (o.call === 'idle') topTill = Date.now() + 4000; layer(); } };
 const channelView = () => channels.view((c) => (c === channels.main || !last ? 0 : last.approvals.filter((a) => { const p = (core.list || []).find((x) => x.name === a.project); return p && channels.owner(p) === c; }).length));
@@ -126,8 +126,6 @@ const tellAsk = () => { if (!channels) return; const v = channels.main.ask.view(
 // Typing, calling and the phone all reach the same main Claude. With to, straight to one channel.
 async function askNow(q, spoken, to) { if (core.orca && !core.list.length) await orca.ready().catch(() => {}); return channels.ask(q, { spoken, to }); }
 async function askPhone(a) { const q = String(a.q || '').trim(); if (!q) return { ok: false, error: 'I didn’t hear anything' }; if (a.to && !channels.all.has(String(a.to))) return { ok: false, error: 'That channel is gone' }; const w = askNow(q, !!a.spoken, a.to ? String(a.to) : undefined); if (!a.spoken) return { ok: true }; const n = await w; return n && !n.error ? { ok: true, text: n.text } : { ok: false, error: (n && n.error) || 'Stopped' }; }
-// A channel answered. During a call you hear it as soon as nobody is talking.
-const channelNews = (c, text) => { if (caller && caller.state === 'live') caller.news(`${c.name}: ${text.length > 420 ? text.slice(0, 420).replace(/\s+\S*$/, '') + '. The rest is in the channel.' : text}`); };
 const openIn = (d) => { fs.mkdirSync(d, { recursive: true }); shell.openPath(d); };
 // The documents of one channel: its business, or all clients.
 const openDocs = (id) => { const c = channels.all.get(id), b = c && (c.brands || []); openIn(b && b.length === 1 ? core.papers.clients.home(b[0]) : core.papers.clients.dir()); };
@@ -137,12 +135,16 @@ function setOrca(on) { try { core.useOrca(on ? orca : null); settings.write(REAL
 async function addProject() { const r = await dialog.showOpenDialog({ title: 'Pick a project folder', properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return; projects.add(REAL, r.filePaths[0]); core.look(); }
 // Off until you switch it on, and then only meetings that end from that moment.
 function hearMeetings(on) { cfg.meetings = on ? cfg.meetings || Date.now() : 0; save(); core.meetings.switch(on, cfg.meetings); }
-// ---- a voice call, on the card
-const talk = async (text) => { const n = await askNow(text, true); return n ? n.error || n.text : ''; };
-const call = () => (caller.state === 'idle' ? caller.start() : caller.stop());
-const press = () => { if (caller.state === 'idle') { gone = false; show(); } caller.press(); };
+// ---- a voice call: Claude's own /voice call, out of sight
+const call = () => { if (demo) return tellMe({ status: 'Leave the demo first' }); caller.press(); };
+// A window you can see, for what only you can do: sign in for calls and trust the folder. It has its own sign-in, next to the one you work with.
+function setUpCalls() {
+  caller.hangUp(); caller.room(); fs.mkdirSync(caller.own, { recursive: true }); const [exe, ...pre] = caller.cmd(), env = caller.env();
+  const go = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', 'start', 'Set up calls', '/d', caller.dir, exe, ...pre]] : ['open', ['-a', 'Terminal', caller.dir]]; const c = require('child_process').spawn(go[0], go[1], { cwd: caller.dir, env, detached: true, stdio: 'ignore' }); c.on('error', (e) => tellMe({ status: e.message.slice(0, 120) })); c.unref();
+  tellMe({ status: 'Sign in there, trust the folder, then close it and press Call' });
+}
 // The first of these that no other program has taken. "talk" in cards.json picks your own.
-function takeKey() { for (const k of [cfg.talk, 'Control+Alt+Space', 'Control+Alt+T', 'Control+Alt+C']) try { if (k && globalShortcut.register(k, press)) { hotkey = k.replace('Control', 'Ctrl'); break; } } catch {} me.status = hotkey ? hotkey + ', then just talk' : 'Talk, and Claude answers out loud'; }
+function takeKey() { for (const k of [cfg.talk, 'Control+Alt+Space', 'Control+Alt+T', 'Control+Alt+C']) try { if (k && globalShortcut.register(k, call)) { hotkey = k.replace('Control', 'Ctrl'); break; } } catch {} me.status = hotkey ? hotkey + ' calls Claude' : 'Call, and just talk'; }
 function pixelArt(b64) { // a cover as 17 x 17 big pixels
   try { const i = nativeImage.createFromBuffer(Buffer.from(b64, 'base64')), s = i.getSize(), n = Math.min(s.width, s.height); if (!n) return ''; return i.crop({ x: (s.width - n) >> 1, y: (s.height - n) >> 1, width: n, height: n }).resize({ width: 17, height: 17, quality: 'best' }).toDataURL(); } catch { return ''; }
 }
@@ -212,6 +214,7 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Take work from my meetings', type: 'checkbox', checked: !!cfg.meetings, click: () => hearMeetings(!cfg.meetings) },
   { label: 'My setup', submenu: setup() },
   { label: 'Agents that keep going', submenu: keeping() },
+  { label: 'Set up calls...', click: setUpCalls },
   ...(core && orca.cli() ? [{ label: 'Run agents in Orca', type: 'checkbox', checked: !!core.orca, click: () => setOrca(!core.orca) }] : []),
   { label: 'Stay behind other windows', type: 'checkbox', checked: !!cfg.behind, click: () => { cfg.behind = !cfg.behind; save(); } },
   { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = core.papers.clients.dir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: addProject }, { label: 'Read usage again', click: readUsage },
@@ -243,12 +246,13 @@ app.whenReady().then(() => {
   for (const c of Array.isArray(cfg.open) ? cfg.open : ['stats', 'music']) if (CARDS[c] && c !== 'claude') asked4.add(c);
   collector = new Collector(path.join(app.getPath('userData'), 'usage.json'));
   ipcMain.handle('get', () => withPipe(core.state())); ipcMain.handle('me', mine); ipcMain.handle('usage', () => index);
+  ipcMain.handle('ready', (_e, n) => core.ready(String(n)));
   ipcMain.handle('amend', async (_e, id, text) => { text = String(text || '').trim().slice(0, 4000); if (!text) return { ok: false, error: 'Say what to change' }; if (demo) return { ok: false, error: 'Leave the demo first' }; try { return (await core.amend(String(id), text)) ? { ok: true } : { ok: false, error: 'It is being checked right now. Try again in a moment' }; } catch (e) { return { ok: false, error: e.message.slice(0, 160) }; } });
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id)); ipcMain.handle('carry-on', (_e, id) => core.carryOn(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('picture', (_e, id) => picture(id)); ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
   acts = new Acts({ core, show: showCard, close: closeCard, open: () => [...(wall ? ['Board'] : []), ...KEYS.slice(1).filter(up).map((c) => CARDS[c])], channels: () => channels, folder: openIn });
-  channels = new Channels({ root: REAL, runner: core.runner, changed: () => tellAsk(), about: (c) => acts.about(c), act: (o, said, c) => acts.act(o, said, c), news: channelNews }); core.channels = channels; setInterval(() => { refresh(); layer(); }, 1000);
+  channels = new Channels({ root: REAL, runner: core.runner, changed: () => tellAsk(), about: (c) => acts.about(c), act: (o, said, c) => acts.act(o, said, c), news: () => {} }); core.channels = channels; setInterval(() => { refresh(); layer(); }, 1000);
   ipcMain.on('close-me', (e) => { const c = studio && e.sender === studio.webContents ? cardOf(e.senderFrame) : KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes')); ipcMain.on('open-wall', openWall);
   ipcMain.handle('said', (_e, id) => { const c = channels.all.get(String(id)), k = c && c.ask.kept(); return c ? c.ask.said(60).filter((x) => !(x.at <= k.since)).map((x) => ({ at: x.at, from: x.from || '', q: String(x.q || '').slice(0, 4000), text: String(x.text || '').slice(0, 8000) })) : []; });
   // What was said in your meetings, for that window only.
@@ -259,7 +263,7 @@ app.whenReady().then(() => {
   ipcMain.handle('docs', (e) => { if (!isBoard(e)) return { list: [] }; if (demo) return { list: [], error: 'Leave the demo to see your documents' }; try { return { list: core.papers.clients.files(), drafts: core.papers.waiting().map((p) => ({ id: p.id, kind: p.kind, title: p.name || p.title || p.kind, client: (p.where || {}).client || '', project: (p.where || {}).project || '', business: (p.where || {}).business || p.from || '', date: p.date || '' })) }; } catch (x) { return { list: [], error: x.message }; } });
   ipcMain.handle('open-doc', async (e, f, what) => { if (!isBoard(e) || demo) return { ok: false, error: 'Not here' }; try { let p = core.papers.clients.path(f); if (what === 'email') { const m = (x) => core.papers.clients.path(String(f).replace(/\.pdf$/i, ' email.' + x)); try { p = m('html'); } catch { p = m('txt'); } } if (what === 'folder' || !/\.(pdf|png|jpe?g|webp|gif|txt|md|csv|docx?|xlsx?|pptx?|html?)$/i.test(p)) { shell.showItemInFolder(p); return { ok: true }; } const w = await shell.openPath(p); return w ? { ok: false, error: w } : { ok: true }; } catch (x) { return { ok: false, error: x.message }; } });
   ipcMain.handle('wall', (e, o) => (isBoard(e) ? core.todo.act(o || {}) : { ok: false, error: 'Not here' }));
-  caller = new Call({ tell: (state, status) => tellMe({ call: state, status }), send: talk, lang: cfg.lang }); ipcMain.on('call-lang', () => { cfg.lang = caller.language(); save(); tellMe({}); });
+  caller = new Call({ dir: path.join(REAL, 'channels', MAINID, 'call'), words: () => channels.words(channels.main), act: (o, said) => (o.do === 'remember' ? channels.main.ask.remember(o.text) : acts.act(o, said, channels.main)), own: path.join(REAL, 'claude-for-calls'), tell: (state, status) => tellMe({ call: state, status }), log: (o, said, r) => { channels.main.ask.log(said || 'On the call', r || 'Done.'); tellAsk(); } }); caller.watch();
   ipcMain.handle('ask', (_e, q, to) => { if (!String(q || '').trim()) return false; askNow(q, false, to ? String(to) : undefined); return true; });
   ipcMain.handle('orca-reply', (_e, id, text) => needAnswer(String(id), text)); ipcMain.on('orca-later', (_e, id) => orca.later(String(id))); ipcMain.on('orca-show', (_e, id) => orca.open(String(id)));
   ipcMain.handle('ask-now', () => channels.main.ask.view()); ipcMain.on('ask-stop', (_e, to) => stopAsk(to)); ipcMain.on('ask-clear', (_e, to) => clearAsk(to)); ipcMain.handle('channels', () => ({ list: channelView(), open: chan })); ipcMain.on('open-docs', (_e, id) => openDocs(String(id))); ipcMain.on('open-client', (_e, c, p) => { try { openIn(core.flow.where({ client: String(c), project: p ? String(p) : '' })); } catch (e) { console.error('client:', e.message); } }); ipcMain.on('open-channel', (_e, id) => openChannel(String(id)));
@@ -277,4 +281,4 @@ app.whenReady().then(() => {
   setInterval(settle, 1500); setInterval(() => tellMe({}), 60000); setInterval(readUsage, 5 * 60000);
 });
 app.on('before-quit', () => { app.quitting = true; }); app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { globalShortcut.unregisterAll(); if (caller) { caller.stop(); caller.end(); } if (channels) channels.stopAll(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); if (caller) caller.stop(); if (channels) channels.stopAll(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });

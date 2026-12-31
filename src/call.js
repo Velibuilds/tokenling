@@ -1,40 +1,59 @@
 'use strict';
-// A voice call with Claude Code, on the card. Listen, ask, read the answer out, listen again.
-const { BrowserWindow, ipcMain, net, protocol, session } = require('electron'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
-const MODS = path.join(__dirname, '..', 'node_modules'), DIRS = { app: path.join(__dirname, 'voice'), lib: path.join(MODS, '@huggingface', 'transformers', 'dist'), ort: path.join(MODS, 'onnxruntime-web', 'dist') };
-const LANGS = ['en', 'ar', 'tr'], QUIET = 90000, WARM = 10 * 60000; // after a call the speech model stays loaded a while, with the microphone off
-protocol.registerSchemesAsPrivileged([{ scheme: 'tokenling', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-
+// A call is Claude's own: Claude Code runs /voice call in Everything's call folder, in a terminal that stays out of sight.
+// That Claude gets the same rules and the same view of your work. What you ask for it writes as a small file, and Tokenling carries it out.
+const crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path'), { NEVER, Runner } = require('./runner'), { RULE } = require('./ask');
+const NAME = /^[a-z0-9][a-z0-9-]{0,60}\.json$/i, MAX = 20000;
+const HOW = `This is a voice call. Speak in one or two short sentences, with no file paths, ids or code, and never read a file or JSON out loud.
+To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokenling carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
+Read NOW.md before you answer anything about projects, jobs, documents or channels. It is kept up to date, so read it again each time. Your notes from other chats are in ../memory.md.`;
+const ALLOW = ['Read', 'Glob', 'Grep', 'Write(do/**)', 'Edit(do/**)']; // only its own requests
+const plain = (s) => s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?<>=]*[A-Za-z]/g, ' ').replace(/\s+/g, ' ');
+// What the hidden terminal shows, in words for the card. Signing in and trusting the folder are yours to do, in a window you can see.
+const SETUP = 'Right-click and choose Set up calls';
+const STOPS = [[/Unknown mode: .{0,3}call/i, `This Claude account doesn’t have /voice call. ${SETUP}, and sign in with one that does`], [/Select login method|Please run \/login|Not logged in|Choose the text style|Invalid API key/i, `Calls aren’t signed in yet. ${SETUP}`], [/trust this folder|trust the files|Do you trust|Is this a project you/i, `Claude asks if you trust the call folder. ${SETUP}`], [/microphone.{0,60}(denied|access|not found|unavailable)|No microphone/i, 'Claude can’t use the microphone. Check it in Windows settings']];
 class Call {
-  // tell(state, status): idle, dialing or live. send(text): resolves with what to say, or '' when nothing should be said.
-  constructor({ tell, send, lang }) { Object.assign(this, { tell, send }); this.lang = LANGS.includes(lang) ? lang : 'en'; this.state = 'idle'; this.turn = 0; ipcMain.on('voice', (e, o) => { if (this.win && !this.win.isDestroyed() && e.sender === this.win.webContents) this.got(o); }); }
+  // words(): the lists Everything gets with every message. act(o, said): does one thing, resolves with '' or what went wrong.
+  constructor({ dir, own, words, act, tell = () => {}, pty = () => require('node-pty'), cmd = () => Runner.cmd(), log = () => {} }) { Object.assign(this, { dir, own, words, act, tell, pty, cmd, log }); this.at = 0; this.state = 'idle'; }
+  file(...p) { return path.join(this.dir, ...p); }
+  put(name, text) { const f = this.file(name); let was = ''; try { was = fs.readFileSync(f, 'utf8'); } catch {} if (was === text) return; fs.writeFileSync(f + '.new', text); fs.renameSync(f + '.new', f); }
+  room() {
+    fs.mkdirSync(this.file('do'), { recursive: true }); fs.mkdirSync(this.file('.claude'), { recursive: true });
+    this.put('CLAUDE.md', `# Everything, on a call\n\nYou are Everything, the main Claude of the person who is calling. You see all of their work.\n\n${HOW}\n\n${RULE}\n`);
+    this.put(path.join('.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ALLOW, deny: NEVER } }, null, 2)); this.now();
+  }
+  now() { this.put('NOW.md', this.words() + '\n'); }
   set(state, status) { this.state = state; this.tell(state, status); }
+  // Calls can have a Claude sign-in of their own, so the account you work with stays as it is.
+  env() { const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(CLAUDE(?!_CONFIG_DIR)|ANTHROPIC|ELECTRON_RUN)/.test(k)) delete env[k]; if (fs.existsSync(this.own)) env.CLAUDE_CONFIG_DIR = this.own; return env; }
+  home() { return this.env().CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); }
+  // Claude notes in the chat's own file that the call started and ended. That is surer than reading the screen.
+  noted(id) { const d = path.join(this.home(), 'projects'); let l = []; try { l = fs.readdirSync(d); } catch {} for (const n of l) { let t; try { t = fs.readFileSync(path.join(d, n, id + '.jsonl'), 'utf8'); } catch { continue; } const a = t.lastIndexOf('Started a call with Claude'), b = t.lastIndexOf('Ended the call'); return a < 0 ? '' : b > a ? 'ended' : 'started'; } return ''; }
   start() {
-    if (this.state !== 'idle') return; clearTimeout(this.cool); if (!fs.existsSync(path.join(DIRS.lib, 'transformers.min.js'))) return this.set('idle', 'Calls need one install: close the cards, open Tokenling.cmd');
-    this.phase = ''; this.set('dialing', 'Getting ready to listen...'); if (this.win && !this.win.isDestroyed() && this.open) return this.to({ do: 'start', lang: this.lang }); const s = session.fromPartition('persist:voice');
-    if (!this.ready) { this.ready = true;
-      s.protocol.handle('tokenling', (r) => { const p = decodeURIComponent(new URL(r.url).pathname).split('/').filter(Boolean), d = DIRS[p.length > 1 ? p[0] : 'app'], f = d && p.length <= 2 && path.join(d, path.basename(p[p.length - 1] || 'index.html')); return f && fs.existsSync(f) ? net.fetch(pathToFileURL(f).href) : new Response('', { status: 404 }); });
-      const ours = (w) => !!this.win && !this.win.isDestroyed() && w === this.win.webContents; // the microphone, for this one page only
-      s.setPermissionRequestHandler((w, what, ok) => ok(what === 'media' && ours(w))); s.setPermissionCheckHandler((w, what) => what === 'media' && (!w || ours(w))); }
-    this.open = false; if (this.win && !this.win.isDestroyed()) this.win.destroy(); this.win = new BrowserWindow({ show: false, width: 300, height: 200, skipTaskbar: true, webPreferences: { session: s, preload: path.join(DIRS.app, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
-    this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); this.win.webContents.on('will-navigate', (e) => e.preventDefault()); this.win.webContents.on('render-process-gone', () => { this.end(); if (this.state !== 'idle') this.stop('The call dropped. Try again'); });
-    this.win.loadURL('tokenling://voice/index.html').catch((e) => this.stop('Couldn’t start the call: ' + e.message.slice(0, 80)));
+    if (this.state !== 'idle') return; this.room(); this.at = Date.now(); this.watch(); this.set('dialing', 'Calling Claude...'); const id = crypto.randomUUID(), [exe, ...pre] = this.cmd(); let out = '', p;
+    try { p = this.pty().spawn(exe, [...pre, '--session-id', id, '--permission-mode', 'dontAsk', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--allowedTools', ALLOW.join(','), '--disallowedTools', NEVER.join(','), '--', '/voice call'], { cols: 120, rows: 40, cwd: this.dir, env: this.env() }); } catch (e) { return this.set('idle', 'The call couldn’t start: ' + e.message.slice(0, 100)); }
+    this.term = p; const began = Date.now(), done = (why) => { if (this.term !== p) return; this.term = null; clearInterval(this.eye); try { p.kill(); } catch {} this.set('idle', why); }; this.done = done;
+    p.onData((d) => { out = (out + d).slice(-20000); }); p.onExit(() => done(this.state === 'live' ? 'Call ended' : 'Claude closed before the call started'));
+    this.eye = setInterval(() => {
+      const n = this.noted(id); this.at = Date.now(); if (n === 'ended') return done('Call ended'); if (n === 'started') { if (this.state !== 'live') this.set('live', 'On a call. Just talk'); return; }
+      const t = plain(out), s = STOPS.find(([r]) => r.test(t)); if (s) return done(s[1]); if (Date.now() - began > 40000) done('The call didn’t start. Try again');
+    }, 500);
   }
-  to(o) { if (this.win && !this.win.isDestroyed()) this.win.webContents.send('voice', o); }
-  listen(status) { clearTimeout(this.quiet); const t = this.waiting && this.waiting.shift(); if (t) { this.turn++; this.phase = 'speaking'; this.to({ do: 'pause' }); this.set('live', 'A channel answered'); return void this.to({ do: 'speak', text: t }); } this.phase = ''; this.to({ do: 'listen' }); this.set('live', status || 'Listening. Just talk'); this.quiet = setTimeout(() => this.stop('Hung up, it was quiet'), QUIET); }
-  async got(o) {
-    if (o.kind === 'open') { this.open = true; if (this.state === 'dialing') this.to({ do: 'start', lang: this.lang }); return; } if (this.state === 'idle') return; const busy = this.phase === 'thinking' || this.phase === 'speaking';
-    if (o.kind === 'loading') { if (this.phase !== 'hearing') { clearTimeout(this.quiet); this.set('live', `Listening. Speech model loading: ${o.n}%`); } } else if (o.kind === 'loaded') { if (!this.phase) this.listen(); else if (this.phase === 'caught') this.set('live', 'Thinking...'); }
-    else if (o.kind === 'ready' || o.kind === 'nothing') { if (!busy) this.listen(); } else if (o.kind === 'spoken') { if (this.phase === 'speaking') this.listen(o.silent ? 'Windows has no voice for this language. Listening' : ''); }
-    else if (o.kind === 'hearing') { this.phase = 'hearing'; clearTimeout(this.quiet); this.set('live', 'Hearing you...'); } else if (o.kind === 'caught') { this.phase = 'caught'; this.set('live', 'Thinking...'); } else if (o.kind === 'error') { this.stop(String(o.text).slice(0, 160)); this.end(); }
-    else if (o.kind === 'heard') { clearTimeout(this.quiet); const n = ++this.turn; this.phase = 'thinking'; this.set('live', 'Thinking...'); this.to({ do: 'pause' }); const r = await this.send(String(o.text).slice(0, 4000)); if (n !== this.turn || this.state !== 'live') return; if (r) { this.phase = 'speaking'; this.set('live', 'Speaking'); this.to({ do: 'speak', text: r }); } else this.listen(); }
+  hangUp() { if (this.done) this.done('Call ended'); }
+  press() { if (this.state === 'idle') this.start(); else this.hangUp(); }
+  // Requests that were left from before are carried out too, once each: a file with an answer is done.
+  watch() { if (this.timer || !fs.existsSync(this.file('do'))) return; this.timer = setInterval(() => this.look(), 1000); if (this.timer.unref) this.timer.unref(); }
+  async look() {
+    if (this.busy) return; this.busy = true;
+    try {
+      let l = []; try { l = fs.readdirSync(this.file('do')); } catch {}
+      for (const n of l.filter((x) => NAME.test(x) && !l.includes(x.replace(/\.json$/i, '.answer.txt')))) {
+        const f = this.file('do', n), st = fs.statSync(f); if (Date.now() - st.mtimeMs < 300) continue; let o = null, r; try { if (st.size < MAX) o = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch {}
+        this.at = Date.now(); if (!o || typeof o !== 'object' || !o.do) r = 'That file can’t be read. Write it again under a new name.'; else { const { said, ...what } = o; try { r = await this.act(what, String(said || '').slice(0, 2000)); } catch (e) { r = e.message.slice(0, 200); } this.log(what, String(said || ''), r); }
+        fs.writeFileSync(f.replace(/\.json$/i, '.answer.txt'), r ? 'Not done: ' + r : 'Done.'); this.told = 0;
+      }
+      if (Date.now() - this.at < 2 * 36e5 && Date.now() - (this.told || 0) > 5000) { this.told = Date.now(); this.now(); }
+    } catch (e) { console.error('call', e.message); } finally { this.busy = false; }
   }
-  // Something to say that nobody asked for just now. It waits until you and the answer are finished.
-  news(text) { this.waiting = [...(this.waiting || []), text].slice(-3); if (this.phase === '' && this.state === 'live') this.listen(); }
-  language() { this.lang = LANGS[(LANGS.indexOf(this.lang) + 1) % LANGS.length]; this.to({ do: 'lang', lang: this.lang }); return this.lang; }
-  // The shortcut: start talking, cut a long answer short, or hang up.
-  press() { if (this.state === 'idle') this.start(); else if (this.phase === 'speaking') this.to({ do: 'skip' }); else this.stop(); }
-  stop(status) { clearTimeout(this.quiet); this.turn++; this.phase = ''; this.waiting = []; this.to({ do: 'stop' }); clearTimeout(this.cool); this.cool = setTimeout(() => this.end(), WARM); this.set('idle', status || 'Call ended'); }
-  end() { clearTimeout(this.cool); const w = this.win; this.win = null; this.open = false; if (w && !w.isDestroyed()) w.destroy(); }
+  stop() { this.hangUp(); clearInterval(this.timer); this.timer = null; }
 }
-module.exports = { Call };
+module.exports = { Call, ALLOW };

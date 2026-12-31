@@ -6,24 +6,23 @@ const icon = (cls, s, px, tint, fn, name) => { const b = btn(sprite(s, px, tint)
 if (CARD === 'claude') {
   const h1 = el('h1'), h2 = el('h1'), input = el('input'), text = el('span'), dot = el('i', 'dot'), label = el('span'), callB = el('button', 'call hot');
   input.placeholder = 'What are we making?'; input.setAttribute('aria-label', 'Ask Everything'); input.maxLength = 4000; input.dir = 'auto';
-  let M = {}, n = 0;
+  let M = {}, was = '';
   const ask = async () => { if (await window.live.ask(input.value)) { input.value = ''; input.blur(); } };
   input.onkeydown = (e) => { if (e.key === 'Enter') ask(); if (e.key === 'Escape') input.blur(); };
   callB.onclick = () => window.live.call();
   const hello = el('div', 't', h1, h2), talkQ = el('h1', 'm'), talkS = el('div', 'sub'), talk = el('div', 't', talkQ, talkS), out = el('pre', 'nodrag said'), field = el('div', 'field', out), board = () => (window.live.openWall ? btn('Board', '', () => window.live.openWall()) : null), two = el('div', 'two', callB, board() || '');
-  const stopB = btn('Stop', '', () => window.live.askStop()), callC = btn('Call', '', () => window.live.call()), after = el('div', 'row', stopB, callC, board() || ''), langB = btn('', '', () => window.live.callLang(), 'Language of the call'), onCall = el('div', 'row', btn('Hang up', 'hot', () => window.live.call()), langB); out.dir = 'auto'; out.tabIndex = 0; let A = null;
-  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, onCall, el('div', 'status', dot, text));
+  const stopB = btn('Stop', '', () => window.live.askStop()), callC = btn('Call', '', () => window.live.call()), after = el('div', 'row', stopB, callC, board() || ''); out.dir = 'auto'; out.tabIndex = 0; let A = null;
+  show(el('div', 'top', sprite('bubble', 7), hello, talk), field, el('div', 'askrow', input, btn('Ask', 'hot', ask)), two, after, el('div', 'status', dot, text));
   // While Claude works the card shows its steps, then the answer. Nothing opens anywhere else.
-  const rows = () => { const c = !!M.lang && M.call !== 'idle'; onCall.hidden = !c; two.hidden = c || !!A; after.hidden = c || !A; langB.textContent = M.lang || ''; callC.hidden = !M.lang; };
+  const rows = () => { two.hidden = !!A; after.hidden = !A; callC.hidden = !M.calls; };
   const chat = (a) => {
     A = a; for (const x of [talk, field]) x.hidden = !a; hello.hidden = !!a; rows(); input.placeholder = a ? 'Ask Everything' : 'What are we making?'; if (M.greeting) draw(M); if (!a) return fit();
     talkQ.textContent = a.q; talkS.textContent = 'Everything · ' + a.state + (a.next ? `, ${a.next} more waiting` : ''); stopB.hidden = !a.busy; const t = a.busy ? a.steps.map((s) => '> ' + s).join('\n') : a.text || 'No answer came back'; if (out.textContent !== t) { out.textContent = t; out.scrollTop = a.busy ? out.scrollHeight : 0; } fit();
   };
   const draw = (m) => {
-    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; rows(); text.textContent = !A || m.call !== 'idle' ? m.status : A.busy ? 'Claude Code is on it' : 'Sees all your work and channels'; const live = m.call === 'live';
-    dot.className = 'dot ' + (live || (A && A.busy) ? 'on' : m.call === 'dialing' ? 'ok' : ''); callB.className = 'call' + (live ? '' : ' hot'); label.textContent = live ? 'Hang up' : m.call === 'dialing' ? 'Calling' : 'Call Claude'; callB.replaceChildren(sprite('phone', 3, live ? '#f0eee6' : '#141413'), label); fit();
+    M = m; h1.textContent = m.greeting + ','; h2.textContent = m.name; rows(); const on = m.call !== 'idle'; text.textContent = !A || on || m.status !== was ? m.status : A.busy ? 'Claude Code is on it' : 'Sees all your work and channels';
+    dot.className = 'dot ' + (m.call === 'live' || (A && A.busy) ? 'on' : on ? 'ok' : ''); label.textContent = callC.textContent = on ? 'Hang up' : 'Call Claude'; if (!on) callC.textContent = 'Call'; if (!was) was = m.status; callB.replaceChildren(sprite('phone', 3, '#141413'), label); fit();
   };
-  setInterval(() => { if (M.call === 'dialing') label.textContent = 'Calling' + '.'.repeat(calm ? 3 : n++ % 4); }, 400);
   chat(null); window.live.onMe(draw); if (window.live.onAsk) { window.live.onAsk(chat); window.live.askNow().then(chat); } document.fonts.ready.then(() => window.live.me()).then(draw);
 }
 

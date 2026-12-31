@@ -23,7 +23,20 @@ function adopt(root, theirs) {
   fs.mkdirSync(path.dirname(f), { recursive: true }); if (fs.existsSync(f)) fs.copyFileSync(f, path.join(path.dirname(f), 'projects-before-' + Date.now() + '.json')); fs.writeFileSync(f + '.new', JSON.stringify(out, null, 2)); fs.renameSync(f + '.new', f); return out.length;
 }
 // A folder you picked yourself, for when Orca isn't there to list your projects.
-function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [dir] }], null, 2)); }
+function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [...(fs.existsSync(path.join(dir, '.git')) ? [] : inner(dir).slice(0, 1)), dir] }], null, 2)); }
+const SKIP = /^(node_modules|dist|build|out|\.next|\.expo|\.venv|venv|__pycache__|target|Pods|\.git)$/;
+// Git folders inside a plain one, one or two levels down. A project is often kept in a folder of its own.
+function inner(dir, deep = 2) { const out = []; let l = []; try { l = fs.readdirSync(dir, { withFileTypes: true }); } catch {} for (const e of l) if (e.isDirectory() && !SKIP.test(e.name)) { const d = path.join(dir, e.name); if (fs.existsSync(path.join(d, '.git'))) out.push(d); else if (deep > 1) out.push(...inner(d, deep - 1)); } return out; }
+// Git for a plain folder: a first version, kept on this computer. What to leave out goes in git's own list, so none of your files change.
+async function ready(dir) {
+  if (fs.existsSync(path.join(dir, '.git'))) return; if (inner(dir).length) throw new Error('There is a git project inside this folder. Add that one'); let made = false;
+  try {
+    await git(dir, ['init', '-q', '-b', 'main']); made = true; fs.mkdirSync(path.join(dir, '.git', 'info'), { recursive: true }); fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\nnode_modules/\ndist/\nbuild/\n.next/\n.expo/\nvenv/\n.venv/\n__pycache__/\n.env*\n*.pem\n*.key\n*.p12\n*.keystore\n*credential*\n*password*\n*secret*\n');
+    const l = (await git(dir, ['ls-files', '-o', '--exclude-standard', '-z'], 60000)).split('\0').filter(Boolean); if (!l.length) throw new Error('There are no files in it to work on'); let size = 0; for (const f of l) try { size += fs.statSync(path.join(dir, f)).size; } catch {}
+    if (size > 1e9 || l.length > 30000) throw new Error(`It is too big to copy for every job (${Math.round(size / 1e6)} MB). Add the folder with the code in it instead`);
+    await git(dir, ['add', '-A'], 300000); const who = await git(dir, ['config', 'user.email']).catch(() => ''); await git(dir, [...(who ? [] : ['-c', 'user.name=Tokenling', '-c', 'user.email=tokenling@localhost']), 'commit', '-q', '-m', 'First version'], 300000);
+  } catch (e) { if (made) fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true, maxRetries: 3 }); throw e; } // only the one made just now
+}
 // Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
 const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(Object.assign(new Error(String(err || e.message).trim().split('\n').pop()), { full: String(err || e.message).trim() })) : ok(String(out).trimEnd()))));
 async function info(dir) {
@@ -67,4 +80,4 @@ function chats(now = Date.now()) {
 const norm = (p) => String(p || '').replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
 const real = new Map(), place = (p) => { if (!real.has(p)) { let r = p; try { r = fs.realpathSync.native(p); } catch {} real.set(p, r); } return real.get(p); };
 const inside = (cwd, dir) => { if (!cwd || !dir) return false; cwd = place(cwd); dir = place(dir); const a = norm(cwd), b = norm(dir); return a === b || a.startsWith(b + '/'); };
-module.exports = { load, add, adopt, info, git, chats, inside, isDir, words, toolText };
+module.exports = { load, add, adopt, inner, ready, info, git, chats, inside, isDir, words, toolText };

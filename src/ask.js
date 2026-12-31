@@ -49,6 +49,8 @@ class Ask {
   notes() { try { return fs.readFileSync(this.file('memory.md'), 'utf8').trim(); } catch { return ''; } }
   remember(text) { text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600); if (!text) return 'There was nothing to remember.'; if (this.notes().includes(text)) return ''; const d = new Date(); fs.appendFileSync(this.file('memory.md'), `\n- ${[d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')}: ${text}\n`); return ''; }
   said(n = 8) { let l = []; try { l = fs.readFileSync(this.file('said.jsonl'), 'utf8').trim().split('\n').slice(-n).map((x) => JSON.parse(x)); } catch {} return l; }
+  // Something done on a call, so this chat knows about it.
+  log(q, text) { fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: Date.now(), q: clip(q, 2000), text: clip(text, 1000), call: true }) + '\n'); }
   // One at a time, in the order they came. What you say while it is busy waits its turn.
   ask(q, o = {}) { q = String(q || '').trim().slice(0, 4000); if (!q) return Promise.resolve(false); return new Promise((ok) => { this.line.push({ q, ...o, ok }); this.changed(); this.next(); }); }
   async next() { if (this.running) return; const a = this.line.shift(); if (!a) return; this.running = true; let n; try { n = await this.turn(a); } finally { this.running = false; } a.ok(n); this.next(); }
@@ -73,4 +75,4 @@ class Ask {
   get busy() { return !!(this.running || this.line.length); }
   view() { const n = this.now; return n && { q: n.q, busy: n.busy, steps: n.steps, text: n.error || n.text, state: n.busy ? 'Thinking' : n.error ? 'Stopped' : 'Answered', next: this.line.length }; }
 }
-module.exports = { Ask, MAIN, PART };
+module.exports = { Ask, MAIN, PART, RULE };
