@@ -1,6 +1,6 @@
 //! One Claude you talk to, and channels behind it: a Claude for each part of your work, with its own chat, notes and projects.
 //! Everything is kept in your own folder: channels\<id>\channel.json, memory.md, chat.json and said.jsonl.
-use crate::{ask::{self, Ask, Say, Think, Turn, MAIN}, clients::{self, list, yes}, papers::word, projects::{folders, inside}, store::{load, text}, sys::{b36, cut, es, millis, slug, write_json, Res}};
+use crate::{ask::{self, label, Ask, Say, Think, Turn, MAIN}, clients::{self, list, yes}, papers::word, projects::{folders, inside}, store::{load, text}, sys::{b36, cut, es, millis, slug, write_json, Res}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::HashSet, fs, path::{Path, PathBuf}, sync::{Arc, LazyLock, Mutex, Weak}};
@@ -48,8 +48,8 @@ impl Channels {
     }
     /// Something you typed or said, to the main Claude or straight to a channel.
     pub fn ask(&self, to: &str, say: Say, done: Option<Box<dyn FnOnce(&Turn) + Send>>) -> bool {
-        let Some(c) = self.get(if to.is_empty() { MAINID } else { to }) else { return false }; self.0.fresh.lock().unwrap().remove(&c.id); let had = if c.id == MAINID { self.news().len() } else { 0 }; let me = self.clone();
-        c.ask.ask(say, Some(Box::new(move |n| { if had > 0 && n.error.is_empty() { let _one = me.0.books.lock().unwrap(); let l = me.news(); me.set_news(&l[had.min(l.len())..]); } (me.0.a.changed)(); if let Some(d) = done { d(n); } })))
+        let Some(c) = self.get(if to.is_empty() { MAINID } else { to }) else { return false }; self.0.fresh.lock().unwrap().remove(&c.id); let had = if c.id == MAINID { self.news().len() } else { 0 }; let (me, id) = (self.clone(), c.id.clone());
+        c.ask.ask(say, Some(Box::new(move |n| { if had > 0 && n.error.is_empty() { let _one = me.0.books.lock().unwrap(); let l = me.news(); me.set_news(&l[had.min(l.len())..]); } if n.error != "You stopped it" { me.0.fresh.lock().unwrap().insert(id); } (me.0.a.changed)(); if let Some(d) = done { d(n); } })))
     }
     /// The main Claude passes something on. The answer comes back as news, and is never a reason to start work by itself.
     pub fn tell(&self, name: &str, words: &str) -> String {
@@ -58,12 +58,12 @@ impl Channels {
     }
     /// You looked at it, or wrote there yourself.
     pub fn seen(&self, id: &str) { if self.0.fresh.lock().unwrap().remove(id) { (self.0.a.changed)(); } }
-    pub fn stop_all(&self) { for c in self.all() { c.ask.stop(true); } }
+    pub fn stop_all(&self) { for c in self.all() { c.ask.close(); } }
     pub fn busy(&self) -> bool { self.all().iter().any(|c| c.ask.busy()) }
     /// For the cards: who is there, who is busy, and the last of what was said.
     pub fn view(&self, waits: impl Fn(&Channel) -> usize) -> Vec<Value> {
-        let mut l = vec![self.main()]; l.extend(self.parts()); l.iter().map(|c| { let v = c.ask.view(); let k = |k: &str, none: Value| if v.is_null() { none } else { v[k].clone() }; let s = || json!(""); let none = || json!([]);
-            json!({ "id": c.id, "name": c.name, "busy": c.ask.busy(), "yes": waits(c), "fresh": self.0.fresh.lock().unwrap().contains(&c.id), "q": k("q", s()), "steps": if yes(&v["busy"]) { v["steps"].clone() } else { none() }, "next": k("next", json!(0)), "line": k("line", none()), "more": k("more", none()), "files": k("files", none()), "live": k("live", s()), "tip": k("tip", s()), "error": if v["state"] == "Stopped" { v["text"].clone() } else { s() },
-                "said": c.ask.said(6).iter().map(|x| { let mut q = vec![text(x, "q").to_string()]; q.extend(strings(x, "more")); json!({ "at": x["at"], "from": text(x, "from"), "q": cut(&q.join("\n"), 600), "text": cut(&flat(text(x, "text")), 1500) }) }).collect::<Vec<_>>() }) }).collect()
+        let mut l = vec![self.main()]; l.extend(self.parts()); l.iter().map(|c| { let v = c.ask.view(); let since = c.ask.kept()["since"].as_f64().unwrap_or(0.0); let k = |k: &str, none: Value| if v.is_null() { none } else { v[k].clone() }; let s = || json!(""); let none = || json!([]);
+            json!({ "id": c.id, "name": c.name, "busy": c.ask.busy(), "yes": waits(c), "fresh": self.0.fresh.lock().unwrap().contains(&c.id), "q": label(v["q"].as_str().unwrap_or(""), &strings(&v, "files")), "steps": if yes(&v["busy"]) { v["steps"].clone() } else { none() }, "next": k("next", json!(0)), "line": k("line", none()), "more": k("more", none()), "files": k("files", none()), "live": k("live", s()), "tip": k("tip", s()), "error": if v["state"] == "Stopped" { v["text"].clone() } else { s() },
+                "said": c.ask.said(6).iter().filter(|x| x["at"].as_f64().unwrap_or(0.0) > since).map(|x| { let mut q = vec![label(text(x, "q"), &strings(x, "files"))]; q.extend(strings(x, "more")); let (t, e) = (text(x, "text"), text(x, "error")); json!({ "at": x["at"], "from": text(x, "from"), "q": cut(&q.join("\n"), 600), "text": cut(&flat(&[t, e].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n")), 1500), "bad": !e.is_empty() }) }).collect::<Vec<_>>() }) }).collect()
     }
 }

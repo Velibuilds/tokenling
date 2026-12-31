@@ -41,3 +41,5 @@ aside{width:428px;border-left:1px solid var(--line);background:#1f1f1d;overflow-
 #pop{position:fixed;z-index:9;min-width:220px;background:#30302e;border:1px solid #474744;border-radius:12px;padding:5px;box-shadow:0 12px 34px rgba(0,0,0,.5)}#pop button{display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;padding:6px 11px}#pop button:hover,#pop button:focus-visible{background:#42423f;outline:0}#pop h3{font-size:12.5px;font-weight:500;color:var(--dim);padding:7px 11px 2px}#pop svg{width:15px;height:15px;color:var(--clay)}
 #view,#side,aside,#q{scrollbar-width:thin;scrollbar-color:#54534e transparent}
 @media(max-width:1130px){.win header{padding-right:150px}.win aside::before,.mac aside::before{display:none}aside{position:fixed;right:0;top:48px;bottom:0;padding-top:12px;box-shadow:-14px 0 40px rgba(0,0,0,.45);z-index:3}}@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}button:active:not(:disabled){transform:none}}
+.link.before{align-self:center;padding:5px 12px}
+.hello .acts{justify-content:center}

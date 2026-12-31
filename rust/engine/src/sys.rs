@@ -23,6 +23,8 @@ pub fn millis() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_
 pub fn base(p: &str) -> String { p.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or("").to_string() }
 /// The first lines of a longer text, ending at a sentence or a word.
 pub fn brief(s: &str, n: usize) -> String { let t = s.replace('`', "").replace("**", "").trim().to_string(); if t.chars().count() <= n { return t; } let c = cut(&t, n); match c.rfind(". ") { Some(d) if c[..d].chars().count() > n / 2 => c[..=d].into(), _ => format!("{}…", c.rfind(' ').filter(|w| *w > 0).map_or(&c[..], |w| &c[..w])) } }
+/// The most you can write in one go: about forty pages. Longer than this is refused with a word about it, never cut in silence.
+pub const WORDS: usize = 100_000;
 pub fn cut(s: &str, n: usize) -> String { s.chars().take(n).collect() }
 pub fn is_dir(p: impl AsRef<Path>) -> bool { p.as_ref().is_dir() }
 pub fn quiet(c: &mut Command) -> &mut Command { #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); } c }

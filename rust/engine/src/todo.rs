@@ -1,6 +1,6 @@
 //! The board: your own to-do list, and what happens when a card is dropped in another column.
 //! It never approves anything. A drop that sends work out opens the card, and Approve stays a button there.
-use crate::{board::{parsed, BUSY}, clients::{list, yes}, core::Core, papers::word, store::{now, text}, sys::{b36, cut, dice, es, millis, write_json, Res}};
+use crate::{board::{parsed, BUSY}, clients::{list, yes}, core::Core, papers::word, store::{now, text}, sys::{b36, cut, dice, es, millis, write_json, Res, WORDS}};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::{Arc, Mutex}};
 
@@ -13,7 +13,7 @@ pub fn view(core: &Core) -> Value { match read(core) { Ok(l) => json!({ "list": 
 /// Does one thing. Gives back { ok } or { ok: false, error }.
 pub fn act(core: &Core, o: &Value) -> Value { let _one = ONE.lock().unwrap(); match go(core, o) { Ok(mut r) => { r["ok"] = json!(true); r } Err(e) => json!({ "ok": false, "error": cut(&e, 200) }) } }
 fn go(core: &Core, o: &Value) -> Res<Value> {
-    let words = || { let t = cut(word(&o["text"]).trim(), 4000); if t.is_empty() { Err("Say what to do".to_string()) } else { Ok(t) } }; let id = text(o, "id"); let find = |l: &[Value]| l.iter().position(|y| y["id"] == id).ok_or("That card is gone"); let new = || format!("todo-{}{}", b36(millis()), dice(3)); let nothing = Ok(json!({}));
+    let words = || { let t = cut(word(&o["text"]).trim(), WORDS); if t.is_empty() { Err("Say what to do".to_string()) } else { Ok(t) } }; let id = text(o, "id"); let find = |l: &[Value]| l.iter().position(|y| y["id"] == id).ok_or("That card is gone"); let new = || format!("todo-{}{}", b36(millis()), dice(3)); let nothing = Ok(json!({}));
     let project = || { let n = text(o, "project"); if n.is_empty() || core.list().iter().any(|p| p["name"] == n) { Ok(n.to_string()) } else { Err("No such project") } }; let flow = || if core.demo() { Err("Leave the demo first") } else { Ok(core.flow()) }; let done = |r: Res<String>| r.and_then(|s| if s.is_empty() { Ok(json!({})) } else { Err(s) });
     match text(o, "do") {
         "add" => { let t = words()?; let mut l = read(core)?; let id = new(); l.insert(0, json!({ "id": id, "text": t, "project": project()?, "at": now() })); save(core, l)?; Ok(json!({ "id": id })) }
@@ -31,7 +31,7 @@ fn go(core: &Core, o: &Value) -> Res<Value> {
         "back" => {
             if core.demo() { return Err("Leave the demo first".into()); } let r = core.runner(); let t = r.read(id)?; let stopped = t["stage"] == "stopped"; if !yes(&t["runner"]) || !(BUSY.contains(&text(&t, "stage")) || (stopped && !yes(&t["again"]))) { return Err("It isn’t being worked on any more".into()); } let mut l = read(core)?; if l.iter().any(|x| x["was"] == t["id"]) { return Err("It is on the list already".into()); }
             if !stopped && !r.stop(id) { return Err("It couldn’t be stopped. Try again in a moment".into()); } if stopped && yes(&t["cut"]) { r.save(&Arc::new(Mutex::new(t.clone())), json!({ "cut": false })); }
-            let mut w = vec![text(&t, "ask").to_string()]; w.extend(list(&t, "notes").iter().map(word)); let mut x = json!({ "id": new(), "text": cut(&w.join("\n"), 4000), "project": t["project"], "at": now(), "was": t["id"] }); if yes(&t["from"]) { x["from"] = t["from"].clone(); } l.insert(0, x); save(core, l)?; nothing
+            let mut w = vec![text(&t, "ask").to_string()]; w.extend(list(&t, "notes").iter().map(word)); let mut x = json!({ "id": new(), "text": cut(&w.join("\n"), WORDS), "project": t["project"], "at": now(), "was": t["id"] }); if yes(&t["from"]) { x["from"] = t["from"].clone(); } l.insert(0, x); save(core, l)?; nothing
         }
         "accepted" => done(flow()?.accepted(&json!({ "client": o["client"], "project": o["project"], "number": o["number"] }))), "finished" => done(flow()?.finished(&json!({ "client": o["client"], "project": o["project"] }))), "paid" => done(flow()?.paid(&json!({ "client": o["client"], "invoice": o["invoice"], "method": o["method"] }), "")),
         _ => Err("The board can’t do that".into()),
