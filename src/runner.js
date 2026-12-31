@@ -108,19 +108,38 @@ class Runner {
     const remote = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => '');
     fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: (remote ? 'Commit and push: ' : 'Commit: ') + t.title, kind: 'Code', project: t.project, detail: `${changes.length} file${changes.length === 1 ? '' : 's'} changed on its own branch. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${t.summary.slice(0, 260)}`, more: `${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
   }
+  // The commit or the push failed after your yes. The same approval comes back with the reason, and waits for a new press.
+  askAgain(t, a, reason, e) {
+    const d = path.join(this.root, 'approvals'), { answer, note, answeredAt, ...same } = a, first = a.first || { detail: a.detail || '', more: a.more || '' }, why = 'Not sent yet: ' + reason;
+    const said = String(e.full || e.message).replace(/\/\/[^\s/]+@/g, '//').slice(-4000); // without a name or password from a web address, this also shows on the phone
+    fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
+    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ ...same, first, yes: 'Try again', detail: `${why}. ${first.detail}`, more: `${why}. Git said:\n${said}\n\n${first.more}`, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: why });
+  }
+  // Nothing may be on top of the commit that wasn't sent, and the job's own branch must still end there.
+  async still(t, wd) { return (await git(wd, ['rev-parse', 'HEAD'])) === t.sent && (await git(wd, ['rev-parse', 'refs/heads/' + t.branch])) === t.sent; }
+  // Takes back a commit that wasn't sent and keeps its files, so QA and the next approval see all of the work.
+  async undo(t) { const wd = this.copy(t.id); if (!(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); await git(wd, ['reset', '-q', t.sent + '~1']); this.save(t, { sent: undefined }); }
   // Called after you answer on a card or on your phone.
   async answered(id) {
     let a; try { a = JSON.parse(fs.readFileSync(path.join(this.root, 'approvals', 'answered', id + '.json'), 'utf8')); } catch { return; } let t; try { t = this.read(id); } catch { return; } if (!t.runner || t.stage !== 'waiting') return;
     if (a.answer === 'no') return void this.save(t, { stage: 'stopped', step: 'You said no. The work is kept on your computer, nothing was pushed.' });
-    if (a.answer === 'change') { this.save(t, { notes: [...(t.notes || []), a.note], stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); return this.go(t, a.note); }
+    if (a.answer === 'change') { this.save(t, { notes: [...(t.notes || []), a.note], stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); if (t.sent) try { await this.undo(t); } catch (e) { return void this.save(t, { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); } return this.go(t, a.note); }
     const wd = this.copy(id);
     try {
-      const now = await this.changes(wd); if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
-      const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
-      this.save(t, { step: 'Committing' }); await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000);
-      const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return void this.save(t, { stage: 'done', step: 'Committed on ' + t.branch + '. This project has no online copy to push to.' });
-      this.save(t, { step: 'Pushing' }); await git(wd, ['push', '-u', 'origin', t.branch], 300000); const g = url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/);
-      this.save(t, { stage: 'done', step: 'Pushed to ' + t.branch, link: g ? `https://github.com/${g[1]}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' });
+      const now = await this.changes(wd);
+      if (t.sent) { if (now.length || !(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); } // committed last time, only the push is left
+      else {
+        if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
+        const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
+        this.save(t, { step: 'Committing' });
+        try { await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000); }
+        catch (e) { await git(wd, ['reset', '-q']).catch(() => {}); return this.askAgain(t, a, 'the commit failed', e); }
+      }
+      const url = await git(t.folder, ['remote', 'get-url', 'origin']).catch(() => ''); if (!url) return void this.save(t, { stage: 'done', sent: undefined, step: 'Committed on ' + t.branch + '. This project has no online copy to push to.' });
+      this.save(t, { step: 'Pushing', sent: t.sent || await git(wd, ['rev-parse', 'HEAD']) });
+      try { await git(wd, ['push', '-u', 'origin', t.branch], 300000); } catch (e) { return this.askAgain(t, a, 'the push failed', e); }
+      const g = url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/);
+      this.save(t, { stage: 'done', sent: undefined, step: 'Pushed to ' + t.branch, link: g ? `https://github.com/${g[1]}/compare/${encodeURIComponent(t.branch)}?expand=1` : '' });
       if (t.dir && this.orca) await this.orca.remove(wd); else await git(t.folder, ['worktree', 'remove', wd], 60000).catch(() => {});
     } catch (e) { this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }); }
   }

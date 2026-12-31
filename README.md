@@ -151,7 +151,7 @@ The microphone is only on from the moment you press the shortcut until you hang 
 1. **A separate copy.** Orca makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
-4. **Your yes.** Approve commits and pushes that branch only, never your main branch. Change it sends your note back. No pushes nothing and keeps the work.
+4. **Your yes.** Approve commits and pushes that branch only, never your main branch. Change it sends your note back. No pushes nothing and keeps the work. If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
 
 ## Safety
 

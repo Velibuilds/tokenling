@@ -19,7 +19,7 @@ function load(root) {
 // A folder you picked yourself, for when Orca isn't there to list your projects.
 function add(root, dir) { const l = load(root); if (l.some((p) => p.folders.some((f) => norm(f) === norm(dir)))) return; let id = path.basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; while (l.some((p) => p.id === id)) id += '-2'; fs.mkdirSync(path.dirname(file(root)), { recursive: true }); fs.writeFileSync(file(root), JSON.stringify([...l, { id, name: path.basename(dir), folders: [dir] }], null, 2)); }
 // Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
-const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim().split('\n').pop())) : ok(String(out).trimEnd()))));
+const git = (dir, args, ms = 15000) => new Promise((ok, no) => execFile('git', ['-c', 'safe.directory=' + dir.replace(/\\/g, '/'), '-C', dir, ...args], { timeout: ms, maxBuffer: 1 << 24, windowsHide: true }, (e, out, err) => (e ? no(Object.assign(new Error(String(err || e.message).trim().split('\n').pop()), { full: String(err || e.message).trim() })) : ok(String(out).trimEnd()))));
 async function info(dir) {
   if (!isDir(dir)) return { dir, name: path.basename(dir.replace(/\\/g, '/')), missing: true };
   const o = { dir, name: path.basename(dir) };
