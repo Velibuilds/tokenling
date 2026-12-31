@@ -21,7 +21,7 @@ class Call {
     this.win.loadURL('tokenling://voice/index.html').catch((e) => this.stop('Couldn’t start the call: ' + e.message.slice(0, 80)));
   }
   to(o) { if (this.win && !this.win.isDestroyed()) this.win.webContents.send('voice', o); }
-  listen(status) { clearTimeout(this.quiet); this.phase = ''; this.to({ do: 'listen' }); this.set('live', status || 'Listening. Just talk'); this.quiet = setTimeout(() => this.stop('Hung up, it was quiet'), QUIET); }
+  listen(status) { clearTimeout(this.quiet); const t = this.waiting && this.waiting.shift(); if (t) { this.turn++; this.phase = 'speaking'; this.to({ do: 'pause' }); this.set('live', 'A channel answered'); return void this.to({ do: 'speak', text: t }); } this.phase = ''; this.to({ do: 'listen' }); this.set('live', status || 'Listening. Just talk'); this.quiet = setTimeout(() => this.stop('Hung up, it was quiet'), QUIET); }
   async got(o) {
     if (o.kind === 'open') { this.open = true; if (this.state === 'dialing') this.to({ do: 'start', lang: this.lang }); return; } if (this.state === 'idle') return; const busy = this.phase === 'thinking' || this.phase === 'speaking';
     if (o.kind === 'loading') { if (this.phase !== 'hearing') { clearTimeout(this.quiet); this.set('live', `Listening. Speech model loading: ${o.n}%`); } } else if (o.kind === 'loaded') { if (!this.phase) this.listen(); else if (this.phase === 'caught') this.set('live', 'Thinking...'); }
@@ -29,10 +29,12 @@ class Call {
     else if (o.kind === 'hearing') { this.phase = 'hearing'; clearTimeout(this.quiet); this.set('live', 'Hearing you...'); } else if (o.kind === 'caught') { this.phase = 'caught'; this.set('live', 'Thinking...'); } else if (o.kind === 'error') { this.stop(String(o.text).slice(0, 160)); this.end(); }
     else if (o.kind === 'heard') { clearTimeout(this.quiet); const n = ++this.turn; this.phase = 'thinking'; this.set('live', 'Thinking...'); this.to({ do: 'pause' }); const r = await this.send(String(o.text).slice(0, 4000)); if (n !== this.turn || this.state !== 'live') return; if (r) { this.phase = 'speaking'; this.set('live', 'Speaking'); this.to({ do: 'speak', text: r }); } else this.listen(); }
   }
+  // Something to say that nobody asked for just now. It waits until you and the answer are finished.
+  news(text) { this.waiting = [...(this.waiting || []), text].slice(-3); if (this.phase === '' && this.state === 'live') this.listen(); }
   language() { this.lang = LANGS[(LANGS.indexOf(this.lang) + 1) % LANGS.length]; this.to({ do: 'lang', lang: this.lang }); return this.lang; }
   // The shortcut: start talking, cut a long answer short, or hang up.
   press() { if (this.state === 'idle') this.start(); else if (this.phase === 'speaking') this.to({ do: 'skip' }); else this.stop(); }
-  stop(status) { clearTimeout(this.quiet); this.turn++; this.phase = ''; this.to({ do: 'stop' }); clearTimeout(this.cool); this.cool = setTimeout(() => this.end(), WARM); this.set('idle', status || 'Call ended'); }
+  stop(status) { clearTimeout(this.quiet); this.turn++; this.phase = ''; this.waiting = []; this.to({ do: 'stop' }); clearTimeout(this.cool); this.cool = setTimeout(() => this.end(), WARM); this.set('idle', status || 'Call ended'); }
   end() { clearTimeout(this.cool); const w = this.win; this.win = null; this.open = false; if (w && !w.isDestroyed()) w.destroy(); }
 }
 module.exports = { Call };

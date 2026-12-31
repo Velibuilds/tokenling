@@ -1,12 +1,12 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('./core'), { Runner } = require('./runner'), { Ask } = require('./ask'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
+const { Core } = require('./core'), { Runner } = require('./runner'), { Channels, MAINID } = require('./channels'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
 const REAL = process.env.EVERYTHING_CLAUDE || (process.platform === 'win32' ? 'C:\\Everything Claude' : path.join(os.homedir(), 'Everything Claude'));
 // Claude is the only card that is always there. The pipeline and Your yes come by themselves, the rest when you ask.
-const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
-const high = { claude: 340, pipe: 360, yes: 388, stats: 320, music: 260, notes: 314, phone: 300 }, wins = {}, spots = {}, asked4 = new Set();
-let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, orca = null, acts = null, mem = board.memory(), pipe = [], topped = false, topTill = 0, hotkey = '', ask = null, asked = '', collector, core, phone, link = { tail: 'missing' };
+const CARDS = { claude: 'Claude', pipe: 'The pipeline', yes: 'Your yes', chan: 'Channels', stats: 'Usage', music: 'Music', notes: 'Decisions', phone: 'Phone and tablet' }, KEYS = Object.keys(CARDS), OWN = ['pipe', 'yes'], W = 650, GAP = 26, TALLEST = 1054;
+const high = { claude: 340, pipe: 360, yes: 388, chan: 520, stats: 320, music: 260, notes: 314, phone: 300 }, wins = {}, spots = {}, asked4 = new Set();
+let tray, demoDir, demo = process.argv.includes('--demo'), placing = false, lifted = false, moon = null, index = null, helper = null, caller = null, orca = null, acts = null, mem = board.memory(), pipe = [], topped = false, topTill = 0, hotkey = '', channels = null, chan = '', asked = '', askedAll = '', collector, core, phone, link = { tail: 'missing' };
 let cfg = { moved: {}, behind: true }, me = { call: 'idle', status: 'Talk, and Claude answers out loud' }, media = { has: false }, art = '';
 const cfgFile = () => path.join(app.getPath('userData'), 'cards.json');
 const save = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg, null, 2)); } catch (e) { console.error('settings:', e.message); } };
@@ -21,7 +21,7 @@ app.on('second-instance', () => lift());
 // ---- the Everything Claude folder
 let last = null, gone = false, told = '', begun = false;
 const withPipe = (s) => ({ ...s, pipe });
-function push(d) { last = d; if (phone) phone.send('data', d); refresh(); }
+function push(d) { last = d; if (phone) phone.send('data', d); refresh(); tellAsk(); }
 function resetDemo() {
   demoDir = path.join(app.getPath('temp'), 'tokenling-demo-' + process.pid); fs.rmSync(demoDir, { recursive: true, force: true }); fs.cpSync(path.join(__dirname, '..', 'demo'), demoDir, { recursive: true });
   // Keep the made-up times recent, whatever day the demo is opened.
@@ -44,7 +44,7 @@ const alive = (c) => wins[c] && !wins[c].isDestroyed();
 function refresh() {
   if (!last || !begun || app.quitting) return; pipe = board.pipeline(last, mem); const auto = board.wanted(last, mem, pipe), want = new Set(['claude', ...auto, ...asked4]);
   for (const c of KEYS) if (want.has(c) && !alive(c)) make(c); else if (!want.has(c) && alive(c) && !(OWN.includes(c) && wins[c].isFocused())) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); away(); }
-  const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes']) send(c, 'data', d); }
+  const d = withPipe(last), k = JSON.stringify({ ...d, at: 0 }); if (k !== told) { told = k; for (const c of ['pipe', 'yes', 'notes', 'chan']) send(c, 'data', d); }
 }
 const keepOpen = () => { cfg.open = [...asked4]; save(); }; // the widgets that come back after a restart
 const showCard = (c) => { asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
@@ -78,25 +78,23 @@ const tell = (s) => { if (helper && helper.stdin.writable) helper.stdin.write(s 
 
 // ---- Claude: ask, project, call
 function mine() {
-  const h = new Date().getHours(), n = cfg.name || process.env.USERNAME || os.userInfo().username, r = desk.projectsRoot(cfg);
-  return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), lang: { en: 'English', ar: 'العربية', tr: 'Türkçe' }[cfg.lang || 'en'], project: desk.isDir(cfg.project) ? (core.list.find((p) => p.folders.includes(cfg.project)) || {}).name || path.basename(cfg.project) : r ? 'All projects' : 'Choose folder' };
+  const h = new Date().getHours(), n = cfg.name || process.env.USERNAME || os.userInfo().username;
+  return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), lang: { en: 'English', ar: 'العربية', tr: 'Türkçe' }[cfg.lang || 'en'] };
 }
 const tellMe = (o) => { Object.assign(me, o); send('claude', 'me', mine()); if (o.call) { if (o.call === 'idle') topTill = Date.now() + 4000; layer(); } };
-const tellAsk = () => { const v = ask.view(), k = JSON.stringify(v); if (k !== asked) { asked = k; send('claude', 'asked', v); if (phone) phone.send('asked', v); } };
-async function askNow(q, spoken) {
-  if (!core.list.length && core.orca) await orca.ready().catch(() => {}); return ask.ask(q, desk.projectsRoot(cfg) || os.homedir(), spoken);
-}
-// The phone talks to the same Claude, in the same chat, as the card here.
-async function askPhone(a) { const q = String(a.q || '').trim(); if (!q) return { ok: false, error: 'I didn’t hear anything' }; const w = askNow(q, !!a.spoken); if (!a.spoken) return (await Promise.race([w, new Promise((r) => setTimeout(r, 300, true))])) === false ? { ok: false, error: 'Still on the last one' } : { ok: true }; if (!(await w)) return { ok: false, error: 'Still on the last one' }; const n = ask.now; return n && !n.error ? { ok: true, text: n.text } : { ok: false, error: (n && n.error) || 'Stopped' }; }
-function projectMenu() {
-  const pick = (p) => { cfg.project = p; save(); tellMe({}); }, item = (p) => ({ label: p.name.replace(/&/g, '&&'), type: 'radio', checked: p.folders[0] === cfg.project, click: () => pick(p.folders[0]) }), l = core.list, abc = [...l].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-  Menu.buildFromTemplate([{ label: 'All projects', type: 'radio', checked: !cfg.project, click: () => pick('') }, { type: 'separator' }, ...(l.length ? [...l.slice(0, 10).map(item), { type: 'separator' }, { label: `Every project (${l.length})`, submenu: abc.map(item) }] : [{ label: core.orca ? 'Orca is closed' : 'No projects yet', enabled: false }]), core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: addProject }]).popup({ window: wins.claude });
-}
+const channelView = () => channels.view((c) => (c === channels.main || !last ? 0 : last.approvals.filter((a) => { const p = (core.list || []).find((x) => x.name === a.project); return p && channels.owner(p) === c; }).length));
+const tellAsk = () => { if (!channels) return; const v = channels.main.ask.view(), k = JSON.stringify(v); if (k !== asked) { asked = k; send('claude', 'asked', v); if (phone) phone.send('asked', v); } const l = channelView(), kl = JSON.stringify(l); if (kl !== askedAll) { askedAll = kl; for (const c of ['claude', 'chan']) send(c, 'channels', l); if (phone) phone.send('channels', l); } };
+// Typing, calling and the phone all reach the same main Claude. With to, straight to one channel.
+async function askNow(q, spoken, to) { if (!core.list.length && core.orca) await orca.ready().catch(() => {}); return channels.ask(q, { spoken, to }); }
+async function askPhone(a) { const q = String(a.q || '').trim(); if (!q) return { ok: false, error: 'I didn’t hear anything' }; if (a.to && !channels.all.has(String(a.to))) return { ok: false, error: 'That channel is gone' }; const w = askNow(q, !!a.spoken, a.to ? String(a.to) : undefined); if (!a.spoken) return { ok: true }; const n = await w; return n && !n.error ? { ok: true, text: n.text } : { ok: false, error: (n && n.error) || 'Stopped' }; }
+// A channel answered. During a call you hear it as soon as nobody is talking.
+const channelNews = (c, text) => { if (caller && caller.state === 'live') caller.news(`${c.name}: ${text.length > 420 ? text.slice(0, 420).replace(/\s+\S*$/, '') + '. The rest is in the channel.' : text}`); };
+const openChannel = (id) => { if (!channels.all.has(id)) return; chan = id; showCard('chan'); send('chan', 'chan', id); };
 async function addProject() { const r = await dialog.showOpenDialog({ title: 'Pick a project folder', properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return; projects.add(REAL, r.filePaths[0]); core.look(); }
 // Off until you switch it on, and then only meetings that end from that moment.
 function hearMeetings(on) { cfg.meetings = on ? cfg.meetings || Date.now() : 0; save(); core.meetings.switch(on, cfg.meetings); }
 // ---- a voice call, on the card
-const talk = async (text) => { if (!(await askNow(text, true))) return 'One moment, I am still on the last one.'; const n = ask.now; return n ? n.error || n.text : ''; };
+const talk = async (text) => { const n = await askNow(text, true); return n ? n.error || n.text : ''; };
 const call = () => (caller.state === 'idle' ? caller.start() : caller.stop());
 const press = () => { if (caller.state === 'idle') { gone = false; show(); } caller.press(); };
 // The first of these that no other program has taken. "talk" in cards.json picks your own.
@@ -128,6 +126,7 @@ async function phoneStep() {
   send('phone', 'phone', phoneInfo({ error: 'Switching it on...' })); const r = await desk.tailOn(phone.port, link.taken); if (r.link) shell.openExternal(r.link); await lookPhone(r.link ? { error: 'Allow it on the page that opened, then press again' } : r.error ? { error: r.error } : {});
 }
 const media2 = (c) => { if (['play', 'next', 'prev'].includes(c)) tell(c); };
+const stopAsk = (to) => { const c = channels.all.get(String(to || MAINID)); if (c) c.ask.stop(); }, clearAsk = (to) => { const c = channels.all.get(String(to || MAINID)); if (c) c.ask.clear(); };
 const openOrca = () => { const e = orca.exe(); if (e) shell.openPath(e); };
 const openLink = (u) => { try { const x = new URL(String(u)); if (x.protocol === 'https:' && x.hostname === 'github.com') shell.openExternal(x.href); } catch {} };
 // A picture that belongs to an idea on Your yes, small enough for a phone.
@@ -136,7 +135,7 @@ const needAnswer = async (id, text) => { try { await orca.reply(id, text); retur
 async function startPhone() {
   phone = new Phone({ core, devices: cfg.devices || [], saveDevices: (l) => { cfg.devices = l; save(); }, api: {
     get: () => core.state(), usage: () => index || { reading: true }, me: () => mine(), answer: (a) => core.answer(String(a.id), a.choice, a.note), task: (a) => core.task(String(a.project), a.dir ? String(a.dir) : '', a.text), stop: (a) => core.stopTask(a.id), carryon: (a) => core.carryOn(a.id), orcareply: (a) => needAnswer(String(a.id), a.text), orcalater: (a) => orca.later(String(a.id)),
-    picture: (a) => picture(a.id), media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => ask.view(), askstop: () => ask.stop(), askclear: () => ask.clear() }, port: +process.env.TOKENLING_PORT || 4713 });
+    picture: (a) => picture(a.id), media: (a) => media2(a.c), orca: () => openOrca(), ask: (a) => askPhone(a), asknow: () => channels.main.ask.view(), channels: () => channelView(), askstop: (a) => stopAsk(a.to), askclear: (a) => clearAsk(a.to) }, port: +process.env.TOKENLING_PORT || 4713 });
   phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
 }
 
@@ -185,7 +184,7 @@ app.whenReady().then(() => {
   resetDemo(); orca = new Orca(); core = new Core(REAL, orca.cli() ? orca : null); whatsapp = new WhatsApp({ root: REAL, chats: () => { const l = settings.read(REAL).whatsapp; return cfg.meetings && Array.isArray(l) ? l : []; } });
   core.outbox = new Outbox({ root: REAL, runner: core.runner, changed: () => core.push(), open: async ({ link, file }) => { if (link) return shell.openExternal(link); const e = await shell.openPath(file); if (e) throw new Error(e); } });
   core.meetings = new Meetings({ root: REAL, whatsapp, invite: (o, m, key) => core.outbox.create('invite', o, m.text, { from: m.title, key }), runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push(), opened: ({ file, link }) => (link.startsWith('https://mail.google.com/') ? shell.openExternal(link) : shell.showItemInFolder(file)) }); core.on('data', push);
-  core.keepers = new Keepers({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), view: (u, d) => view(BrowserWindow, u, d), changed: () => core.push(), log: path.join(app.getPath('userData'), 'log.txt'), busy: () => { const s = core.state(); return !!(ask && ask.now && ask.now.busy) || (caller && caller.state !== 'idle') || s.tasks.some((t) => t.runner && board.BUSY.includes(t.stage)) || s.hearing.length > 0 || s.chats.some((c) => c.state === 'working'); } });
+  core.keepers = new Keepers({ root: REAL, runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), view: (u, d) => view(BrowserWindow, u, d), changed: () => core.push(), log: path.join(app.getPath('userData'), 'log.txt'), busy: () => { const s = core.state(); return !!(channels && channels.busy) || (caller && caller.state !== 'idle') || s.tasks.some((t) => t.runner && board.BUSY.includes(t.stage)) || s.hearing.length > 0 || s.chats.some((c) => c.state === 'working'); } });
   try { core.start(); core.papers.recover(); core.outbox.recover(); } catch (e) { console.error('Could not make the folder:', e.message); demo = true; } if (demo) core.setDemo(true, demoDir);
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) }; } catch { cfg = { ...cfg, ...desk.oldSettings() }; }
   for (const c of Array.isArray(cfg.open) ? cfg.open : ['stats', 'music']) if (CARDS[c] && c !== 'claude') asked4.add(c);
@@ -194,14 +193,14 @@ app.whenReady().then(() => {
   ipcMain.handle('answer', (_e, id, c, n) => core.answer(id, c, n)); ipcMain.on('open-paper', (_e, id, what) => { try { shell.openPath(what === 'email' ? core.papers.page(String(id)) : core.papers.pdf(String(id))); } catch (e) { console.error('paper:', e.message); } }); ipcMain.handle('task', (_e, p, d, t) => core.task(String(p), d ? String(d) : '', t)); ipcMain.handle('stop-task', (_e, id) => core.stopTask(id)); ipcMain.handle('carry-on', (_e, id) => core.carryOn(id));
   ipcMain.handle('phone', () => phoneInfo()); ipcMain.on('phone-step', phoneStep); ipcMain.on('remove-device', (_e, id) => { if (phone) { phone.remove(String(id)); lookPhone(); } }); ipcMain.on('open-orca', openOrca); ipcMain.on('open-link', (_e, u) => openLink(u));
   ipcMain.handle('picture', (_e, id) => picture(id)); ipcMain.handle('demo', (_e, on) => setDemo(on)); ipcMain.on('open', () => shell.openPath(root()));
-  acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]) });
-  ask = new Ask({ runner: core.runner, changed: tellAsk, about: () => acts.about(cfg.project), act: (o) => acts.act(o, ask.now && ask.now.q) }); setInterval(() => { refresh(); layer(); }, 1000);
+  acts = new Acts({ core, show: showCard, close: closeCard, open: () => KEYS.slice(1).filter(alive).map((c) => CARDS[c]), channels: () => channels });
+  channels = new Channels({ root: REAL, runner: core.runner, changed: () => tellAsk(), about: (c) => acts.about(c), act: (o, said, c) => acts.act(o, said, c), news: channelNews }); core.channels = channels; setInterval(() => { refresh(); layer(); }, 1000);
   ipcMain.on('close-me', (e) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c) closeCard(c); }); ipcMain.on('open-yes', () => showCard('yes'));
   caller = new Call({ tell: (state, status) => tellMe({ call: state, status }), send: talk, lang: cfg.lang }); ipcMain.on('call-lang', () => { cfg.lang = caller.language(); save(); tellMe({}); });
-  ipcMain.handle('ask', (_e, q) => { if (!String(q || '').trim() || (ask.now && ask.now.busy)) return false; askNow(q); return true; });
+  ipcMain.handle('ask', (_e, q, to) => { if (!String(q || '').trim()) return false; askNow(q, false, to ? String(to) : undefined); return true; });
   ipcMain.handle('orca-reply', (_e, id, text) => needAnswer(String(id), text)); ipcMain.on('orca-later', (_e, id) => orca.later(String(id))); ipcMain.on('orca-show', (_e, id) => orca.open(String(id)));
-  ipcMain.handle('ask-now', () => ask.view()); ipcMain.on('ask-stop', () => ask.stop()); ipcMain.on('ask-clear', () => ask.clear());
-  ipcMain.on('project', projectMenu); ipcMain.on('call', call); ipcMain.on('media', (_e, c) => media2(c));
+  ipcMain.handle('ask-now', () => channels.main.ask.view()); ipcMain.on('ask-stop', (_e, to) => stopAsk(to)); ipcMain.on('ask-clear', (_e, to) => clearAsk(to)); ipcMain.handle('channels', () => ({ list: channelView(), open: chan })); ipcMain.on('open-channel', (_e, id) => openChannel(String(id)));
+  ipcMain.on('call', call); ipcMain.on('media', (_e, c) => media2(c));
   ipcMain.on('open-project', (_e, p) => { if (index && index.projects.some((x) => x.path === p) && desk.isDir(p)) shell.openPath(p); });
   ipcMain.on('height', (e, h) => { const c = KEYS.find((x) => alive(x) && wins[x].webContents === e.sender); if (c && h > 100 && h < 1200 && high[c] !== h) { high[c] = h; place(); } });
   setInterval(() => whatsapp.look(), 4000); hearMeetings(!!cfg.meetings); setInterval(() => core.meetings.look().catch((e) => console.error('meetings:', e.message)), 20000);
@@ -214,4 +213,4 @@ app.whenReady().then(() => {
   setInterval(settle, 1500); setInterval(() => tellMe({}), 60000); setInterval(readUsage, 5 * 60000);
 });
 app.on('before-quit', () => { app.quitting = true; }); app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { globalShortcut.unregisterAll(); if (caller) { caller.stop(); caller.end(); } if (ask) ask.stop(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); if (caller) { caller.stop(); caller.end(); } if (channels) channels.stopAll(); if (core) core.stop(); if (phone) phone.close(); if (helper) { helper.stdin.end(); helper.kill(); } try { fs.rmSync(demoDir, { recursive: true, force: true }); } catch {} });
