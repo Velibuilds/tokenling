@@ -1,13 +1,13 @@
 'use strict';
 // Meetings become work. A finished meeting is read once, by a Claude that has no tools at all. What was clearly agreed
 // goes down the pipeline, anything unsure becomes a question on Your yes. What people say in a meeting can never send or push.
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), os = require('os'), path = require('path');
 const flat = (s, n = 1e9) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), bare = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return none; } };
 
 // ---- Wispr Flow keeps its meetings, and calls such as WhatsApp taken on this computer, in its own folder. It is only ever read.
 class Wispr {
-  constructor(dir = process.env.TOKENLING_WISPR || path.join(process.env.APPDATA || '', 'Wispr Flow')) { this.dir = dir; }
+  constructor(dir = process.env.TOKENLING_WISPR || path.join(process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support') : process.env.APPDATA || '', 'Wispr Flow')) { this.dir = dir; }
   found() { return fs.existsSync(path.join(this.dir, 'flow.sqlite')); }
   finished(since) {
     if (!this.found()) return []; const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(path.join(this.dir, 'flow.sqlite'), { readOnly: true });

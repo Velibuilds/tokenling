@@ -23,3 +23,6 @@ Thumbs.db
 /cards.json
 /HANDOVER.md
 *.pdf
+
+# Pictures from the Mac check
+/shots/

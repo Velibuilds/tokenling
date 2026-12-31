@@ -32,7 +32,7 @@ async function start(l) {
   try {
     const m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); if (off()) return m.getTracks().forEach((t) => t.stop());
     mic = m; const c = ctx = new AudioContext({ sampleRate: RATE }); await c.audioWorklet.addModule('mic.js'); if (off()) return; const node = new AudioWorkletNode(c, 'mic'); node.port.onmessage = (e) => { if (mine === run) chunk(e.data); }; c.createMediaStreamSource(m).connect(node); reset(); say({ kind: 'ready' });
-  } catch (e) { return off() ? null : say({ kind: 'error', text: e.name === 'NotFoundError' ? 'No microphone found' : e.name === 'NotAllowedError' ? 'Windows didn’t allow the microphone' : 'The microphone didn’t start: ' + e.message }); }
+  } catch (e) { return off() ? null : say({ kind: 'error', text: e.name === 'NotFoundError' ? 'No microphone found' : e.name === 'NotAllowedError' ? 'The microphone isn’t allowed. Check your privacy settings' : 'The microphone didn’t start: ' + e.message }); }
   if (ears) return; loading = loading || load(); // what you say meanwhile is kept and understood once this is done
   try { ears = await loading; if (!off()) say({ kind: 'loaded' }); } catch (e) { loading = null; if (!off()) say({ kind: 'error', text: 'Couldn’t load the speech model: ' + e.message.slice(0, 120) }); }
 }

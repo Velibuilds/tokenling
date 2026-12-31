@@ -1,4 +1,5 @@
 'use strict';
+const mac = require('./mac'), { MAC } = mac; mac.programs(); // before anything looks for a program
 const { app, BrowserWindow, nativeTheme, ipcMain, Tray, Menu, globalShortcut, nativeImage, shell, screen, dialog } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { Core } = require('./core'), { Runner } = require('./runner'), { Channels, MAINID } = require('./channels'), { Acts } = require('./acts'), board = require('./board'), { Orca } = require('./orca'), { Call } = require('./call'), { Meetings } = require('./meetings'), { Papers } = require('./papers'), { Flow } = require('./flow'), { Outbox } = require('./outbox'), { WhatsApp } = require('./whatsapp'), settings = require('./settings'), looks = require('./looks'), agents = require('./agents'), projects = require('./projects'), { Keepers } = require('./keepers'), { view } = require('./view'), { Phone } = require('./server'), desk = require('./desktop'), { Collector } = require('./usage/collector');
@@ -58,13 +59,13 @@ function setLook(l) {
 function pickLook() {
   if (picker) { picker.show(); return picker.focus(); } const a = home().workArea, width = Math.min(960, a.width), height = Math.min(910, a.height);
   const w = picker = new BrowserWindow({ width, height, x: a.x + ((a.width - width) >> 1), y: a.y + ((a.height - height) >> 1), minWidth: 420, minHeight: 420, show: false, title: 'Pick a look', backgroundColor: '#1d1a17', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => w.show()); w.on('closed', () => { picker = null; }); w.loadFile(path.join(__dirname, 'pick.html')).catch((e) => console.error('looks:', e.message));
+  if (!MAC) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => w.show()); w.on('closed', () => { picker = null; }); w.loadFile(path.join(__dirname, 'pick.html')).catch((e) => console.error('looks:', e.message));
 }
 const showCard = (c) => { if (c === 'wall') return openWall(); asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
 function openWall() {
   if (wall) { if (wall.isMinimized()) wall.restore(); wall.show(); return wall.focus(); } const b = cfg.wall || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1360, a.width), height = Math.min(b.height || 840, a.height);
-  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', ...(looks.frost(look) ? { backgroundColor: '#00000000', backgroundMaterial: 'acrylic' } : { backgroundColor: { pixel: '#1d1a17', glass: '#1a2632', liquid: '#dfe9f5', paper: '#fffefa' }[look] }), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html'), { query: dress() }).catch((e) => console.error('board:', e.message));
+  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', ...(looks.frost(look) ? looks.glass() : { backgroundColor: { pixel: '#1d1a17', glass: '#1a2632', liquid: '#dfe9f5', paper: '#fffefa' }[look] }), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  if (!MAC) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html'), { query: dress() }).catch((e) => console.error('board:', e.message));
 }
 function closeCard(c) { if (c === 'wall') return wall && wall.close(); if (c === 'all') return ['wall', ...KEYS.slice(1)].forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
 // Claude sits top left. A widget takes the first free place: right of it, below it, then the other screen, and keeps its column.
@@ -81,22 +82,26 @@ function place() {
 }
 const visible = () => KEYS.some((c) => alive(c) && wins[c].isVisible());
 const show = () => each((w) => w.showInactive());
-function lift() { lifted = true; gone = false; mem.closed = {}; refresh(); place(); show(); each((w) => w.moveTop()); if (alive('claude')) wins.claude.focus(); }
+function lift() { lifted = true; gone = false; mem.closed = {}; refresh(); place(); if (MAC) settle(); show(); each((w) => w.moveTop()); if (alive('claude')) wins.claude.focus(); }
 const toggle = () => (visible() && (lifted || !cfg.behind) ? (lifted = false, gone = true, each((w) => w.hide())) : lift());
 // While you talk, the cards are in front of your work without taking the keyboard. Afterwards they go back behind it.
 const upNow = () => (caller && caller.state !== 'idle') || Date.now() < topTill;
-function layer() { const up = upNow() && !gone; if (up !== topped) { topped = up; each((w) => w.setAlwaysOnTop(up)); if (!up) settle(); } }
+function layer() { const up = upNow() && !gone; if (up !== topped) { topped = up; if (MAC) return settle(); each((w) => w.setAlwaysOnTop(up)); if (!up) settle(); } }
 const away = () => setTimeout(() => { if (!BrowserWindow.getFocusedWindow()) { lifted = false; settle(); } }, 120);
 const handleOf = (w) => { const b = w.getNativeWindowHandle(); return String(b.length >= 8 ? b.readBigUInt64LE() : b.readUInt32LE()); };
+// On a Mac a card sits one level under normal windows, so it stays above the wallpaper and behind your work.
+const levels = new WeakMap(), rest = () => each((w) => { const l = topped ? 'top' : cfg.behind && !lifted ? 'low' : 'off'; if (levels.get(w) === l) return; levels.set(w, l); if (l === 'top') w.setAlwaysOnTop(true, 'floating'); else if (l === 'low') w.setAlwaysOnTop(true, 'normal', -1); else w.setAlwaysOnTop(false); });
 function settle() {
+  if (MAC) return rest();
   if (!helper || !cfg.behind || topped || lifted || BrowserWindow.getFocusedWindow()) return;
   const l = []; each((w) => { if (w.isVisible()) l.push(handleOf(w)); }); if (l.length) tell('settle ' + l.join(','));
 }
 const tell = (s) => { if (helper && helper.stdin.writable) helper.stdin.write(s + '\n'); };
 
 // ---- Claude: ask, project, call
+const myName = mac.name();
 function mine() {
-  const h = new Date().getHours(), n = cfg.name || process.env.USERNAME || os.userInfo().username;
+  const h = new Date().getHours(), n = cfg.name || process.env.USERNAME || myName || os.userInfo().username;
   return { ...me, greeting: h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening', name: n.charAt(0).toUpperCase() + n.slice(1), lang: { en: 'English', ar: 'العربية', tr: 'Türkçe' }[cfg.lang || 'en'] };
 }
 const tellMe = (o) => { Object.assign(me, o); send('claude', 'me', mine()); if (o.call) { if (o.call === 'idle') topTill = Date.now() + 4000; layer(); } };
@@ -119,18 +124,20 @@ const talk = async (text) => { const n = await askNow(text, true); return n ? n.
 const call = () => (caller.state === 'idle' ? caller.start() : caller.stop());
 const press = () => { if (caller.state === 'idle') { gone = false; show(); } caller.press(); };
 // The first of these that no other program has taken. "talk" in cards.json picks your own.
-function takeKey() { for (const k of [cfg.talk, 'Control+Alt+Space', 'Control+Alt+T', 'Control+Alt+C']) try { if (k && globalShortcut.register(k, press)) { hotkey = k.replace('Control', 'Ctrl'); break; } } catch {} me.status = hotkey ? hotkey + ', then just talk' : 'Talk, and Claude answers out loud'; }
+const keys = (k) => k.replace('Control', 'Ctrl').replace('Alt', MAC ? 'Option' : 'Alt');
+function takeKey() { for (const k of [cfg.talk, MAC ? 'Control+Alt+V' : 'Control+Alt+Space', 'Control+Alt+T', 'Control+Alt+C']) try { if (k && globalShortcut.register(k, press)) { hotkey = keys(k); break; } } catch {} me.status = hotkey ? hotkey + ', then just talk' : 'Talk, and Claude answers out loud'; }
 function pixelArt(b64) { // a cover as 17 x 17 big pixels
   try { const i = nativeImage.createFromBuffer(Buffer.from(b64, 'base64')), s = i.getSize(), n = Math.min(s.width, s.height); if (!n) return ''; return i.crop({ x: (s.width - n) >> 1, y: (s.height - n) >> 1, width: n, height: n }).resize({ width: 17, height: 17, quality: 'best' }).toDataURL(); } catch { return ''; }
 }
 const tellMedia = () => { send('music', 'media', { ...media, art }); if (phone) phone.send('media', { ...media, art }); };
 function startHelper() {
-  helper = desk.run('desk', [], (o) => {
+  const heard = (o) => {
     if (o.kind === 'media') { media = o; tellMedia(); }
     else if (o.kind === 'art') { art = o.data ? pixelArt(o.data) : ''; tellMedia(); }
     else if (o.kind === 'moon') { moon = process.platform === 'win32' ? screen.screenToDipPoint({ x: o.x, y: o.y }) : { x: o.x, y: o.y }; place(); }
     else if (o.kind === 'log') console.error('helper:', o.text);
-  }, () => { helper = null; });
+  };
+  helper = MAC ? mac.music(heard, () => !!alive('music')) : desk.run('desk', [], heard, () => { helper = null; });
 }
 
 // ---- Tokenling: usage read from the Claude Code chats on this computer
@@ -148,7 +155,7 @@ async function phoneStep() {
 }
 const media2 = (c) => { if (['play', 'next', 'prev'].includes(c)) tell(c); };
 const stopAsk = (to) => { const c = channels.all.get(String(to || MAINID)); if (c) c.ask.stop(); }, clearAsk = (to) => { const c = channels.all.get(String(to || MAINID)); if (c) c.ask.clear(); };
-const openOrca = () => { const e = orca.exe(); if (e) shell.openPath(e); };
+const openOrca = () => orca.front();
 const openLink = (u) => { try { const x = new URL(String(u)); if (x.protocol === 'https:' && x.hostname === 'github.com') shell.openExternal(x.href); } catch {} };
 // A picture that belongs to an idea on Your yes, small enough for a phone.
 const picture = (id) => { try { const i = nativeImage.createFromPath(core.keepers.picture(String(id))), s = i.getSize(); return 'data:image/jpeg;base64,' + i.crop({ x: 0, y: 0, width: s.width, height: Math.min(s.height, Math.round(s.width * 1.6)) }).resize({ width: Math.min(s.width, 640), quality: 'best' }).toJPEG(80).toString('base64'); } catch { return ''; } };
@@ -168,7 +175,7 @@ function setup() {
   lookApps(); whatsapp.look(true); const now = agents.chosen(REAL), s = settings.read(REAL), cals = core.outbox.calendars(), picked = Array.isArray(s.whatsapp) ? s.whatsapp : [], names = [...new Set([...picked, ...whatsapp.names])].sort((a, b) => a.localeCompare(b)), more = connected.filter((n) => /calendar/i.test(n) && !Object.values(cals).includes(n));
   return [{ label: 'Look', submenu: [...Object.entries(looks.LOOKS).map(([id, [name]]) => ({ label: name, type: 'radio', checked: look === id, click: () => setLook(id) })), { type: 'separator' }, { label: 'See them side by side', click: pickLook }] }, { label: 'The AI that does the work', submenu: [...Object.entries(agents.AGENTS).map(([id, name]) => { const there = agents.there(id); return { label: name + (there ? '' : ' (not installed)'), type: 'radio', enabled: there, checked: now.id === id, click: () => set({ agent: id }) }; }), ...(now.id === 'own' ? [{ label: now.name, type: 'radio', checked: true }] : [])] },
     { label: 'Calendar for invites', submenu: [...Object.keys(cals).map((n) => ({ label: n, type: 'checkbox', checked: true, click: () => { const l = { ...cals }; delete l[n]; set({ calendars: l }); } })), ...more.map((n) => ({ label: n.replace(/^claude\.ai /, ''), type: 'checkbox', checked: false, click: () => set({ calendars: { ...cals, [n.replace(/^claude\.ai /, '')]: n } }) })), ...(Object.keys(cals).length || more.length ? [] : [{ label: 'None connected to your Claude. Invites open in your calendar app', enabled: false }])] },
-    { label: 'WhatsApp chats to read', submenu: names.length ? names.map((n) => ({ label: n.replace(/&/g, '&&'), type: 'checkbox', checked: picked.includes(n), click: () => set({ whatsapp: picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n] }) })) : [{ label: whatsapp.found() ? 'A chat shows up here after it sends you a notification' : 'Windows notifications weren’t found', enabled: false }] },
+    { label: 'WhatsApp chats to read', submenu: names.length ? names.map((n) => ({ label: n.replace(/&/g, '&&'), type: 'checkbox', checked: picked.includes(n), click: () => set({ whatsapp: picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n] }) })) : [{ label: whatsapp.found() ? 'A chat shows up here after it sends you a notification' : MAC ? 'Not on a Mac yet. Calls come in through Wispr Flow' : 'Windows notifications weren’t found', enabled: false }] },
     { label: 'My documents folder', enabled: !core.papers.kinds().length, click: () => { const d = path.join(REAL, 'documents'); if (!fs.existsSync(d)) fs.cpSync(path.join(__dirname, '..', 'starter', 'documents'), d, { recursive: true }); shell.openPath(path.join(d, 'brands')); } },
     { label: 'Open settings.json', click: () => { if (!fs.existsSync(path.join(REAL, 'settings.json'))) set({}); shell.openPath(path.join(REAL, 'settings.json')); } }];
 }
@@ -176,7 +183,7 @@ function setup() {
 const keeping = () => { const s = settings.read(REAL), go = (who) => { try { core.keepers.run(who); } catch (e) { dialog.showErrorBox('Tokenling', e.message + '.'); } }; return [['improver', 'Improver: ideas for Tokenling, once a day'], ['caretaker', 'Caretaker: checks one project a day']].map(([who, label]) => ({ label, type: 'checkbox', checked: s[who] === true, click: () => set({ [who]: s[who] !== true }) })).concat([{ type: 'separator' }, { label: 'Look for improvements now', enabled: !core.keepers.now.has('improver'), click: () => go('improver') }, { label: 'Check the next project now', enabled: !core.keepers.now.has('caretaker'), click: () => go('caretaker') }]); };
 const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '..')}"`] });
 const menu = () => Menu.buildFromTemplate([
-  { label: 'Bring to front or hide (Ctrl+Alt+E)', click: toggle },
+  { label: `Bring to front or hide (${keys('Control+Alt+E')})`, click: toggle },
   { label: 'Talk to Claude' + (hotkey ? ` (${hotkey})` : ''), click: press },
   { label: 'Open the board', click: openWall },
   { label: 'Widgets', submenu: KEYS.slice(1).map((c) => ({ label: CARDS[c], type: 'checkbox', checked: !!alive(c), click: () => (alive(c) ? closeCard(c) : showCard(c)) })) },
@@ -184,25 +191,26 @@ const menu = () => Menu.buildFromTemplate([
     ...screen.getAllDisplays().map((d, i) => ({ label: `Screen ${i + 1}: ${d.label || ''} ${d.size.width} x ${d.size.height}`, type: 'radio', checked: cfg.screen === d.id, click: () => { cfg.screen = d.id; cfg.moved = {}; save(); place(); } }))] },
   { label: 'Second screen', enabled: screen.getAllDisplays().length > 2, submenu: screen.getAllDisplays().map((d, i) => ({ label: `Screen ${i + 1}: ${d.label || ''} ${d.size.width} x ${d.size.height}`, type: 'radio', enabled: d.id !== home().id, checked: (second(home()) || {}).id === d.id, click: () => { cfg.screen2 = d.id; save(); place(); } })) },
   { label: 'Put cards back', click: () => { cfg.moved = {}; for (const c in spots) delete spots[c]; save(); place(); } },
-  { label: 'Take work from my meetings', type: 'checkbox', checked: !!cfg.meetings, click: () => hearMeetings(!cfg.meetings) },
+  { label: 'Take work from my meetings' + (core.meetings.wispr.found() ? '' : ' (Wispr Flow not found)'), type: 'checkbox', checked: !!cfg.meetings, click: () => hearMeetings(!cfg.meetings) },
   { label: 'My setup', submenu: setup() },
   { label: 'Agents that keep going', submenu: keeping() },
   { label: 'Stay behind other windows', type: 'checkbox', checked: !!cfg.behind, click: () => { cfg.behind = !cfg.behind; save(); } },
   { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = core.papers.clients.dir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: addProject }, { label: 'Read usage again', click: readUsage },
-  { type: 'separator' }, { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
+  { type: 'separator' }, MAC ? { label: 'Open at login', type: 'checkbox', checked: mac.atLogin(), click: (i) => { try { mac.setLogin(i.checked, process.execPath, path.join(__dirname, '..')); } catch (e) { dialog.showErrorBox('Tokenling', e.message); } } } : { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
 
 async function make(c) {
-  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? { backgroundColor: '#00000000', backgroundMaterial: 'acrylic' } : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
+  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? looks.glass() : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: c !== 'stats' } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault());
   w.on('system-context-menu', (e) => { e.preventDefault(); menu().popup({ window: w }); }); w.webContents.on('context-menu', () => menu().popup({ window: w }));
   w.on('moved', () => { if (placing) return; const [x, y] = w.getPosition(); if (c === 'claude') { cfg.moved.claude = { x, y }; save(); } else if (spots[c]) spots[c].xy = { x, y }; });
   w.on('close', (e) => { if (!app.quitting) { e.preventDefault(); closeCard(c); } }); w.on('blur', away);
   try { await w.loadFile(path.join(__dirname, 'index.html'), { query: { card: c, ...dress() } }); } catch (e) { if (!w.isDestroyed()) console.error('card:', e.message); return; } if (w.isDestroyed()) return;
-  if (c === 'music') tellMedia(); place(); if (topped) w.setAlwaysOnTop(true); if (!gone) w.showInactive(); settle();
+  if (MAC) w.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true }); if (c === 'music') tellMedia(); place(); if (topped && !MAC) w.setAlwaysOnTop(true); if (!gone) w.showInactive(); settle();
 }
 
 app.whenReady().then(() => {
+  if (MAC) app.dock.hide(); // it lives in the menu bar
   resetDemo(); orca = new Orca(); core = new Core(REAL, orca.cli() ? orca : null); whatsapp = new WhatsApp({ root: REAL, chats: () => { const l = settings.read(REAL).whatsapp; return cfg.meetings && Array.isArray(l) ? l : []; } });
   core.outbox = new Outbox({ root: REAL, runner: core.runner, changed: () => core.push(), open: async ({ link, file }) => { if (link) return shell.openExternal(link); const e = await shell.openPath(file); if (e) throw new Error(e); } });
   core.meetings = new Meetings({ root: REAL, whatsapp, invite: (o, m, key) => core.outbox.create('invite', o, m.text, { from: m.title, key }), runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); }, offer: (o, m, key) => { if (core.papers.kinds().includes('proposal')) core.papers.create({ kind: 'proposal', key: 'offer' + key, title: o.client, about: `Write a proposal for ${o.client}: ${o.what}\n\nIt comes from this meeting:\n${m.text}` }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push(), opened: ({ file, link }) => (link.startsWith('https://mail.google.com/') ? shell.openExternal(link) : shell.showItemInFolder(file)) }); core.on('data', push);
@@ -237,7 +245,7 @@ app.whenReady().then(() => {
   takeKey(); make('claude').then(() => { begun = true; startHelper(); startPhone(); collector.load().then(readUsage); refresh(); if (first && !demo) pickLook(); });
   screen.on('display-metrics-changed', place); screen.on('display-removed', place); screen.on('display-added', place);
   const px = Buffer.alloc(16 * 16 * 4); for (let i = 0; i < 256; i++) { const x = i % 16, y = i >> 4, on = x > 1 && x < 14 && y > 2 && y < 13, eye = on && (x === 5 || x === 10) && y > 5 && y < 9; px.set(eye ? [19, 20, 20, 255] : on ? [87, 119, 217, 255] : [0, 0, 0, 0], i * 4); }
-  tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 })); tray.setToolTip('Tokenling'); tray.on('click', toggle); tray.on('right-click', () => tray.popUpContextMenu(menu()));
+  tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 })); tray.setToolTip('Tokenling'); const openMenu = () => tray.popUpContextMenu(menu()); tray.on('click', MAC ? openMenu : toggle); tray.on('right-click', openMenu);
   globalShortcut.register('Control+Alt+E', toggle);
   setInterval(settle, 1500); setInterval(() => tellMe({}), 60000); setInterval(readUsage, 5 * 60000);
 });

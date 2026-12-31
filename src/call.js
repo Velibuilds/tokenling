@@ -1,8 +1,8 @@
 'use strict';
 // A voice call with Claude Code, on the card. Listen, ask, read the answer out, listen again.
-const { BrowserWindow, ipcMain, net, protocol, session } = require('electron'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
+const { BrowserWindow, ipcMain, net, protocol, session, systemPreferences } = require('electron'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
 const MODS = path.join(__dirname, '..', 'node_modules'), DIRS = { app: path.join(__dirname, 'voice'), lib: path.join(MODS, '@huggingface', 'transformers', 'dist'), ort: path.join(MODS, 'onnxruntime-web', 'dist') };
-const LANGS = ['en', 'ar', 'tr'], QUIET = 90000, WARM = 10 * 60000; // after a call the speech model stays loaded a while, with the microphone off
+const MAC = process.platform === 'darwin', LANGS = ['en', 'ar', 'tr'], QUIET = 90000, WARM = 10 * 60000; // after a call the speech model stays loaded a while, with the microphone off
 protocol.registerSchemesAsPrivileged([{ scheme: 'tokenling', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 class Call {
@@ -10,7 +10,8 @@ class Call {
   constructor({ tell, send, lang }) { Object.assign(this, { tell, send }); this.lang = LANGS.includes(lang) ? lang : 'en'; this.state = 'idle'; this.turn = 0; ipcMain.on('voice', (e, o) => { if (this.win && !this.win.isDestroyed() && e.sender === this.win.webContents) this.got(o); }); }
   set(state, status) { this.state = state; this.tell(state, status); }
   start() {
-    if (this.state !== 'idle') return; clearTimeout(this.cool); if (!fs.existsSync(path.join(DIRS.lib, 'transformers.min.js'))) return this.set('idle', 'Calls need one install: close the cards, open Tokenling.cmd');
+    if (this.state !== 'idle') return; clearTimeout(this.cool); if (!fs.existsSync(path.join(DIRS.lib, 'transformers.min.js'))) return this.set('idle', `Calls need one install: close the cards, open ${MAC ? 'Tokenling.command' : 'Tokenling.cmd'}`);
+    if (MAC && systemPreferences.getMediaAccessStatus('microphone') !== 'granted') { if (this.asking) return; this.asking = true; this.set('idle', 'Allow the microphone, then the call starts'); return void systemPreferences.askForMediaAccess('microphone').then((ok) => { this.asking = false; if (ok) this.start(); else this.set('idle', 'Allow it in System Settings, Privacy & Security, Microphone'); }); }
     this.phase = ''; this.set('dialing', 'Getting ready to listen...'); if (this.win && !this.win.isDestroyed() && this.open) return this.to({ do: 'start', lang: this.lang }); const s = session.fromPartition('persist:voice');
     if (!this.ready) { this.ready = true;
       s.protocol.handle('tokenling', (r) => { const p = decodeURIComponent(new URL(r.url).pathname).split('/').filter(Boolean), d = DIRS[p.length > 1 ? p[0] : 'app'], f = d && p.length <= 2 && path.join(d, path.basename(p[p.length - 1] || 'index.html')); return f && fs.existsSync(f) ? net.fetch(pathToFileURL(f).href) : new Response('', { status: 404 }); });
@@ -25,7 +26,7 @@ class Call {
   async got(o) {
     if (o.kind === 'open') { this.open = true; if (this.state === 'dialing') this.to({ do: 'start', lang: this.lang }); return; } if (this.state === 'idle') return; const busy = this.phase === 'thinking' || this.phase === 'speaking';
     if (o.kind === 'loading') { if (this.phase !== 'hearing') { clearTimeout(this.quiet); this.set('live', `Listening. Speech model loading: ${o.n}%`); } } else if (o.kind === 'loaded') { if (!this.phase) this.listen(); else if (this.phase === 'caught') this.set('live', 'Thinking...'); }
-    else if (o.kind === 'ready' || o.kind === 'nothing') { if (!busy) this.listen(); } else if (o.kind === 'spoken') { if (this.phase === 'speaking') this.listen(o.silent ? 'Windows has no voice for this language. Listening' : ''); }
+    else if (o.kind === 'ready' || o.kind === 'nothing') { if (!busy) this.listen(); } else if (o.kind === 'spoken') { if (this.phase === 'speaking') this.listen(o.silent ? 'This computer has no voice for this language. Listening' : ''); }
     else if (o.kind === 'hearing') { this.phase = 'hearing'; clearTimeout(this.quiet); this.set('live', 'Hearing you...'); } else if (o.kind === 'caught') { this.phase = 'caught'; this.set('live', 'Thinking...'); } else if (o.kind === 'error') { this.stop(String(o.text).slice(0, 160)); this.end(); }
     else if (o.kind === 'heard') { clearTimeout(this.quiet); const n = ++this.turn; this.phase = 'thinking'; this.set('live', 'Thinking...'); this.to({ do: 'pause' }); const r = await this.send(String(o.text).slice(0, 4000)); if (n !== this.turn || this.state !== 'live') return; if (r) { this.phase = 'speaking'; this.set('live', 'Speaking'); this.to({ do: 'speak', text: r }); } else this.listen(); }
   }
