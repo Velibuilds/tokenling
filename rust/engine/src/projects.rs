@@ -1,5 +1,5 @@
 //! Your projects: which folders belong to each, what git says, work that was started before, and the Claude Code chats open in them.
-use crate::{store::{load, text}, sys::{base, cut, Bad, home, is_dir, millis, run, write_json, Res}};
+use crate::{github, store::{load, text}, sys::{base, cut, Bad, home, is_dir, millis, run, write_json, Res}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom, Write}, path::{Path, PathBuf}, process::Command, sync::{LazyLock, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
@@ -58,10 +58,11 @@ pub fn inner(dir: &Path, deep: u8) -> Vec<String> {
 }
 
 // ---- git
-/// Only this one folder is marked as safe for this one command.
+/// Only this one folder is marked as safe for this one command. What goes online uses the GitHub account that belongs to the project.
 pub fn git_raw(dir: &str, args: &[&str], secs: u64, env: &[(&str, &str)]) -> Result<String, Bad> {
-    let o = run(Command::new("git").arg("-c").arg(format!("safe.directory={}", dir.replace('\\', "/"))).args(["-C", dir]).args(args).envs(env.iter().copied()), Duration::from_secs(secs)).map_err(|_| Bad::from("git wasn’t found"))?;
-    if o.ok { Ok(o.out.trim_end().to_string()) } else { let e = o.err.trim(); Err(Bad { msg: e.lines().last().unwrap_or("git said no").to_string(), full: Some(e.to_string()) }) }
+    let url = if matches!(args[0], "push" | "fetch" | "ls-remote") { git(dir, &["remote", "get-url", "--push", "origin"]).unwrap_or_default() } else { String::new() }; let (first, own) = github::for_git(&url);
+    let o = run(Command::new("git").arg("-c").arg(format!("safe.directory={}", dir.replace('\\', "/"))).args(first).args(["-C", dir]).args(args).envs(env.iter().copied()).envs(own), Duration::from_secs(secs)).map_err(|_| Bad::from("git wasn’t found"))?;
+    if o.ok { Ok(o.out.trim_end().to_string()) } else { let e = o.err.trim(); if github::refused(e) { github::forget(&url); } Err(Bad { msg: e.lines().last().unwrap_or("git said no").to_string(), full: Some(e.to_string()) }) }
 }
 pub fn git_for(dir: &str, args: &[&str], secs: u64, env: &[(&str, &str)]) -> Res<String> { Ok(git_raw(dir, args, secs, env)?) }
 pub fn git(dir: &str, args: &[&str]) -> Res<String> { git_for(dir, args, 15, &[]) }

@@ -246,6 +246,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
    - It is never a forced push. If a project only takes pull requests, the work goes up on its own branch and you get the link.
    - Your own folder follows only when it is on main with no unsaved changes to its files.
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
+   - The Rust version picks the GitHub account by itself. Sign in to each one with `gh auth login`, and every project uses the one that can push to it. The account the rest of your computer uses doesn't change, and Git's credential manager isn't used.
 5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
 
 ## Safety

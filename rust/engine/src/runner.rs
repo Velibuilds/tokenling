@@ -1,7 +1,7 @@
 //! Gives a task to Claude Code and carries it through: plan, work, QA, then your yes.
 //! The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve.
 //! Your one Approve commits it, puts it on top of the newest main version and pushes that. Never forced, and agents can't push at all.
-use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, tool_text}, store::{load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res, WORDS}};
+use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, github, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, tool_text}, store::{load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res, WORDS}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, Arc, LazyLock, Mutex, OnceLock}, thread, time::{Duration, SystemTime}};
@@ -20,6 +20,8 @@ pub fn secret(f: &str) -> bool {
 }
 fn short(s: &str, n: usize) -> String { if s.chars().count() <= n { return s.into(); } let c = cut(s, n); format!("{}...", c.rfind(char::is_whitespace).map(|i| c[..i].trim_end().to_string()).unwrap_or(c)) }
 fn end(s: &str, n: usize) -> String { s.chars().skip(s.chars().count().saturating_sub(n)).collect() }
+/// The end of a longer text, from the start of a word.
+fn last(s: &str, n: usize) -> String { let e = end(s, n); if e.len() == s.len() || s[..s.len() - e.len()].ends_with(char::is_whitespace) { return e; } e.split_once(char::is_whitespace).map_or(e.clone(), |x| x.1.trim_start().into()) }
 fn list(v: &Value) -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() }
 /// The task with every change asked for since, so QA checks against what you want now.
 fn want(t: &Value) -> String { let n = list(&t["notes"]); format!("{}{}", text(t, "ask"), if n.is_empty() { String::new() } else { format!("\n\nLater the person also asked for this, and where it differs it replaces the above:\n{}", n.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")) }) }
@@ -112,7 +114,7 @@ impl Runner {
         loop {
             let back = text(&get(), "resume").to_string(); self.save(t, json!({ "stage": "working", "agent": "Builder", "step": if !back.is_empty() { "Carrying on" } else if !fix.is_empty() { "Fixing what was asked" } else { "Starting on the plan" }, "resume": null })); let ptext = fs::read_to_string(&plan).map_err(es)?;
             let w = self.ai(t, job, &wd, "acceptEdits", LOOK.into_iter().chain(["Edit", "Write"]).chain(CHECK).collect(), 80, format!("Do this task in this project.\n\nTask:\n{}\n\nPlan:\n{ptext}\n{}{}\nFollow the project's own rules. Change only what the task needs. Do not commit or push. Finish with two or three plain sentences saying what changed for someone using it.", want(&get()), if fix.is_empty() { String::new() } else { format!("\nThe work so far is already in this folder. Change this now:\n{fix}\n") }, if back.is_empty() { String::new() } else { format!("\n{back}\n") }))?;
-            let ch = self.changes(&wd)?; self.save(t, json!({ "summary": end(&w, 1200) })); if ch.is_empty() { self.save(t, json!({ "stage": "done", "agent": "", "step": format!("Nothing needed changing. {}", cut(&w, 200)) })); return Ok(()); }
+            let ch = self.changes(&wd)?; self.save(t, json!({ "summary": last(&w, 1200) })); if ch.is_empty() { self.save(t, json!({ "stage": "done", "agent": "", "step": format!("Nothing needed changing. {}", cut(&w, 200)) })); return Ok(()); }
             self.save(t, json!({ "stage": "qa", "agent": "QA", "step": "Checking the work" })); let seen = self.seen(&wd, &ch);
             let q = self.ai(t, job, &wd, "dontAsk", LOOK.into_iter().chain(CHECK).collect(), 40, format!("You are QA. Someone else did this work and you have not seen it before. Do not change any files.\n\nTask:\n{}\n\nThe plan was:\n{ptext}\n\nLook at the changes with git diff and git status. Review twice, in this order. First, only against the task and plan: is everything asked for there, and nothing extra? Then the quality: do they follow the project's rules, read clearly, hold up on mobile and with Arabic if there is a screen, and that lint, types, tests and build pass where the project has them. Say which checks you ran and which you could not.\n\nEnd with one line, exactly \"VERDICT: PASS\" or \"VERDICT: FAIL\", and before it a short list of what you found.{seen}", want(&get())))?;
             round += 1; fs::write(self.dir(&id).join(format!("QA-{round}.md")), &q).map_err(es)?; let ok = passed(&q); if ok || round >= 2 { return self.ask_you(t, &ch, ok, &q); } fix = format!("QA found these problems:\n{q}");
@@ -148,7 +150,7 @@ impl Runner {
     // ---- after your answer
     /// The commit or the push failed after your yes. The same approval comes back with the reason, and waits for a new press.
     fn ask_again(&self, t: &Task, a: &Value, reason: &str, e: &Bad) -> R {
-        let id = text(a, "id").to_string(); let mut n = a.clone(); for k in ["answer", "note", "answeredAt"] { n.as_object_mut().map(|m| m.shift_remove(k)); } let first = if a["first"].is_object() { a["first"].clone() } else { json!({ "detail": text(a, "detail"), "more": text(a, "more") }) }; let why = format!("Not sent yet: {reason}");
+        let id = text(a, "id").to_string(); let mut n = a.clone(); for k in ["answer", "note", "answeredAt"] { n.as_object_mut().map(|m| m.shift_remove(k)); } let first = if a["first"].is_object() { a["first"].clone() } else { json!({ "detail": text(a, "detail"), "more": text(a, "more") }) }; let reason = if github::refused(e.all()) { "none of the GitHub accounts signed in here can push to this project. Add the right one with gh auth login" } else { reason }; let why = format!("Not sent yet: {reason}");
         let said = end(&re!(r"//[^\s/]+@").replace_all(e.all(), "//"), 4000); let _ = fs::remove_file(self.replied(&id)); // without a name or password from a web address, this also shows on the phone
         n["detail"] = json!(format!("{why}. {}", text(&first, "detail"))); n["more"] = json!(format!("{why}. Git said:\n{said}\n\n{}", text(&first, "more"))); n["first"] = first; n["yes"] = json!("Try again"); n["updated"] = json!(now()); self.save(t, json!({ "stage": "waiting", "agent": "", "step": why })); write_json(&self.waiting(&id), &n)?; (self.0.changed)(); Ok(())
     }

@@ -82,6 +82,8 @@ There are two ways:
 
 A project has to be a git repository with at least one commit. If it also has a remote, such as GitHub, git must be able to push there: run `git push` in it once yourself to be sure.
 
+**More than one GitHub account?** In the Rust version, sign in to each one with `gh auth login`. Every project then uses the account that can push to it, and you never have to switch.
+
 **Check it:** type "what projects do you see?" to Everything.
 
 > [!IMPORTANT]
