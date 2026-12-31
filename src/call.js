@@ -7,6 +7,8 @@ const HOW = `This is a voice call. Speak in one or two short sentences, with no 
 To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokenling carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
 Read NOW.md before you answer anything about projects, jobs, documents or channels. It is kept up to date, so read it again each time. Your notes from other chats are in ../memory.md.`;
 const ALLOW = ['Read', 'Glob', 'Grep', 'Write(do/**)', 'Edit(do/**)']; // only its own requests
+// What came of it, for the chat.
+const DID = { project: (o) => `I made the project ${o.name}.`, work: (o) => `An agent is working on it in ${o.project}.`, tell: (o) => `I asked ${o.channel}.`, change: () => 'I passed on the change.', stop: () => 'I stopped it.', remember: () => 'I’ll remember that.', paper: () => 'I’m preparing the document.', invite: () => 'The invite is ready for your yes.', message: () => 'The message is ready for your yes.' };
 const plain = (s) => s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?<>=]*[A-Za-z]/g, ' ').replace(/\s+/g, ' ');
 // What the hidden terminal shows, in words for the card. Signing in and trusting the folder are yours to do, in a window you can see.
 const STOPS = [[/Unknown mode: .{0,3}call/i, 'This Claude account doesn’t have voice calls yet. Sign in for calls with one that does', 'own'], [/Select login method|Please run \/login|Not logged in|Choose the text style|Invalid API key/i, 'Claude isn’t signed in for calls yet', 'own'], [/trust this folder|trust the files|Do you trust|Is this a project you/i, 'One thing first: tell Claude you trust its call folder', 'trust'], [/microphone.{0,60}(denied|access|not found|unavailable)|No microphone/i, 'Claude can’t use the microphone. Check it in your privacy settings']];
@@ -53,7 +55,7 @@ class Call {
       let l = []; try { l = fs.readdirSync(this.file('do')); } catch {}
       for (const n of l.filter((x) => NAME.test(x) && !l.includes(x.replace(/\.json$/i, '.answer.txt')))) {
         const f = this.file('do', n), st = fs.statSync(f); if (Date.now() - st.mtimeMs < 300) continue; let o = null, r; try { if (st.size < MAX) o = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch {}
-        this.at = Date.now(); if (!o || typeof o !== 'object' || !o.do) r = 'That file can’t be read. Write it again under a new name.'; else { const { said, ...what } = o; try { r = await this.act(what, String(said || '').slice(0, 2000)); } catch (e) { r = e.message.slice(0, 200); } this.log(what, String(said || ''), r); }
+        this.at = Date.now(); if (!o || typeof o !== 'object' || !o.do) r = 'That file can’t be read. Write it again under a new name.'; else { const { said, ...what } = o; try { r = await this.act(what, String(said || '').slice(0, 2000)); } catch (e) { r = e.message.slice(0, 200); } this.log(what, String(said || ''), r || (DID[what.do] || (() => 'Done.'))(what)); }
         fs.writeFileSync(f.replace(/\.json$/i, '.answer.txt'), r ? 'Not done: ' + r : 'Done.'); this.told = 0;
       }
       if (Date.now() - this.at < 2 * 36e5 && Date.now() - (this.told || 0) > 5000) { this.told = Date.now(); this.now(); }

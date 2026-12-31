@@ -52,7 +52,11 @@ class Ask {
   keep(o) { const f = this.file('chat.json'); fs.writeFileSync(f + '.new', JSON.stringify(o, null, 2)); fs.renameSync(f + '.new', f); }
   notes() { try { return fs.readFileSync(this.file('memory.md'), 'utf8').trim(); } catch { return ''; } }
   remember(text) { text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600); if (!text) return 'There was nothing to remember.'; if (this.notes().includes(text)) return ''; const d = new Date(); fs.appendFileSync(this.file('memory.md'), `\n- ${[d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')}: ${text}\n`); return ''; }
-  said(n = 8) { let l = []; try { l = fs.readFileSync(this.file('said.jsonl'), 'utf8').trim().split('\n').slice(-n).map((x) => JSON.parse(x)); } catch {} return l; }
+  said(n = 8) {
+    let l = []; try { l = fs.readFileSync(this.file('said.jsonl'), 'utf8').trim().split('\n').slice(-n - 12).map((x) => JSON.parse(x)); } catch {}
+    // One sentence on a call can start several things. It was said once, so it shows once, with everything that came of it.
+    const out = []; for (const m of l) { const p = out[out.length - 1]; if (p && p.call && m.call && p.q === m.q && m.at - p.at < 6e5) { p.at = m.at; if (!p.all.includes(m.text)) p.all.push(m.text); p.text = p.all.join(' '); } else out.push(m.call ? { ...m, all: [m.text] } : m); } return out.slice(-n).map(({ all, ...m }) => m);
+  }
   // Something done on a call, so this chat knows about it.
   log(q, text) { fs.appendFileSync(this.file('said.jsonl'), JSON.stringify({ at: Date.now(), q: clip(q, 2000), text: clip(text, 1000), call: true }) + '\n'); }
   // One at a time, in the order they came. What you say while it is busy waits its turn.
