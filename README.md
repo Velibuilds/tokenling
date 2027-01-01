@@ -55,7 +55,7 @@ The two glass looks blur the desktop behind the cards on a Mac and on Windows 11
 
 ![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
 
-- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac.
+- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac. If jobs are still running, Quit asks first.
 - **Cards on the desktop** shows each widget as a card of its own, behind your other windows.
 
 Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
@@ -247,6 +247,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
    - Your own folder follows only when it is on main with no unsaved changes to its files.
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
    - The Rust version picks the GitHub account by itself. Sign in to each one with `gh auth login`, and every project uses the one that can push to it. The account the rest of your computer uses doesn't change, and Git's credential manager isn't used.
+   - In the Rust version, if the same work reaches the main version another way while the card waits, Tokenling notices within a few minutes, closes the card and puts the job under Done.
 5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
 
 ## Safety
