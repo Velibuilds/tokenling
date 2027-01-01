@@ -24,6 +24,7 @@ pub mod core;
 pub mod carry;
 pub mod smart;
 pub mod talk;
+pub mod team;
 pub mod todo;
 pub mod ask;
 pub mod channels;

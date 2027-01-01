@@ -24,3 +24,8 @@ getrandom = "0.4.4"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 base64 = "0.23.1"
 url = "2"
+tokio-postgres = { version = "0.7", features = ["with-chrono-0_4"] }
+tokio = { version = "1", features = ["rt", "net", "time"] }
+tokio-postgres-rustls = { version = "0.14", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"

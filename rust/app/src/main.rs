@@ -1,12 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Tokenling in Rust. The screens are the same pages as before; the engine does the work, and this puts the two together.
 //! Windows are only touched on one thread of their own (see ui::on), so nothing here can wait on itself.
+mod lock;
 mod desk;
 mod ipc;
 mod menu;
 mod ui;
 
-use engine::{call::{self, Call}, channels::MAINID, clients::yes, core::{Core, Hooks}, history::{self, History}, phone::{self, Phone}, settings, store::{self, load, text}, sys::{es, home, is_dir, millis, write_json, Res}, usage::Collector};
+use engine::{call::{self, Call}, channels::MAINID, clients::yes, core::{Core, Hooks}, history::{self, History}, phone::{self, Phone}, settings, store::{self, load, text}, sys::{es, home, is_dir, millis, write_json, Res}, usage::Collector, team::Team};
 use serde_json::{json, Value};
 use std::{fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, Ordering::SeqCst}, mpsc, Arc, Mutex, OnceLock}, thread, time::Duration};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
@@ -14,7 +15,7 @@ use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 pub struct St {
     /** Your folder, this app's own small files, and the made-up work of the demo. */
     pub real: PathBuf, pub data: PathBuf, pub demo: PathBuf, pub core: Core, pub call: Call, pub history: History, pub notes: Mutex<Vec<Value>>, pub cfg: Mutex<Value>, pub ui: Mutex<ui::Ui>, pub index: Mutex<Option<Value>>, pub phone: OnceLock<Phone>, pub link: Mutex<Value>,
-    pub me: Mutex<Value>, pub media: Mutex<Value>, pub music: Mutex<Option<mpsc::Sender<String>>>, pub jobs: mpsc::Sender<Box<dyn FnOnce() + Send>>, pub read: mpsc::Sender<()>, pub quitting: AtomicBool, pub key: Mutex<String>, pub apps: Mutex<(u64, Vec<String>)>,
+    pub me: Mutex<Value>, pub media: Mutex<Value>, pub music: Mutex<Option<mpsc::Sender<String>>>, pub jobs: mpsc::Sender<Box<dyn FnOnce() + Send>>, pub read: mpsc::Sender<()>, pub quitting: AtomicBool, pub key: Mutex<String>, pub apps: Mutex<(u64, Vec<String>)>, pub team: Team,
 }
 static A: OnceLock<AppHandle> = OnceLock::new();
 static S: OnceLock<St> = OnceLock::new();
@@ -79,15 +80,16 @@ fn set_up(a: &AppHandle) -> Res<()> {
     let act = { let c = core.clone(); move |o: &Value, said: &str| { let m = c.channels().main(); if o["do"] == "remember" { m.ask.remember(text(o, "text")) } else { engine::acts::act(&c, o, said, c.channels(), &m) } } }; let (w, l, k) = (core.clone(), core.clone(), core.clone());
     let call = Call::new(&real.join("channels").join(MAINID).join("call"), &real.join("claude-for-calls"), call::Around { words: Box::new(move || w.channels().words(&w.channels().main())), act: Box::new(act), tell: Box::new(|state, status, fix| ui::tell_me(json!({ "call": state, "status": status, "fix": fix }))), log: Box::new(move |said, did| { l.channels().main().ask.log(if said.is_empty() { "On the call" } else { said }, if did.is_empty() { "Done." } else { did }); ui::on(ui::tell_ask); }), save: Box::new(move |c| k.channels().main().ask.call(c)) });
     let (jobs, todo) = mpsc::channel::<Box<dyn FnOnce() + Send>>(); let (read, ask) = mpsc::channel(); let set = settings::read(&real); let window = set.get("layout") != Some(&json!("cards")); let look = ui::chosen(&real); let open: Vec<String> = cfg["open"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(String::from)).filter(|c| c != "claude" && ui::name(c).is_some()).collect()).unwrap_or_else(|| vec!["stats".into(), "music".into()]);
-    let started = core.clone(); let _ = S.set(St { history: History::new(&real, None), demo: std::env::temp_dir().join(format!("tokenling-demo-{}", std::process::id())), real, data, core, call, notes: Default::default(), cfg: Mutex::new(cfg), ui: Mutex::new(ui::Ui::new(window, look, open)), index: Mutex::new(None), phone: OnceLock::new(), link: Mutex::new(json!({ "tail": "missing" })), me: Mutex::new(json!({ "call": "idle", "status": "Call, and just talk" })), media: Mutex::new(json!({ "has": false, "art": "" })), music: Mutex::new(None), jobs, read, quitting: AtomicBool::new(false), key: Default::default(), apps: Default::default() });
+    let (l, k) = (core.clone(), core.clone()); let team = Team::new(&real, &data.join("team.bin"), engine::team::Around { hide: Box::new(lock::hide), show: Box::new(lock::show), list: Box::new(move || l.list()), state: Box::new(move || k.state()) });
+    let started = core.clone(); let _ = S.set(St { team, history: History::new(&real, None), demo: std::env::temp_dir().join(format!("tokenling-demo-{}", std::process::id())), real, data, core, call, notes: Default::default(), cfg: Mutex::new(cfg), ui: Mutex::new(ui::Ui::new(window, look, open)), index: Mutex::new(None), phone: OnceLock::new(), link: Mutex::new(json!({ "tail": "missing" })), me: Mutex::new(json!({ "call": "idle", "status": "Call, and just talk" })), media: Mutex::new(json!({ "has": false, "art": "" })), music: Mutex::new(None), jobs, read, quitting: AtomicBool::new(false), key: Default::default(), apps: Default::default() });
     thread::Builder::new().name("windows".into()).spawn(move || for f in todo { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)); }).map_err(es)?; let s = st(); s.save(); desk::dock(window); ui::theme();
     let demo = std::env::args().any(|x| x == "--demo"); menu::take_key(); menu::tray().map_err(es)?; menu::mac_quit().map_err(es)?; ui::on(move || { if demo { set_demo(true); } if ui::one_win() { ui::open_studio(); } else { ui::make("claude"); } ui::begin(); if first && !demo && !ui::one_win() { ui::pick_look(); } });
     // The heavy reading starts once the window is there.
-    thread::spawn(move || { if let Err(e) = started.start() { ui::sorry(&format!("Your folder can’t be made: {e}")); ui::on(|| set_demo(true)); } let since = s.cfg("meetings").as_i64().unwrap_or(0); s.core.hear_meetings(since); s.call.watch(); listen_phone(); });
+    thread::spawn(move || { if let Err(e) = started.start() { ui::sorry(&format!("Your folder can’t be made: {e}")); ui::on(|| set_demo(true)); } let since = s.cfg("meetings").as_i64().unwrap_or(0); s.core.hear_meetings(since); s.call.watch(); listen_phone(); s.team.start(); s.team.tick(); });
     s.history.start(|| { let h = &st().history; if !h.busy() { *st().notes.lock().unwrap() = h.notes(); } ui::send(&["window"], "old-news", &Value::Null); }); thread::spawn(move || read_usage(ask));
     let (tx, rx) = mpsc::channel(); *s.music.lock().unwrap() = Some(tx); thread::spawn(move || desk::media(rx, |v| { *st().media.lock().unwrap() = v; ui::tell_media(); }));
     let tick = |ms: u64, f: fn()| { thread::spawn(move || loop { thread::sleep(Duration::from_millis(ms)); if st().quitting.load(SeqCst) { return; } f(); }); };
-    tick(1000, || ui::on(|| { ui::refresh(); ui::layer(); })); tick(1500, || if !ui::one_win() { ui::on(ui::settle); }); tick(30_000, || look_phone(json!({}))); tick(60_000, || ui::tell_me(json!({}))); Ok(())
+    tick(1000, || ui::on(|| { ui::refresh(); ui::layer(); })); tick(1500, || if !ui::one_win() { ui::on(ui::settle); }); tick(20_000, || st().team.tick()); tick(30_000, || look_phone(json!({}))); tick(60_000, || ui::tell_me(json!({}))); Ok(())
 }
 
 /// Two copies on the same folder would do every job twice. The phone link's door shows whether another one is open, also the version before this one.

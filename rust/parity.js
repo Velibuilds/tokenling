@@ -2,12 +2,13 @@
 // Holds the Rust engine next to the Electron version: the same calls on two copies of the same practice folder have to give the same results and leave the same files.
 // Build first: cargo build --bin parity (in rust/engine). Then: node rust/parity.js
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawnSync, execFileSync } = require('child_process');
-const S = require('../src/store'), P = require('../src/projects'), C = require('../src/settings'), { Numbers, ...N } = require('../src/numbers');
+const S = require('../src/store'), P = require('../src/projects'), C = require('../src/settings'), { Numbers, ...N } = require('../src/numbers'), T = require('../src/team');
 const exe = path.join(__dirname, 'engine', 'target', 'debug', 'parity' + (process.platform === 'win32' ? '.exe' : '')), top = fs.mkdtempSync(path.join(os.homedir(), '.tokenling-parity-'));
 const num = (d, used = []) => new Numbers({ dir: () => d, used: () => used });
 const JS = {
   readAll: S.readAll, answer: S.answer, settings: C.read, set: (r, k, v) => C.write(r, { [k]: v }), names: C.names, load: P.load, add: P.add, adopt: P.adopt, create: P.create, ready: P.ready, inner: (d) => P.inner(d), info: P.info, left: (d) => P.left(d), mainOf: P.mainOf, snapshot: P.snapshot, inside: P.inside, words: P.words, toolText: P.toolText, chats: () => P.chats(),
   sums: N.sums, money: N.money, cents: N.cents, take: (d, used, kind, date, id) => num(d, used).take('', kind, date, id), claim: (d, no, id) => num(d).claim('', no, id),
+  teamAt: (t) => { const a = T.address(t); return [a.host, a.port, a.user, a.password, a.database, !a.ssl]; }, teamSame: (u) => T.print(T.same(u)), teamReport: T.report,
 };
 const g = (d, ...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@localhost', '-C', d, ...a], { env: { ...process.env, GIT_AUTHOR_DATE: '2026-12-30T10:00:00Z', GIT_COMMITTER_DATE: '2026-12-30T10:00:00Z' }, stdio: 'pipe' });
 function practice(r) {
@@ -27,6 +28,9 @@ const calls = (r) => { const c = path.join(r, 'code'), shop = path.join(c, 'Web 
   ['inside', path.join(shop, 'src'), shop.toUpperCase()], ['inside', shop + '2', shop], ['inside', '', shop], ['inside', path.join(shop, 'page.html'), c],
   ...['<note>hidden</note> Fix  a < b now', '<a>x</b> y </c>', 'a < b > c </d> e', 'سلام\n عليكم'].map((x) => ['words', x]), ...[{ name: 'Edit', input: { file_path: 'C:\\x\\search.dart' } }, { name: 'mcp__my_app__do__it', input: { pattern: 'p' } }, { name: 'Bash', input: { description: 'Run it' } }, { name: 'Task' }, { name: 'Odd', input: { path: '/a/b/' } }].map((x) => ['toolText', x]),
   ['sums', it()], ['sums', it({ currency: 'USD' })], ['sums', it({ currency: 'JPY', tax: 8.25 })], ['sums', { currency: 'USD' }], ['sums', it({ items: [{ qty: 0, rate: 5 }] })], ['sums', it({ discount: 'abc' })], ['cents', 1.005, 'USD'], ['cents', -1.005, 'USD'], ['cents', '', 'USD'], ...[[123456789, 'KWD'], [123456000, 'KWD'], [-1234567, 'USD'], [5, 'USD'], [100000, 'JPY'], [0, 'USD']].map((x) => ['money', ...x]),
+  ...['postgres://sara:pw@db.example:6432/team', ' postgresql://sara@localhost/team ', 'postgres://s%40x:p%25%2F%C3%A4@[::1]/a%20b', 'postgres://sara:50%@db.example/team', 'postgres://sara:%ff@db.example/team', 'postgres://sara:p%@localhost', 'postgres://db.example/team', 'https://sara:pw@db.example', 'sara', '', 'postgres://sara:pw@db.example/team?sslmode=disable', 'postgres://sara:pw@db.example?sslmode=verify-full&sslrootcert=system', 'postgres://sara:pw@127.0.0.1:5433/team?sslmode=disable', 'postgres://sara:pw@db.example/team?sslrootcert=/nowhere/gone.crt'].map((x) => ['teamAt', x]),
+  ...['git@github.com:Shop/App.git', 'https://github.com/shop/app', 'https://me:tok@github.com/shop/app.git/', 'ssh://git@github.com:22/shop/app', 'github.com/shop/app/', 'C:/code/app', ' git+ssh://git@github.com/shop/app.git '].map((x) => ['teamSame', x]),
+  ...[[], ['working', 'waiting'], ['qa', 'planned'], ['heard'], ['waiting', 'done'], ['done', 'stopped'], ['stopped', 'done']].flatMap((l) => [[], [{ state: 'working', project: 'Web shop' }, { state: 'working', project: 'Other' }, { state: 'idle', project: 'Web shop' }]].map((chats) => ['teamReport', { chats, tasks: [...l.map((stage, i) => ({ stage, project: i ? 'web-shop' : 'Web shop' })), { stage: 'working', project: 'Other' }] }, { id: 'web-shop', name: 'Web shop' }])),
   ['take', n, [], 'invoice', '2027-01-02', 'p1'], ['take', n, ['INV-2027-041', 'INV-2027-x', 'QUO-2027-090'], 'invoice', '2027-01-02', 'p2'], ['take', n, [], 'invoice', '2027-05-02', 'p1'], ['take', n, [], 'quote', '2028-01-02', 'p1'], ['claim', n, 'INV-2027-100', 'p3'], ['claim', n, 'INV-2027-100', 'p4'], ['take', n, [], 'invoice', '2027-05-02', 'p5'], ['take', path.join(r, 'badnum'), [], 'invoice', '2027-01-01', 'p'],
 ]; };
 // The folder's own path, times and the names of old lists differ between the two copies.
