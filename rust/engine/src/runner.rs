@@ -271,3 +271,17 @@ impl Runner {
 }
 /// The command a call or another part of Tokenling starts Claude Code with.
 pub fn cmd() -> Vec<String> { agents::claude_cmd() }
+/// What Quit asks first with this many jobs running. With none there is nothing to ask.
+pub fn ask_to_quit(n: usize) -> Option<String> { let (jobs, they) = match n { 0 => return None, 1 => ("1 job is".into(), "it stops"), n => (format!("{n} jobs are"), "they stop") }; Some(format!("{jobs} still running. If you quit now, {they}. You can press Carry on after the next start.")) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ask_to_quit_counts_the_jobs() {
+        assert_eq!(ask_to_quit(0), None);
+        assert_eq!(ask_to_quit(1).unwrap(), "1 job is still running. If you quit now, it stops. You can press Carry on after the next start.");
+        assert_eq!(ask_to_quit(2).unwrap(), "2 jobs are still running. If you quit now, they stop. You can press Carry on after the next start.");
+        assert!(ask_to_quit(5).unwrap().starts_with("5 jobs are still running. If you quit now, they stop."));
+    }
+}

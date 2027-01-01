@@ -1,6 +1,6 @@
 //! The right-click menu, the icon near the clock, and the keys that work everywhere.
 use crate::{app, desk, folder, ipc, set_demo, some, st, ui, unpack, STARTER};
-use engine::{agents, settings, sys::millis};
+use engine::{agents, runner::ask_to_quit, settings, sys::millis};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, thread};
 use tauri::{menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, Wry};
@@ -62,6 +62,19 @@ pub fn chosen(id: &str) {
         "whatsapp" => { let mut l = chats(&set); if l.iter().any(|x| x == v) { l.retain(|x| x != v); } else { l.push(v.into()); } s.set(k, Some(json!(l))); }
         "documents" => { let d = s.real.join("documents"); if !d.exists() { say(unpack(STARTER, &d)); } say(folder(&d.join("brands"))); } "settings" => { let f = s.real.join("settings.json"); if !f.exists() { s.set("look", set.get("look").cloned()); } say(desk::open(&json!({ "file": f }))); }
         "keep" => flip(v), "run" => say(c.keepers().run(v, "")), "notify" => s.set(k, if set.get(k) == Some(&json!(false)) { None } else { Some(json!(false)) }), "own" => { thread::spawn(|| ipc::set_up_calls("own")); } "behind" => { s.keep(k, json!(!some(&s.cfg(k)))); ui::settle(); }
-        "demo" => set_demo(!c.demo()), "folder" => say(folder(&c.root())), "papers" => say(folder(&c.papers().clients().dir())), "add" => ipc::add_project(), "usage" => { let _ = s.read.send(()); } "login" => say(desk::set_login(!desk::at_login())), "quit" => { ui::remember("studio"); ui::remember("wall"); app().exit(0); } _ => {}
+        "demo" => set_demo(!c.demo()), "folder" => say(folder(&c.root())), "papers" => say(folder(&c.papers().clients().dir())), "add" => ipc::add_project(), "usage" => { let _ = s.read.send(()); } "login" => say(desk::set_login(!desk::at_login())), "quit" => quit(), _ => {}
     }
+}
+/// Every Quit comes through here. Quitting stops the running jobs, so with any of those it asks first. The computer shutting down doesn't come this way, so nothing holds that up.
+fn quit() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst}; use tauri_plugin_dialog::{DialogExt, MessageDialogButtons}; static OPEN: AtomicBool = AtomicBool::new(false);
+    let Some(q) = ask_to_quit(st().core.runner().running()) else { return leave() }; if OPEN.swap(true, SeqCst) { return; }
+    // Closing the question counts as the second button, so that one has to be the one that keeps it open.
+    app().dialog().message(q).title("Tokenling").buttons(MessageDialogButtons::OkCancelCustom("Quit anyway".into(), "Keep it open".into())).show(|yes| { OPEN.store(false, SeqCst); if yes { ui::on(leave); } });
+}
+fn leave() { ui::remember("studio"); ui::remember("wall"); app().exit(0); }
+/// The Quit in a Mac's own app menu (Cmd+Q) ends the app by itself. This puts one there that comes through here.
+pub fn mac_quit() -> tauri::Result<()> {
+    if !MAC { return Ok(()); } let Some(m) = app().menu() else { return Ok(()) }; let l = m.items()?; let Some(s) = l.first().and_then(|x| x.as_submenu()) else { return Ok(()) };
+    let n = s.items()?.len(); if n > 0 { s.remove_at(n - 1)?; } s.append(&MenuItem::with_id(app(), "quit", "Quit Tokenling", true, Some("Cmd+Q"))?)
 }

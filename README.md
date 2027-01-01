@@ -55,7 +55,7 @@ The two glass looks blur the desktop behind the cards on a Mac and on Windows 11
 
 ![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
 
-- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac.
+- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac. If jobs are still running, Quit asks first.
 - **Cards on the desktop** shows each widget as a card of its own, behind your other windows.
 
 Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
