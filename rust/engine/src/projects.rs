@@ -2,7 +2,7 @@
 use crate::{github, store::{load, text}, sys::{base, cut, Bad, home, is_dir, millis, run, write_json, Res}};
 use regex::Regex;
 use serde_json::{json, Value};
-use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom, Write}, path::{Path, PathBuf}, process::Command, sync::{LazyLock, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom, Write}, path::{Path, PathBuf}, process::Command, sync::{atomic::{AtomicU64, Ordering::SeqCst}, LazyLock, Mutex}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 fn file(root: &Path) -> PathBuf { root.join("projects/projects.json") }
 fn has_git(d: impl AsRef<Path>) -> bool { d.as_ref().join(".git").exists() }
@@ -106,9 +106,11 @@ pub fn left(dir: &str, ours: impl Fn(&str) -> bool) -> Res<Vec<Value>> {
     Ok(out)
 }
 /// Everything in a folder as it is now, saved and unsaved, without touching the folder.
-pub fn snapshot(dir: &str) -> Res<String> {
-    let f = std::env::temp_dir().join(format!("tokenling-{}-{}.index", std::process::id(), millis())); let s = f.to_string_lossy().into_owned(); let env = [("GIT_INDEX_FILE", s.as_str())];
-    let r = git_for(dir, &["read-tree", "HEAD"], 60, &env).and_then(|_| git_for(dir, &["add", "-A"], 300, &env)).and_then(|_| git_for(dir, &["write-tree"], 60, &env)); let _ = fs::remove_file(&f); let _ = fs::remove_file(format!("{s}.lock")); r
+pub fn snapshot(dir: &str) -> Res<String> { snapshot_but(dir, "") }
+/// The same, with one file left as it was in the last commit.
+pub fn snapshot_but(dir: &str, not: &str) -> Res<String> {
+    static N: AtomicU64 = AtomicU64::new(0); let f = std::env::temp_dir().join(format!("tokenling-{}-{}-{}.index", std::process::id(), millis(), N.fetch_add(1, SeqCst))); let s = f.to_string_lossy().into_owned(); let env = [("GIT_INDEX_FILE", s.as_str())];
+    let r = git_for(dir, &["read-tree", "HEAD"], 60, &env).and_then(|_| git_for(dir, &["add", "-A"], 300, &env)).and_then(|_| if not.is_empty() { Ok(String::new()) } else { git_for(dir, &["reset", "-q", "--", not], 60, &env) }).and_then(|_| git_for(dir, &["write-tree"], 60, &env)); let _ = fs::remove_file(&f); let _ = fs::remove_file(format!("{s}.lock")); r
 }
 pub fn info(dir: &str) -> Value {
     let mut o = json!({ "dir": dir, "name": base(dir) }); if !is_dir(dir) { o["missing"] = json!(true); return o; } if !has_git(dir) { o["nogit"] = json!(true); return o; }

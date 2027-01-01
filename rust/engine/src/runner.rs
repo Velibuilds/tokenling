@@ -1,7 +1,7 @@
 //! Gives a task to Claude Code and carries it through: plan, work, QA, then your yes.
 //! The work happens in its own copy of the project on its own branch. Nothing is committed or pushed until you approve.
 //! Your one Approve commits it, puts it on top of the newest main version and pushes that. Never forced, and agents can't push at all.
-use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, github, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, tool_text}, store::{load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res, WORDS}};
+use crate::{agents::{self, chosen, think, Job, Run, CHECK, LOOK}, github, online::Online, projects::{git, git_for, git_raw, main_of, snapshot, snapshot_but, tool_text}, store::{hold, load, now, ok_id, text, STAGES}, sys::{brief, b36, cut, es, is_dir, millis, slug, write_json, Bad, Res, WORDS}};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, Arc, LazyLock, Mutex, OnceLock}, thread, time::{Duration, SystemTime}};
@@ -9,6 +9,8 @@ use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{Atomi
 const OURS: &str = ":(exclude).claude/settings.local.json"; // a rule file for the agents, never part of the work
 const RESUME: &str = "Earlier work on this was cut off. The work so far is in this folder. Check it and finish the task.";
 const MAX: usize = 4;
+const ALONE: [(&str, &str); 4] = [("GIT_TERMINAL_PROMPT", "0"), ("GCM_INTERACTIVE", "never"), ("GIT_ASKPASS", ""), ("SSH_ASKPASS_REQUIRE", "never")]; // git in the background never asks you to sign in
+const TRIAL: [(&str, &str); 6] = [("GIT_AUTHOR_NAME", "Tokenling"), ("GIT_AUTHOR_EMAIL", "tokenling@localhost"), ("GIT_AUTHOR_DATE", "2000-01-01T00:00:00Z"), ("GIT_COMMITTER_NAME", "Tokenling"), ("GIT_COMMITTER_EMAIL", "tokenling@localhost"), ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")]; // always the same, so the same work is stored once
 macro_rules! re { ($s:expr) => {{ static R: LazyLock<Regex> = LazyLock::new(|| Regex::new($s).unwrap()); &*R }}; }
 type R<T = ()> = Result<T, Bad>;
 pub type Task = Arc<Mutex<Value>>;
@@ -29,12 +31,12 @@ fn bare(u: &str) -> String { u.trim_start_matches("https://").trim_start_matches
 fn passed(s: &str) -> bool { re!(r"(?i)VERDICT:\s*PASS\W*$").is_match(s.trim()) }
 
 type Hook<A, B> = OnceLock<Box<dyn Fn(A) -> B + Send + Sync>>;
-pub struct In { pub root: PathBuf, changed: Box<dyn Fn() + Send + Sync>, pub over: Hook<Value, ()>, pub past: Hook<Value, String>, /** Only for the tests: a named moment, to see what happens when the app is closed right there. */ pub pause: Hook<(&'static str, Value), ()>, live: Mutex<HashMap<String, (Arc<Job>, Task)>>, picking: Mutex<()>, lines: Mutex<HashMap<String, Arc<Mutex<()>>>>, closing: AtomicBool, every: Duration, at: AtomicU64, online: Box<dyn Online> }
+pub struct In { pub root: PathBuf, changed: Box<dyn Fn() + Send + Sync>, pub over: Hook<Value, ()>, pub past: Hook<Value, String>, /** Only for the tests: a named moment, to see what happens when the app is closed right there. */ pub pause: Hook<(&'static str, Value), ()>, live: Mutex<HashMap<String, (Arc<Job>, Task)>>, picking: Mutex<()>, lines: Mutex<HashMap<String, Arc<Mutex<()>>>>, /** Cards whose work is not in, with the main version that was compared. */ tried: Mutex<HashMap<String, String>>, closing: AtomicBool, every: Duration, at: AtomicU64, online: Box<dyn Online> }
 #[derive(Clone)]
 pub struct Runner(pub Arc<In>);
 
 impl Runner {
-    pub fn new(root: &Path, online: Box<dyn Online>, every: Duration, changed: impl Fn() + Send + Sync + 'static) -> Self { Runner(Arc::new(In { root: root.into(), changed: Box::new(changed), over: OnceLock::new(), past: OnceLock::new(), pause: OnceLock::new(), live: Default::default(), picking: Mutex::new(()), lines: Default::default(), closing: AtomicBool::new(false), every, at: AtomicU64::new(0), online })) }
+    pub fn new(root: &Path, online: Box<dyn Online>, every: Duration, changed: impl Fn() + Send + Sync + 'static) -> Self { Runner(Arc::new(In { root: root.into(), changed: Box::new(changed), over: OnceLock::new(), past: OnceLock::new(), pause: OnceLock::new(), live: Default::default(), picking: Mutex::new(()), lines: Default::default(), tried: Default::default(), closing: AtomicBool::new(false), every, at: AtomicU64::new(0), online })) }
     fn moment(&self, n: &'static str, t: &Task) { if let Some(f) = self.0.pause.get() { let v = t.lock().unwrap().clone(); f((n, v)); } }
     fn p(&self, a: &str) -> PathBuf { self.0.root.join(a) }
     pub fn dir(&self, id: &str) -> PathBuf { self.p("tasks").join(id) }
@@ -132,7 +134,8 @@ impl Runner {
         fs::write(self.dir(id).join("COUNCIL.md"), format!("# {q}\n\n{words}\n\n### Decision\n{d}\n")).map_err(es)?; let c = cut(d.replace(['#', '*'], "").trim(), 400); self.save(t, json!({ "council": c })); let did = format!("council-{}", end(id, 60)); let first = re!(r"[.!?]\s").find(&c).map(|m| c[..m.start() + 1].to_string()).unwrap_or(c);
         let _ = write_json(&self.p("decisions").join(format!("{did}.json")), &json!({ "id": did, "text": cut(&first, 120), "status": "active", "project": v["project"], "by": "Council", "updated": now() })); Ok(d)
     }
-    pub fn changes(&self, wd: &str) -> R<Vec<String>> { Ok(git_raw(wd, &["status", "--porcelain", "--untracked-files=all", "--", ".", OURS], 15, &[])?.lines().filter(|l| l.len() > 3).map(|l| { let l = &l[3..]; let l = l.strip_prefix('"').unwrap_or(l); let l = l.strip_suffix('"').unwrap_or(l); l.rsplit(" -> ").next().unwrap_or(l).to_string() }).collect()) }
+    pub fn changes(&self, wd: &str) -> R<Vec<String>> { self.changes_in(wd, &[]) }
+    fn changes_in(&self, wd: &str, env: &[(&str, &str)]) -> R<Vec<String>> { Ok(git_raw(wd, &["status", "--porcelain", "--untracked-files=all", "--", ".", OURS], 15, env)?.lines().filter(|l| l.len() > 3).map(|l| { let l = &l[3..]; let l = l.strip_prefix('"').unwrap_or(l); let l = l.strip_suffix('"').unwrap_or(l); l.rsplit(" -> ").next().unwrap_or(l).to_string() }).collect()) }
     /// Where your Approve puts it, said before you press.
     fn goes(&self, t: &Task) -> String {
         let f = text(&t.lock().unwrap(), "folder").to_string(); let url = git(&f, &["remote", "get-url", "origin"]).unwrap_or_default(); if url.is_empty() { return "Approve puts this in the main version on your computer.".into(); } let r = self.0.online.repo(&url); let site = if r.is_empty() { String::new() } else { self.0.online.site(&r) };
@@ -145,7 +148,46 @@ impl Runner {
         write_json(&self.waiting(id), &json!({ "id": id, "title": format!("Put live: {}", text(&v, "title")), "kind": "Code", "live": true, "project": v["project"], "detail": format!("{goes} {again}{} file{} changed. {} {}", ch.len(), if ch.len() == 1 { "" } else { "s" }, if pass { "QA passed." } else { "QA still has notes, read them first." }, brief(sum, 260)), "more": format!("{goes}\n\n{sum}{}\n\nFiles:\n{}\n\nQA:\n{qa}", if council.is_empty() { String::new() } else { format!("\n\nCouncil:\n{council}") }, ch.join("\n")), "files": ch, "urgent": !pass, "updated": now() }))?; (self.0.changed)(); Ok(())
     }
     /// A card from before Approve went all the way says so now, before you press it.
-    fn relabel(&self, t: &Task) { let (s, t) = (self.clone(), t.clone()); thread::spawn(move || { let id = text(&t.lock().unwrap(), "id").to_string(); let f = s.waiting(&id); if load(&f).is_none_or(|a| a["live"] == json!(true)) { return; } let g = s.goes(&t); let Some(mut a) = load(&f) else { return }; a["title"] = json!(format!("Put live: {}", text(&t.lock().unwrap(), "title"))); a["live"] = json!(true); a["detail"] = json!(format!("{g} {}", text(&a, "detail"))); a["more"] = json!(format!("{g}\n\n{}", text(&a, "more"))); if a["first"].is_object() { let b = a["first"].clone(); a["first"] = json!({ "detail": format!("{g} {}", text(&b, "detail")), "more": format!("{g}\n\n{}", text(&b, "more")) }); } if f.exists() { let _ = write_json(&f, &a); } (s.0.changed)(); }); }
+    fn relabel(&self, t: &Task) { let (s, t) = (self.clone(), t.clone()); thread::spawn(move || { let id = text(&t.lock().unwrap(), "id").to_string(); let f = s.waiting(&id); if load(&f).is_none_or(|a| a["live"] == json!(true)) { return; } let g = s.goes(&t); let one = hold(); let Some(mut a) = load(&f) else { return }; a["title"] = json!(format!("Put live: {}", text(&t.lock().unwrap(), "title"))); a["live"] = json!(true); a["detail"] = json!(format!("{g} {}", text(&a, "detail"))); a["more"] = json!(format!("{g}\n\n{}", text(&a, "more"))); if a["first"].is_object() { let b = a["first"].clone(); a["first"] = json!({ "detail": format!("{g} {}", text(&b, "detail")), "more": format!("{g}\n\n{}", text(&b, "more")) }); } if f.exists() { let _ = write_json(&f, &a); } drop(one); (s.0.changed)(); }); }
+
+    // ---- work that reached the main version another way while its card waits
+    /// Closes the cards whose work is already in. Any doubt leaves a card exactly as it is, and says nothing.
+    pub fn already(&self) {
+        let mut mains: HashMap<String, String> = HashMap::new(); let ids: Vec<_> = fs::read_dir(self.p("approvals/waiting")).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(String::from)).collect();
+        for id in ids {
+            if self.0.closing.load(SeqCst) { return; } let Some(was) = self.unanswered(&id) else { continue }; let folder = text(&was.0, "folder").to_string(); let main = mains.entry(folder).or_insert_with_key(|f| self.main_now(f).unwrap_or_default()).clone(); if main.is_empty() { continue; }
+            let key = format!("{} {main}", text(&was.1, "updated")); if self.0.tried.lock().unwrap().get(&id) == Some(&key) { continue; }
+            match self.is_in(&was.0, &was.1, &main) { Ok(true) => self.close(&id, &was), Ok(false) => { self.0.tried.lock().unwrap().insert(id, key); } Err(_) => {} }
+        }
+    }
+    /// A job that only waits for your yes, and its card.
+    fn unanswered(&self, id: &str) -> Option<(Value, Value)> {
+        let (v, a) = (self.read(id).ok()?, load(&self.waiting(id))?); let none = |x: &Value| x.is_null() || x == "";
+        (v["runner"] == json!(true) && v["stage"] == "waiting" && text(&v, "id") == id && none(&v["sent"]) && none(&v["moving"]) && text(&a, "id") == id && a["kind"] == "Code" && none(&a["answer"]) && !self.replied(id).exists() && !self.is_live(id)).then_some((v, a))
+    }
+    /// The newest main version of a project. When something else is busy with the project, the next round is soon enough.
+    fn main_now(&self, folder: &str) -> R<String> {
+        let l = self.line(folder); let Ok(_one) = l.try_lock() else { return Err("busy".into()) };
+        if git(folder, &["remote"])?.lines().any(|x| x == "origin") { Ok(self.newest_in(folder, &ALONE)?.1) } else { Ok(main_of(folder)) }
+    }
+    /// Would adding the work to the main version change nothing at all? Tried only inside git's own store, no folder is touched.
+    fn is_in(&self, v: &Value, a: &Value, main: &str) -> R<bool> {
+        let wd = self.copy(v); let on = || -> R { if self.0.closing.load(SeqCst) { Err("closing".into()) } else { Ok(()) } }; let files = self.changes_in(&wd, &[("GIT_OPTIONAL_LOCKS", "0")])?; let head = git_raw(&wd, &["rev-parse", "HEAD"], 15, &[])?;
+        let (mut x, mut y) = (files.clone(), list(&a["files"])); x.sort(); y.sort(); if x.is_empty() || x != y || head != text(v, "base") { return Err("not what the card is about".into()); }
+        on()?; let tree = snapshot_but(&wd, ".claude/settings.local.json")?; let names = git_raw(&wd, &["diff-tree", "-r", "--no-renames", "--name-only", &head, &tree], 60, &[])?; let names: Vec<_> = names.lines().map(|l| l.trim_matches('"')).collect(); if files.iter().any(|f| !names.contains(&f.as_str())) { return Err("some of the work can’t be seen".into()); }
+        let work = git_raw(&wd, &["commit-tree", &tree, "-p", &head, "-m", "Trial"], 15, &TRIAL)?; let now = git_raw(&wd, &["rev-parse", &format!("{main}^{{tree}}")], 15, &[])?;
+        // A project's own way of merging, or "union", can drop a change without a word. Here each of them counts as a conflict.
+        let set = git_raw(&wd, &["config", "--list", "--name-only", "-z"], 15, &[])?; let mut own: Vec<_> = set.split('\0').filter(|k| k.starts_with("merge.") && k.ends_with(".driver")).collect(); if own.iter().any(|k| k.contains('=')) { return Err("can’t be switched off".into()); } own.push("merge.union.driver");
+        let mut c: Vec<String> = ["-c", "merge.default=text", "-c", "merge.renormalize=false"].map(String::from).into(); for k in own { c.extend(["-c".into(), format!("{k}=false")]); } c.extend(["merge-tree", "--write-tree", "--no-messages"].map(String::from)); c.extend([format!("--merge-base={head}"), main.into(), work]);
+        on()?; match git_raw(&wd, &c.iter().map(|x| x.as_str()).collect::<Vec<_>>(), 120, &[]) { Ok(tree) => Ok(tree == now), Err(e) if e.all().is_empty() => Ok(false), Err(e) => Err(e) } // a conflict fails without a word
+    }
+    /// Nothing is written as your answer, and the copy and the branch stay.
+    fn close(&self, id: &str, was: &(Value, Value)) {
+        let l = self.line(text(&was.0, "folder")); let Ok(one) = l.try_lock() else { return }; let still = hold(); if self.0.closing.load(SeqCst) || self.unanswered(id).as_ref() != Some(was) { return; }
+        let mut v = was.0.clone(); self.put(&mut v, json!({ "stage": "done", "agent": "", "live": true, "step": "This is already in the main version" })); if !self.read(id).is_ok_and(|x| x["stage"] == "done") { return; }
+        if fs::remove_file(self.waiting(id)).is_err() { let _ = write_json(&self.p("tasks").join(format!("{id}.json")), &was.0); return; }
+        drop(still); drop(one); (self.0.changed)(); self.ended(&Arc::new(Mutex::new(v)));
+    }
 
     // ---- after your answer
     /// The commit or the push failed after your yes. The same approval comes back with the reason, and waits for a new press.
@@ -197,9 +239,10 @@ impl Runner {
         }
     }
     /// The name of the main version online, and its newest commit.
-    fn newest(&self, wd: &str) -> R<(String, String)> {
-        let l = git_raw(wd, &["ls-remote", "--symref", "origin", "HEAD", "refs/heads/main", "refs/heads/master"], 60, &[])?; let m = re!(r"(?m)^ref: refs/heads/(\S+)\s+HEAD$").captures(&l).map(|m| m[1].to_string()); let has = |n: &str| l.lines().any(|x| x.ends_with(&format!("\trefs/heads/{n}"))); let main = m.clone().unwrap_or_else(|| if has("main") || !has("master") { "main" } else { "master" }.into()); if m.is_none() && !has(&main) { return Ok((main, String::new())); }
-        git_raw(wd, &["fetch", "-q", "origin", &format!("+refs/heads/{main}:refs/remotes/origin/{main}")], 300, &[])?; let tip = git_raw(wd, &["rev-parse", &format!("refs/remotes/origin/{main}")], 15, &[])?; Ok((main, tip))
+    fn newest(&self, wd: &str) -> R<(String, String)> { self.newest_in(wd, &[]) }
+    fn newest_in(&self, wd: &str, env: &[(&str, &str)]) -> R<(String, String)> {
+        let l = git_raw(wd, &["ls-remote", "--symref", "origin", "HEAD", "refs/heads/main", "refs/heads/master"], 60, env)?; let m = re!(r"(?m)^ref: refs/heads/(\S+)\s+HEAD$").captures(&l).map(|m| m[1].to_string()); let has = |n: &str| l.lines().any(|x| x.ends_with(&format!("\trefs/heads/{n}"))); let main = m.clone().unwrap_or_else(|| if has("main") || !has("master") { "main" } else { "master" }.into()); if m.is_none() && !has(&main) { return Ok((main, String::new())); }
+        git_raw(wd, &["fetch", "-q", "origin", &format!("+refs/heads/{main}:refs/remotes/origin/{main}")], 300, env)?; let tip = git_raw(wd, &["rev-parse", &format!("refs/remotes/origin/{main}")], 15, &[])?; Ok((main, tip))
     }
     /// Only the changed lines, so the same change on another version still counts as the same.
     fn print(&self, wd: &str, a: &str, b: &str) -> R<String> { use sha1::{Digest, Sha1}; let d = git_raw(wd, &["diff", "-U0", "--binary", "--no-color", "--no-ext-diff", a, b, "--", ".", OURS], 60, &[])?; let s = d.split('\n').filter(|l| !l.starts_with("@@") && !l.starts_with("index ")).collect::<Vec<_>>().join("\n"); Ok(format!("{:x}", Sha1::digest(s.as_bytes()))) }

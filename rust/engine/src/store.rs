@@ -1,6 +1,6 @@
 //! Reads and answers the plain files in the Everything Claude folder.
 use serde_json::{json, Value};
-use std::{fs, io::Write, path::Path};
+use std::{fs, io::Write, path::Path, sync::{Mutex, MutexGuard}};
 
 pub const STAGES: [&str; 6] = ["heard", "planned", "working", "qa", "waiting", "done"];
 const DIRS: [&str; 10] = ["memory", "projects", "meetings", "tasks", "decisions", "approvals/waiting", "approvals/answered", "skills", "models", "log"];
@@ -33,6 +33,8 @@ pub fn read_all(root: &Path) -> Value {
     let health = match load(&h) { Some(v) => v["jobs"].as_array().cloned().unwrap_or_default(), None => { if h.exists() { bad.push("health.json".into()); } vec![] } };
     json!({ "stages": STAGES, "tasks": tasks, "approvals": approvals, "decisions": decisions, "health": health, "bad": bad })
 }
+/// Held for a moment while a waiting card is answered, closed or rewritten, so these never cross.
+pub fn hold() -> MutexGuard<'static, ()> { static ONE: Mutex<()> = Mutex::new(()); ONE.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Only records the answer. The step that sends, commits or pushes reads it later.
 pub fn answer(root: &Path, id: &str, choice: &str, note: &str) -> Result<(), String> {
     if !ok_id(id) || !["approve", "change", "no"].contains(&choice) { return Err("Not a valid answer".into()); }
@@ -40,7 +42,7 @@ pub fn answer(root: &Path, id: &str, choice: &str, note: &str) -> Result<(), Str
     if choice == "change" && note.is_empty() { return Err("Say what to change".into()); }
     let from = root.join("approvals/waiting").join(format!("{id}.json"));
     let to = root.join("approvals/answered").join(format!("{id}.json"));
-    if !from.exists() { return Err("This was already answered".into()); }
+    let _one = hold(); if !from.exists() { return Err("This was already answered".into()); }
     let mut v = load(&from).ok_or("That file can’t be read")?;
     v["answer"] = json!(choice); v["note"] = json!(note); v["answeredAt"] = json!(now());
     fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;

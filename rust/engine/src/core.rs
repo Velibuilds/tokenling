@@ -74,7 +74,7 @@ impl Core {
     /// Takes up where it was, and then keeps looking by itself. The helpers and the meetings start only when they are switched on.
     pub fn start(&self) -> Res<()> {
         store::ensure(&self.0.real).map_err(es)?; self.0.runner.recover(); self.0.runner.next(); self.reload(); self.0.papers.recover(); self.0.outbox.recover(); self.0.flow.start();
-        self.every(45_000, true, |c| c.look()); self.every(4000, false, |c| if let Some(w) = &c.0.meetings.0.whatsapp { w.look(false) }); self.every(20_000, false, |c| c.0.meetings.look()); self.every(60_000, false, |c| if !c.demo() { c.0.keepers.look(millis() as i64); });
+        self.every(45_000, true, |c| c.look()); self.every(4000, false, |c| if let Some(w) = &c.0.meetings.0.whatsapp { w.look(false) }); self.every(20_000, false, |c| c.0.meetings.look()); self.every(60_000, false, |c| if !c.demo() { c.0.keepers.look(millis() as i64); }); self.every(180_000, true, |c| c.0.runner.already());
         let w = Arc::downgrade(&self.0); thread::spawn(move || { let mut last = String::new(); while let Some(i) = w.upgrade() { let c = Core(i); if c.0.closing.load(SeqCst) { return; } let r = { let g = c.0.bell.lock().unwrap(); let mut g = if g.data || g.chat { g } else { c.0.rings.wait_timeout(g, Duration::from_millis(1500)).unwrap().0 }; std::mem::take(&mut *g) }; if c.0.closing.load(SeqCst) { return; }
             if r.chat { c.hooks().event("chat", &Value::Null); } if r.data || !r.chat { let mut s = c.state(); let at = s["at"].take(); let k = s.to_string(); if k != last { last = k; s["at"] = at; c.hooks().event("data", &s); } } } }); Ok(())
     }
