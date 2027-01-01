@@ -18,7 +18,7 @@ async function open() {
 }
 (async () => {
   const w = await open(); assert(await w.until("return document.querySelector('#name').textContent"));
-  const want = [...fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'preload.js'), 'utf8').matchAll(/(?:^|[\s{,])(\w+): (?:on\(|\()/gm)].map((m) => m[1]), miss = await w.ev(`return ${JSON.stringify(want)}.filter((k)=>typeof window.live[k]!=='function')`); ok('every call the pages make is there', !miss.length, miss);
+  const want = [...fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'preload.js'), 'utf8').matchAll(/(?:^|[\s{,])(\w+): (?:on\(|\()/gm)].map((m) => m[1]).filter((k) => k !== 'team'), miss = await w.ev(`return ${JSON.stringify(want)}.filter((k)=>typeof window.live[k]!=='function')`); ok('every call the pages make is there', !miss.length, miss); ok('no Team button where there is no team', await w.ev("return !![...document.querySelectorAll('#side button')].some((b)=>b.textContent.trim()==='Team')===(typeof window.live.team==='function')"));
   // Every page, at three sizes: it draws, it uses the whole middle, and nothing sticks out.
   const drawn = { Everything: "view.querySelector('.flow')", Tasks: "frame()?.querySelector('#new')", Clients: "frame()?.querySelector('[data-col=pay]')", Documents: "frame()?.querySelector('#docs')", Meetings: 'view.children.length', History: 'view.children.length', 'Unfinished work': 'view.children.length' };
   for (const [width, height] of [[1480, 900], [1100, 700], [800, 560]]) {

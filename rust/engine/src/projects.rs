@@ -45,8 +45,10 @@ pub fn adopt(root: &Path, theirs: &[Value]) -> Res<usize> {
 }
 pub fn name_of(root: &Path, dir: &str) -> String { load_all(root).iter().find(|p| folders(p).iter().any(|f| norm(f) == norm(dir))).map_or_else(|| base(dir), |p| text(p, "name").into()) }
 /// A folder you picked yourself.
+/// Your list, to add to. One with a typo in it is not written over.
+fn to_add(root: &Path) -> Res<Vec<Value>> { let f = file(root); if f.exists() && !matches!(load(&f), Some(Value::Array(_))) { return Err("There is a typo in projects.json. Fix it first, so your list isn’t lost".into()); } Ok(load_all(root)) }
 pub fn add(root: &Path, dir: &str) -> Res<()> {
-    let mut l = load_all(root); if l.iter().any(|p| folders(p).iter().any(|f| norm(f) == norm(dir))) { return Ok(()); }
+    let mut l = to_add(root)?; if l.iter().any(|p| folders(p).iter().any(|f| norm(f) == norm(dir))) { return Ok(()); }
     let mut id = slug(&base(dir)); while l.iter().any(|p| p["id"] == json!(id)) { id.push_str("-2"); }
     let mut fo: Vec<String> = if has_git(dir) { vec![] } else { inner(Path::new(dir), 2).into_iter().take(1).collect() }; fo.push(dir.into()); l.push(json!({ "id": id, "name": base(dir), "folders": fo })); write_json(&file(root), &json!(l))
 }
@@ -83,7 +85,7 @@ pub fn ready(dir: &str) -> Res<()> {
 /// A new project: a folder with a first version in it, next to your other projects unless you name a place.
 pub fn create(root: &Path, name: &str, place: &str) -> Res<String> {
     let name: String = name.chars().map(|c| if "<>:\"/\\|?*".contains(c) || (c as u32) < 32 { ' ' } else { c }).collect(); let name = name.split_whitespace().collect::<Vec<_>>().join(" "); let name = cut(name.trim_matches(['.', ' ']), 60); if name.is_empty() { return Err("A project needs a name".into()); }
-    let l = load_all(root); if l.iter().any(|p| text(p, "name").to_lowercase() == name.to_lowercase()) { return Err(format!("There is already a project called {name}")); }
+    let l = to_add(root)?; if l.iter().any(|p| text(p, "name").to_lowercase() == name.to_lowercase()) { return Err(format!("There is already a project called {name}")); }
     let mut count: Vec<(PathBuf, u32)> = vec![]; for p in &l { if let Some(d) = folders(p).iter().find(|x| has_git(x)).and_then(|x| Path::new(x).parent().map(PathBuf::from)) { match count.iter_mut().find(|x| x.0 == d) { Some(x) => x.1 += 1, None => count.push((d, 1)) } } }
     count.sort_by(|a, b| b.1.cmp(&a.1)); if !place.is_empty() && !(Path::new(place).is_absolute() && is_dir(place)) { return Err(format!("That place isn’t there: {place}")); }
     let at = if place.is_empty() { count.into_iter().map(|x| x.0).find(|d| d.is_dir()).unwrap_or_else(|| root.join("code")) } else { place.into() }; let dir = at.join(&name); let d = dir.to_string_lossy().into_owned(); if dir.exists() { return Err(format!("There is already a folder {d}")); }
@@ -171,3 +173,8 @@ fn real(p: &str) -> String {
     let r = fs::canonicalize(p).map(|x| { let s = x.to_string_lossy().into_owned(); s.strip_prefix(r"\\?\UNC\").map(|u| format!(r"\\{u}")).or_else(|| s.strip_prefix(r"\\?\").map(String::from)).unwrap_or(s) }).unwrap_or_else(|_| p.into()); k.insert(p.into(), r.clone()); r
 }
 pub fn inside(cwd: &str, dir: &str) -> bool { if cwd.is_empty() || dir.is_empty() { return false; } let (a, b) = (norm(&real(cwd)), norm(&real(dir))); a == b || a.starts_with(&format!("{b}/")) }
+#[cfg(test)] mod tests { use super::*; #[test] fn a_list_with_a_typo_stays_as_it_is() {
+    let root = std::env::temp_dir().join(format!("tokenling-typo-{}", millis())); let (f, new) = (file(&root), root.join("new")); fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::create_dir_all(&new).unwrap(); let d = new.to_string_lossy();
+    for bad in ["[{\"id\":\"a\",\"name\":\"A\",\"folders\":[\"C:/x\"]},]", "{}", ""] { fs::write(&f, bad).unwrap(); assert!(add(&root, &d).unwrap_err().contains("typo")); assert!(create(&root, "Other", &root.to_string_lossy()).unwrap_err().contains("typo")); assert_eq!(fs::read_to_string(&f).unwrap(), bad); assert!(!root.join("Other").exists()); }
+    fs::write(&f, "\u{feff}[]").unwrap(); add(&root, &d).unwrap(); assert_eq!(load_all(&root).len(), 1); fs::remove_file(&f).unwrap(); add(&root, &d).unwrap(); assert!(!load_all(&root).is_empty()); fs::remove_dir_all(&root).unwrap();
+} }
