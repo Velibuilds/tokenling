@@ -32,7 +32,11 @@ class Channels {
   seen(id) { if (this.fresh.delete(id)) this.changed(); }
   stopAll() { for (const c of this.all.values()) c.ask.stop(true); }
   get busy() { return [...this.all.values()].some((c) => c.ask.busy); }
+  // Without what was said before New chat.
+  latest(c, n) { const { since } = c.ask.kept(); return c.ask.said(n).filter((x) => !(x.at <= since)); }
+  // The end of a chat in the shape of a Claude Code chat, to suggest what to write next. Calls and answers that broke off suggest nothing.
+  turns(id) { const c = this.all.get(id); return c && { turns: this.latest(c, 4).map((x) => ({ at: x.at, text: x.q, parts: x.talk || x.error ? [] : [{ say: x.text }] })) }; }
   // For the cards: who is there, who is busy, and the last of what was said.
-  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, line: v ? v.line : [], more: v ? v.more : [], files: v ? v.files : [], live: v ? v.live : '', tip: v ? v.tip : '', error: v && v.state === 'Stopped' ? v.text : '', said: c.ask.said(6).map((x) => ({ at: x.at, from: x.from || '', q: [x.q, ...(x.more || [])].join('\n').slice(0, 600), text: flat(x.text).slice(0, 1500) })) }; }); }
+  view(yes = () => 0) { return [...[this.main], ...this.parts()].map((c) => { const v = c.ask.view(), w = yes(c); return { id: c.id, name: c.name, busy: c.ask.busy, yes: w, fresh: this.fresh.has(c.id), q: v ? v.q : '', steps: v && v.busy ? v.steps : [], next: v ? v.next : 0, line: v ? v.line : [], more: v ? v.more : [], files: v ? v.files : [], live: v ? v.live : '', tip: v ? v.tip : '', error: v && v.state === 'Stopped' ? v.text : '', said: this.latest(c, 6).map((x) => ({ at: x.at, from: x.from || '', q: [x.q, ...(x.more || [])].join('\n').slice(0, 600), text: flat(x.text).slice(0, 1500) })) }; }); }
 }
 module.exports = { Channels, MAINID };

@@ -1,4 +1,4 @@
-//! What makes the message box of a Claude Code chat smart: what you may want to write next, and the commands you can use there.
+//! What makes the message box smart: what you may want to write next, and the commands you can use in a Claude Code chat.
 use crate::{agents::claude_cmd, carry, clients::list, store::text, sys::{cut, es, home, quiet, Res}, talk};
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{mpsc, LazyLock, Mutex}, thread, time::{Duration, Instant}};

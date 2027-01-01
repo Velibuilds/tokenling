@@ -1,5 +1,5 @@
 'use strict';
-// What makes the message box of a Claude Code chat smart: what you may want to write next, and the commands you can use there.
+// What makes the message box smart: what you may want to write next, and the commands you can use in a Claude Code chat.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), Talk = require('./talk'), Carry = require('./carry'), { Runner } = require('./runner');
 // Turned off here when you turned it off in Claude Code.
 const wanted = () => { try { return JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'), 'utf8')).promptSuggestionEnabled !== false; } catch { return true; } };
@@ -16,8 +16,8 @@ const tips = new Map(), lists = new Map();
 // The end of the chat is enough, and keeps it quick and cheap. Asked once for each last message, only for a chat you have open.
 function tail(t) { const says = (x) => x.parts.filter((p) => p.say).map((p) => p.say).pop() || ''; return t.turns.slice(-4).map((x, i, l) => [x.text && 'PERSON: ' + x.text.slice(0, 500), says(x) && 'ASSISTANT: ' + says(x).slice(i === l.length - 1 ? -2500 : -500)].filter(Boolean).join('\n\n')).join('\n\n'); }
 const clean = (s) => { s = String(s).trim().split('\n')[0].trim().replace(/^["“'](.*)["”']$/, '$1').replace(/^PERSON:\s*/, ''); return !s || /^none\b/i.test(s) || s.length > 160 ? '' : s; };
-async function tip(id) {
-  if (!wanted() || Carry.mark({ id }).mine) return '';   const t = Talk.talk(id), last = t && t.turns && t.turns[t.turns.length - 1]; if (!last || !last.parts.some((p) => p.say)) return ''; const k = id + ':' + t.turns.length + ':' + last.at + ':' + last.parts.length; if (tips.has(k)) return tips.get(k);
+async function tip(id, of) {
+  if (!wanted() || Carry.mark({ id }).mine) return '';   const t = of || Talk.talk(id), last = t && t.turns && t.turns[t.turns.length - 1]; if (!last || !last.parts.some((p) => p.say)) return ''; const k = id + ':' + t.turns.length + ':' + last.at + ':' + last.parts.length; if (tips.has(k)) return tips.get(k);
   const p = once(['--model', 'haiku', '--tools', '', '--max-turns', '1', '--setting-sources', '', '--disable-slash-commands', '--system-prompt', NEXT], os.tmpdir(), `<chat>\n${tail(t)}\n</chat>\n\nThe person's next message:`, (e) => (e.type === 'result' ? (e.is_error ? '' : clean(e.result)) : undefined), 30000).catch(() => { tips.delete(k); return ''; });
   tips.set(k, p); if (tips.size > 50) tips.delete(tips.keys().next().value); return p;
 }

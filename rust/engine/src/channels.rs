@@ -60,6 +60,11 @@ impl Channels {
     pub fn seen(&self, id: &str) { if self.0.fresh.lock().unwrap().remove(id) { (self.0.a.changed)(); } }
     pub fn stop_all(&self) { for c in self.all() { c.ask.close(); } }
     pub fn busy(&self) -> bool { self.all().iter().any(|c| c.ask.busy()) }
+    /// The end of a chat in the shape of a Claude Code chat, to suggest what to write next. Calls and answers that broke off suggest nothing.
+    pub fn turns(&self, id: &str) -> Option<Value> {
+        let c = self.get(id)?; let since = c.ask.kept()["since"].as_f64().unwrap_or(0.0);
+        Some(json!({ "turns": c.ask.said(4).iter().filter(|x| x["at"].as_f64().unwrap_or(0.0) > since).map(|x| json!({ "at": x["at"], "text": x["q"], "parts": if x["talk"].is_array() || !text(x, "error").is_empty() { json!([]) } else { json!([{ "say": x["text"] }]) } })).collect::<Vec<_>>() }))
+    }
     /// For the cards: who is there, who is busy, and the last of what was said.
     pub fn view(&self, waits: impl Fn(&Channel) -> usize) -> Vec<Value> {
         let mut l = vec![self.main()]; l.extend(self.parts()); l.iter().map(|c| { let v = c.ask.view(); let since = c.ask.kept()["since"].as_f64().unwrap_or(0.0); let k = |k: &str, none: Value| if v.is_null() { none } else { v[k].clone() }; let s = || json!(""); let none = || json!([]);
