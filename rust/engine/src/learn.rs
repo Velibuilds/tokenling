@@ -42,6 +42,10 @@ pub fn told(root: &Path, project: &str, ask: &str) -> String {
     let l = pick(all(root), project, ask); if l.is_empty() { return String::new(); }
     format!("\n\nWhat earlier jobs in this project taught. Each was true then, so check that it still fits before you go by it. What the task says comes first:\n{}\n", l.iter().map(|x| format!("- {}: {}", text(x, "when"), text(x, "lesson"))).collect::<Vec<_>>().join("\n"))
 }
+/// What one agent learned about working with you, the ones that came back most first.
+pub fn of(root: &Path, who: &str) -> Vec<Value> { let k = format!("agent:{who}"); let mut l: Vec<Value> = all(root).into_iter().filter(|x| x["project"] == *k).collect(); l.sort_by_key(|x| std::cmp::Reverse((x["seen"].as_u64().unwrap_or(1), x["at"].as_i64().unwrap_or(0)))); l.truncate(8); l }
+/// The same for the agent itself, with every task. Empty while it learned nothing.
+pub fn habits(root: &Path, who: &str) -> String { let l = of(root, who); if l.is_empty() { return String::new(); } format!("\n\nWhat you learned before about working with this person (id | lesson). What they say now comes first, and it never makes a check or their yes unneeded:\n{}\n", l.iter().map(|x| format!("- {} | {}: {}", text(x, "id"), text(x, "when"), text(x, "lesson"))).collect::<Vec<_>>().join("\n")) }
 pub fn ask(root: &Path, project: &str, job: &str) -> String { let old: Vec<String> = all(root).iter().filter(|x| x["project"] == project).map(|x| format!("{} | {}: {}", text(x, "id"), text(x, "when"), text(x, "lesson"))).collect(); ASK.replace("@NAME@", project).replace("@OLD@", &if old.is_empty() { "none".into() } else { old.join("\n") }).replace("@JOB@", job) }
 /// Keeps the lesson in an answer when it has proof in `happened`. Gives it back, or null.
 pub fn keep(root: &Path, project: &str, job: &str, happened: &str, answer: &str) -> Res<Value> {

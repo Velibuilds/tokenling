@@ -32,6 +32,8 @@
 | **Content** | Finds topics, makes posts, carousels and reels in your design, and schedules them through your own Buffer account |
 | **Learns from its jobs** | When QA found something, or you changed or refused the work, it keeps one short lesson with proof, and the next jobs in that project know it |
 | **Carries on by itself** | At the limit of your plan, or after a restart, jobs wait and go on in the same chat |
+| **Every agent improves** | Once a day each agent looks at what you corrected, changed or refused, and keeps at most one habit, with your words as proof. Press a chat's name, then What it learned, to read or forget them |
+| **Looks things up** | Chats, calls and jobs can search the web. Chats also read GitHub and your connected mail, calendar and files, use your skills, and make pages and tables for you |
 | **Keep it growing** | For one product, it looks at what others offer and at the code, again and again, and works on the best ideas |
 | **Repeating jobs** | Work that comes back by itself, such as a check every Monday at 9. Each round ends at your Approve |
 | **Results** | Views, reach and watch time of your pages, next to the posts that made them |

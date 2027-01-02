@@ -114,7 +114,7 @@ impl Runner {
     /// Cut off work carries on by itself, unless you switched that off.
     fn itself(&self) -> bool { crate::settings::read(&self.0.root).get("carryOn") != Some(&json!(false)) }
     /// Until when the chosen AI is at its limit, or 0.
-    fn resting(&self) -> i64 { let r = self.0.rest.lock().unwrap(); if r.1 > millis() as i64 && self.itself() && chosen(&self.0.root).id == r.0 { r.1 } else { 0 } }
+    pub(crate) fn resting(&self) -> i64 { let r = self.0.rest.lock().unwrap(); if r.1 > millis() as i64 && self.itself() && chosen(&self.0.root).id == r.0 { r.1 } else { 0 } }
     /// Every half minute: work whose wait is over goes on, and what was held back with it starts.
     pub fn rise(&self) {
         if self.0.closing.load(SeqCst) || !self.itself() { return; } let (now, rest, ai) = (millis() as i64, self.resting(), chosen(&self.0.root).id); let mut held = false;
@@ -178,7 +178,7 @@ impl Runner {
     #[allow(clippy::too_many_arguments)]
     fn ai_in(&self, t: &Task, job: &Job, wd: &str, mode: &str, allow: Vec<&str>, turns: u32, prompt: String, keep: bool) -> R<String> {
         let ai = chosen(&self.0.root).id; let resume = { let v = t.lock().unwrap(); if keep && v["chat"]["ai"] == ai { text(&v["chat"], "id").to_string() } else { String::new() } }; let live = Mutex::new(String::new()); let mut noted = resume.clone();
-        let id = text(&t.lock().unwrap(), "id").to_string(); let runs = allow.contains(&CHECK[0]); let r = Run { mode, allow: allow.clone(), turns, browser: crate::browser::has(Path::new(wd), runs), log: Some(self.dir(&id).join("log.jsonl")), resume: resume.clone(), session: keep.then_some(&live), ..Run::new(Path::new(wd), job, prompt.clone()) };
+        let (id, who) = { let v = t.lock().unwrap(); (text(&v, "id").to_string(), match text(&v, "agent") { "Planner" => "Planner", "QA" => "QA", _ => "Builder" }) }; let runs = allow.contains(&CHECK[0]); let mut may = allow.clone(); may.extend(["WebSearch", "WebFetch"]); /* to look up how something works */ let r = Run { mode, allow: may, turns, browser: crate::browser::has(Path::new(wd), runs), log: Some(self.dir(&id).join("log.jsonl")), resume: resume.clone(), session: keep.then_some(&live), ..Run::new(Path::new(wd), job, prompt.clone() + &learn::habits(&self.0.root, who)) };
         let a = think(&self.0.root, r, &mut |c| { if keep { let n = live.lock().unwrap().clone(); if !n.is_empty() && n != noted { self.save(t, json!({ "chat": { "ai": ai, "id": n } })); noted = n; } } if let Some(u) = c.iter().find(|x| x["type"] == "tool_use") { let n = millis(); if n.saturating_sub(self.0.at.swap(n, SeqCst)) > 700 { self.save(t, json!({ "step": tool_text(u) })); } else { self.0.at.fetch_min(n, SeqCst); } } }); if keep && a.is_ok() { self.save(t, json!({ "chat": null })); } job.check()?;
         // That chat is gone, so the work goes on in a new one.
         if let Err(e) = &a { if !resume.is_empty() && re!(r"(?i)no conversation found|session\b.{0,80}\bnot found|no (?:saved )?(?:session|rollout|thread)").is_match(e) { self.save(t, json!({ "chat": null })); return self.ai_in(t, job, wd, mode, allow, turns, prompt, keep); } }

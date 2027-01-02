@@ -37,6 +37,7 @@ pub mod channels;
 pub mod inspect;
 pub mod keepers;
 pub mod grow;
+pub mod better;
 pub mod learn;
 pub mod repeat;
 pub mod outbox;

@@ -5,7 +5,17 @@ use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, proc
 
 pub const LOOK: [&str; 6] = ["Read", "Glob", "Grep", "Bash(git diff *)", "Bash(git log *)", "Bash(git status *)"];
 pub const CHECK: [&str; 27] = ["Bash(npm ci)", "Bash(npm run build *)", "Bash(npm run build)", "Bash(npm run lint)", "Bash(npm run typecheck)", "Bash(npm test)", "Bash(npm run test)", "Bash(yarn install --frozen-lockfile)", "Bash(yarn build)", "Bash(yarn lint)", "Bash(yarn test)", "Bash(yarn tsc --noEmit)", "Bash(npx tsc --noEmit)", "Bash(flutter analyze)", "Bash(flutter test)", "Bash(pnpm install --frozen-lockfile)", "Bash(pnpm build)", "Bash(pnpm lint)", "Bash(pnpm test)", "Bash(cargo build)", "Bash(cargo build *)", "Bash(cargo check)", "Bash(cargo check *)", "Bash(cargo test)", "Bash(cargo test *)", "Bash(cargo clippy)", "Bash(cargo clippy *)"];
-pub const NEVER: [&str; 13] = ["Bash(git push *)", "Bash(git commit *)", "Bash(git checkout *)", "Bash(git reset *)", "Read(**/.env)", "Read(**/.env.*)", "Read(**/*creds*)", "Read(**/*credential*)", "Read(**/*password*)", "Read(**/*.pem)", "Edit(**/.env*)", "WebFetch", "WebSearch"];
+pub const NEVER: [&str; 16] = ["Bash(git push *)", "Bash(git commit *)", "Bash(git checkout *)", "Bash(git reset *)", "Read(**/.env)", "Read(**/.env.*)", "Read(**/*creds*)", "Read(**/*credential*)", "Read(**/*password*)", "Read(**/*.pem)", "Edit(**/.env*)", "Read(**/documents/private/**)", "Read(**/.ssh/**)", "Read(**/.claude.json)", "WebFetch", "WebSearch"];
+/// What a chat can do on top of looking at projects: the web, GitHub without changing anything, your skills, and files of its own in the folder made.
+pub const REACH: [&str; 19] = ["WebSearch", "WebFetch", "Skill", "ToolSearch", "Bash(gh search *)", "Bash(gh repo view *)", "Bash(gh repo list *)", "Bash(gh issue view *)", "Bash(gh issue list *)", "Bash(gh pr view *)", "Bash(gh pr list *)", "Bash(gh pr diff *)", "Bash(gh release view *)", "Bash(gh release list *)", "Bash(gh run list *)", "Bash(gh run view *)", "Write(made/**)", "Edit(made/**)", "Bash(git show *)"];
+/// In your connected apps a chat only looks. Sending, making and changing go through a line for Tokening, and your yes.
+const SEEN: [&str; 5] = ["get_*", "list_*", "search_*", "read_*", "download_file_content"];
+const UNSEEN: [&str; 3] = ["get_access_*", "get_or_create_*", "read_session_file"];
+pub fn connected() -> Vec<String> {
+    static L: Mutex<(u128, Vec<String>)> = Mutex::new((0, vec![])); let now = crate::sys::millis() as u128; { let l = L.lock().unwrap_or_else(|e| e.into_inner()); if !l.1.is_empty() && now < l.0 + 3_600_000 { return l.1.clone(); } }
+    let got = settings::apps(&claude_cmd()); let mut l = L.lock().unwrap_or_else(|e| e.into_inner()); if !got.is_empty() { *l = (now, got); } l.1.clone()
+}
+pub fn looks(apps: &[String]) -> (Vec<String>, Vec<String>) { let f = |l: &[&str]| apps.iter().flat_map(|a| { let t = crate::mail::tools(a); l.iter().map(move |x| format!("{t}{x}")).collect::<Vec<_>>() }).collect(); (f(&SEEN), f(&UNSEEN)) }
 /// For looking something up: the web, and files in the folder it runs in. It has no other tools at all.
 pub const WEB: [&str; 3] = ["WebSearch", "WebFetch", "Read(./**)"];
 
@@ -56,8 +66,8 @@ impl Chat {
     pub fn say(&self, s: &str) -> bool { let mut p = self.pipe.lock().unwrap(); let Some(i) = p.0.as_mut() else { return false }; let l = json!({ "type": "user", "message": { "role": "user", "content": s } }).to_string() + "\n"; if i.write_all(l.as_bytes()).and_then(|_| i.flush()).is_err() { return false; } p.1 += 1; true }
 }
 pub struct Answer { pub text: String, pub session: String }
-pub struct Run<'a> { pub cwd: &'a Path, pub mode: &'a str, pub allow: Vec<&'a str>, pub turns: u32, pub prompt: String, pub resume: String, pub job: &'a Job, pub log: Option<PathBuf>, pub chat: Option<&'a Chat>, pub browser: bool, /** Gets the id of this chat as soon as it is known, so that work that is cut off can go on in it. */ pub session: Option<&'a Mutex<String>> }
-impl<'a> Run<'a> { pub fn new(cwd: &'a Path, job: &'a Job, prompt: String) -> Self { Run { cwd, mode: "dontAsk", allow: LOOK.to_vec(), turns: 40, prompt, resume: String::new(), job, log: None, chat: None, browser: false, session: None } } }
+pub struct Run<'a> { pub cwd: &'a Path, pub mode: &'a str, pub allow: Vec<&'a str>, pub turns: u32, pub prompt: String, pub resume: String, pub job: &'a Job, pub log: Option<PathBuf>, pub chat: Option<&'a Chat>, pub browser: bool, /** Your connected apps, only to look. They take a moment to open, so only when they are needed. */ pub apps: bool, /** Gets the id of this chat as soon as it is known, so that work that is cut off can go on in it. */ pub session: Option<&'a Mutex<String>> }
+impl<'a> Run<'a> { pub fn new(cwd: &'a Path, job: &'a Job, prompt: String) -> Self { Run { cwd, mode: "dontAsk", allow: LOOK.to_vec(), turns: 40, prompt, resume: String::new(), job, log: None, chat: None, browser: false, apps: false, session: None } } }
 
 /// Runs the AI you chose. No connected apps (mail, calendar, drive) are available to it. `saw` gets the parts of each message as it works.
 pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> {
@@ -66,8 +76,8 @@ pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> 
     let cmd = match a.id {
         "claude" => {
             let own = Some(r.cwd).filter(|_| r.browser).and_then(browser::config); if own.is_some() { prompt += browser::HINT; } let mut l = r.allow.clone(); if own.is_some() { l.push("mcp__browser"); } let tools = own.unwrap_or_else(|| r#"{"mcpServers":{}}"#.into());
-            let (turns, allow, never) = (r.turns.to_string(), l.join(","), NEVER.iter().filter(|x| !r.allow.contains(x)).copied().collect::<Vec<_>>().join(",")); add(&["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", r.mode, "--max-turns", &turns, "--strict-mcp-config", "--mcp-config", &tools]);
-            if r.allow.is_empty() { add(&["--tools", ""]); } else { if r.allow.contains(&"WebSearch") { add(&["--tools", "WebSearch,WebFetch,Read"]); } else if r.allow == EYES { add(&["--tools", "Read"]); } add(&["--allowedTools", &allow]); } add(&["--disallowedTools", &never]); if !a.model.is_empty() { add(&["--model", &a.model]); }
+            let (see, not) = if r.apps { looks(&connected()) } else { Default::default() }; l.extend(see.iter().map(String::as_str)); let (turns, allow, never) = (r.turns.to_string(), l.join(","), NEVER.iter().filter(|x| !r.allow.contains(x)).copied().chain(not.iter().map(String::as_str)).collect::<Vec<_>>().join(",")); add(&["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", r.mode, "--max-turns", &turns]); if !r.apps { add(&["--strict-mcp-config"]); } add(&["--mcp-config", &tools]);
+            if r.allow.is_empty() { add(&["--tools", ""]); } else { if r.allow == WEB { add(&["--tools", "WebSearch,WebFetch,Read"]); } else if r.allow == EYES { add(&["--tools", "Read"]); } add(&["--allowedTools", &allow]); } add(&["--disallowedTools", &never]); if !a.model.is_empty() { add(&["--model", &a.model]); }
             if r.chat.is_some() { add(&["--input-format", "stream-json", "--replay-user-messages", "--include-partial-messages"]); } if !r.resume.is_empty() { add(&["--resume", &r.resume]); } claude_cmd()
         }
         // Codex keeps its own fence: writing only inside this folder, so it can't commit. Your other Codex settings and connected apps stay out.
