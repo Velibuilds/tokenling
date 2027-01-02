@@ -258,6 +258,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
    - The Rust version picks the GitHub account by itself. Sign in to each one with `gh auth login`, and every project uses the one that can push to it. The account the rest of your computer uses doesn't change, and Git's credential manager isn't used.
    - In the Rust version, if the same work reaches the main version another way while the card waits, Tokenling notices within a few minutes, closes the card and puts the job under Done.
+   - In the Rust version, **Ask me again** on a job you said no to brings the same card back. Nothing is sent until you approve it.
 5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
 
 ## Safety

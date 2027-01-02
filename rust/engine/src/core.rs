@@ -128,4 +128,5 @@ impl Core {
     pub fn amend(&self, id: &str, words: &str) -> Res<bool> { if id.starts_with("paper-") { return self.0.papers.change(id, words); } if id.starts_with("out-") { return self.0.outbox.change(id, words); } let t = self.0.runner.read(id)?; if t["stage"] == "waiting" { store::answer(&self.0.real, id, "change", words)?; self.0.runner.answered(id); return Ok(true); } Ok(self.0.runner.add(id, words)) }
     pub fn stop_task(&self, id: &str) -> Value { json!({ "ok": self.0.runner.stop(id) }) }
     pub fn carry_on(&self, id: &str) -> Value { json!({ "ok": self.0.runner.carry_on(id) }) }
+    pub fn reopen(&self, id: &str) -> Value { answer(todo::reopen(self, id).map(|_| json!({}))) }
 }

@@ -2,13 +2,18 @@
 //! It never approves anything. A drop that sends work out opens the card, and Approve stays a button there.
 use crate::{board::{parsed, BUSY}, clients::{list, yes}, core::Core, papers::word, store::{now, text}, sys::{b36, cut, dice, es, millis, write_json, Res, WORDS}};
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::{Arc, Mutex}};
+use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
 static ONE: Mutex<()> = Mutex::new(()); // one change at a time
-fn file(core: &Core) -> PathBuf { core.root().join("todo.json") }
+fn file(root: &Path) -> PathBuf { root.join("todo.json") }
 /// A file that can't be read is never written over.
-fn read(core: &Core) -> Res<Vec<Value>> { let s = match std::fs::read_to_string(file(core)) { Ok(s) => s, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]), Err(e) => return Err(es(e)) }; match serde_json::from_str(s.trim_start_matches('\u{feff}')) { Ok(Value::Array(l)) => Ok(l.into_iter().filter(|x| x["id"].is_string() && x["text"].is_string()).collect()), _ => Err("todo.json can’t be read. Mend it or move it away".into()) } }
-fn save(core: &Core, l: Vec<Value>) -> Res<()> { write_json(&file(core), &json!(l))?; core.push(); Ok(()) }
+fn read(core: &Core) -> Res<Vec<Value>> { read_in(&core.root()) }
+fn read_in(root: &Path) -> Res<Vec<Value>> { let s = match std::fs::read_to_string(file(root)) { Ok(s) => s, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]), Err(e) => return Err(es(e)) }; match serde_json::from_str(s.trim_start_matches('\u{feff}')) { Ok(Value::Array(l)) => Ok(l.into_iter().filter(|x| x["id"].is_string() && x["text"].is_string()).collect()), _ => Err("todo.json can’t be read. Mend it or move it away".into()) } }
+fn save(core: &Core, l: Vec<Value>) -> Res<()> { write_json(&file(&core.root()), &json!(l))?; core.push(); Ok(()) }
+/// Is this job back on the list?
+pub fn has(root: &Path, id: &str) -> Res<bool> { Ok(read_in(root)?.iter().any(|x| x["was"] == id)) }
+/// Asks again about a job you said no to. In turn with the board, so the same job can't go back on the list at the same moment.
+pub fn reopen(core: &Core, id: &str) -> Res<()> { let _one = ONE.lock().unwrap(); if core.demo() { return Err("Leave the demo first".into()); } core.runner().reopen(id) }
 pub fn view(core: &Core) -> Value { match read(core) { Ok(l) => json!({ "list": l.into_iter().filter(|x| !yes(&x["done"]) || parsed(text(x, "done")).is_some_and(|t| (millis() as i64) - t < 14 * 86_400_000)).collect::<Vec<_>>() }), Err(e) => json!({ "list": [], "error": e }) } }
 /// Does one thing. Gives back { ok } or { ok: false, error }.
 pub fn act(core: &Core, o: &Value) -> Value { let _one = ONE.lock().unwrap(); match go(core, o) { Ok(mut r) => { r["ok"] = json!(true); r } Err(e) => json!({ "ok": false, "error": cut(&e, 200) }) } }

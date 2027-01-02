@@ -52,6 +52,7 @@ class Runner {
   recover() { this.now({ do: 'recover' }); }
   next() { this.now({ do: 'next' }); }
   carryOn(id) { return this.now({ do: 'carryOn', id }); }
+  reopen(id) { return this.now({ do: 'reopen', id }); }
   add(id, text) { return this.now({ do: 'add', id, text }); }
   note() {}
   async answered(id) { const f = this.send({ do: 'answered', id }); for (let i = 0; i < 4000 && !fs.existsSync(f.replace(/json$/, 'begun')); i++) Atomics.wait(nap, 0, 0, 3);

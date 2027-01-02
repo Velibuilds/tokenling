@@ -55,6 +55,7 @@ fn main() {
                 "stopBoth" => { r.stop(&id); r.stop_all(); json!({}) }
                 "stopAll" => { r.stop_all(); json!({}) }
                 "carryOn" => json!({ "v": r.carry_on(&id) }),
+                "reopen" => match r.reopen(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
                 "add" => json!({ "v": r.add(&id, text(&q, "text")) }),
                 "live" => json!({ "v": r.running() }),
                 x => json!({ "e": format!("Unknown: {x}") }),
