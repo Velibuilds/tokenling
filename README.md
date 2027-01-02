@@ -251,7 +251,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 1. **A separate copy.** Tokenling, or Orca if you use it, makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
-4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work.
+4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work. In the Rust version you can add a short reason after a No to a job or an idea, and it is only kept and shown.
    - If main moved on in the meantime, the work is put on top of the newest version and checked again. If that changed the work, or the check finds something, you are asked again. If both changed the same place, an agent joins them first.
    - In the Rust version your one Approve still counts after an agent joined them, so the work goes out without asking twice. You are asked again only if the check finds a problem, if files you didn't approve changed, or if you asked for something else in the meantime.
    - It is never a forced push. If a project only takes pull requests, the work goes up on its own branch and you get the link.

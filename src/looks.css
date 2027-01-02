@@ -32,7 +32,7 @@
 [data-look=paper] button:active{transform:translate(2px,2px)}[data-look=paper] button.hot:active{box-shadow:inset 0 0 0 1.5px #000,1px 1px 0 #000}
 .smooth button.sq,.smooth button.call,.smooth .chans button,.smooth button.small,.smooth button.tiny,.smooth .pick,.smooth .music .row button{padding-block:0}.smooth button.tiny{margin:-3px 0}
 .smooth .field,.smooth textarea,.smooth .askrow input,.smooth select,.smooth .li,.smooth .people>*,.smooth .cover,.smooth .track,.smooth .pair input{border-radius:var(--rb)}[data-look=liquid] .field,[data-look=liquid] textarea,[data-look=liquid] .li,[data-look=liquid] .people>*,[data-look=liquid] .track,[data-look=liquid] .cover{border-radius:18px}.smooth .cover img{border-radius:inherit;image-rendering:auto}
-.smooth .askrow input{padding-top:0}.smooth .li{padding-block:11px}.smooth .people>*{padding-block:13px}.smooth textarea{padding-block:14px}
+.smooth .why input{border-radius:var(--rb);padding-top:0}.smooth .why .row button{font-size:16px;padding-block:0}.smooth .askrow input{padding-top:0}.smooth .li{padding-block:11px}.smooth .people>*{padding-block:13px}.smooth textarea{padding-block:14px}
 .smooth select{box-shadow:var(--up)}.smooth option{background:var(--menu);color:var(--white)}.smooth ::placeholder{color:var(--hint)}
 .smooth .people .need{box-shadow:inset 0 0 0 2px var(--clay)}.smooth .chans button.pick .dot.on{background:var(--ink)}
 .smooth button:focus-visible,.smooth textarea:focus-visible,.smooth select:focus-visible,.smooth .card:focus-visible,.smooth .people>button:focus-visible,.smooth .board button:focus-visible{outline:2px solid var(--bone);outline-offset:2px}
