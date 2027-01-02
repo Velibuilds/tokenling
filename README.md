@@ -55,7 +55,7 @@ The two glass looks blur the desktop behind the cards on a Mac and on Windows 11
 
 ![The one-window layout: channels and projects on the left, the chat with Everything in the middle, widgets on the right](docs/window.png)
 
-- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac. If jobs are still running, Quit asks first.
+- **One window** is the one it starts with. It puts it all in one place: the chat with Everything, your channels, projects and sessions in the sidebar, and the same widgets on the right. **Tasks** is the board, **Meetings** has the transcripts from Wispr Flow, with who said what, a search, and the work that came out of each one, and **Documents** is everything made for your clients. **Team** shows who works on which shared project and where each release stands. Click a project and write what you want done, and an agent takes it. Closing the window only puts it away: open it again from the icon by the clock, or the Dock on a Mac. If jobs are still running, Quit asks first.
 - **Cards on the desktop** shows each widget as a card of its own, behind your other windows.
 
 Switch any time in the right-click menu, under **Layout**. Both show the same work and the same chat.
@@ -215,6 +215,16 @@ In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must s
 
 Claude Code's own files are only read. What was said is copied to `history` in the Tokenling folder, with keys and passwords it recognizes taken out.
 
+### Your team
+
+This is optional. Everyone keeps their own Tokenling, and the team shares one Postgres database, which someone has to set up first. The **Team** page is in the one window, on the computer only.
+
+Nothing is shared until you press **Share with team** on a project. Then the team sees the project's name, your login name, its stage and how many jobs are under way or waiting. It also sees the releases people add, with their test results.
+
+Your tasks, chats, meetings, documents, clients, approvals and code stay on your computer. Nobody can start, change or approve work on your computer from there.
+
+The [team guide](docs/team.md) has the setup.
+
 ### In the chat
 
 - **Send more while it works.** Claude reads it after the step it is on and answers it all together. `Esc` or the stop button stops the answer. A message that is still waiting can be taken back.
@@ -261,7 +271,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 - Agents you start in Orca yourself don't get these rules.
 - Agents are blocked from reading `.env` and password files with their file tools, and a push is refused if it contains one, or if files changed after you were asked.
 - Work taken from a meeting starts from what other people said. The agent gets a rewritten task and the quote, in the same separate copy and with the same rules.
-- What you say, and the meetings, chats and files that are read, go to the AI you chose. Nothing is sent to the authors. There is no tracking.
+- What you say, and the meetings, chats and files that are read, go to the AI you chose. Nothing is sent to the authors. There is no tracking. If you connect to a team, the status of projects you share and the releases you add go to your team's own database.
 
 ## Phone and tablet
 
