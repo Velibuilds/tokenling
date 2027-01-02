@@ -253,6 +253,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
 4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work.
    - If main moved on in the meantime, the work is put on top of the newest version and checked again. If that changed the work, or the check finds something, you are asked again. If both changed the same place, an agent joins them first.
+   - In the Rust version your one Approve still counts after an agent joined them, so the work goes out without asking twice. You are asked again only if the check finds a problem, if files you didn't approve changed, or if you asked for something else in the meantime.
    - It is never a forced push. If a project only takes pull requests, the work goes up on its own branch and you get the link.
    - Your own folder follows only when it is on main with no unsaved changes to its files.
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
@@ -265,6 +266,7 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 
 - Agents can't push. Only your press on Approve does, and it goes to your main branch.
 - Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
+- To check work, agents can run a project's own build and tests. In the Rust version that includes `cargo build`, `cargo check`, `cargo test` and `cargo clippy`. It is the project's code running under your account.
 - With Orca, everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Those rules are for Claude Code. Codex runs behind its own limits instead. It can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
 - In the Rust version every agent that works on a web project gets its own hidden Chrome or Edge, with an empty profile. It opens the project in the agent's own copy, at phone and desktop size, and closes with the agent. It only opens that project: pages elsewhere and your accounts stay out of reach. Fonts, styles, scripts and pictures can still load from the internet. It stays closed when the copy holds an `.env` file with real settings.
