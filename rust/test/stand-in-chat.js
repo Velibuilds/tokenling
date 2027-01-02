@@ -3,7 +3,7 @@
 // An answer: { text, steps, live, wait: hold until a file with this name is there, fail, session }.
 const fs = require('fs'), path = require('path'), d = process.env.TOKENLING_RPC, a = process.argv.slice(2), arg = (k) => { const i = a.indexOf(k); return i < 0 ? '' : a[i + 1]; }, chat = a.includes('--input-format');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n'), nap = (ms) => new Promise((r) => setTimeout(r, ms)); let raw = '', heard = [], ended = false, done = 0, going = false;
-const note = (p) => { const f = path.join(d, 'saw', `${Date.now()}-${process.pid}-${Math.random()}`); fs.writeFileSync(f + '.tmp', JSON.stringify({ cwd: process.cwd(), mode: arg('--permission-mode'), turns: arg('--max-turns'), allow: arg('--allowedTools'), resume: arg('--resume'), chat, p })); fs.renameSync(f + '.tmp', f + '.json'); };
+const note = (p) => { const f = path.join(d, 'saw', `${Date.now()}-${process.pid}-${Math.random()}`); fs.writeFileSync(f + '.tmp', JSON.stringify({ cwd: process.cwd(), mode: arg('--permission-mode'), turns: arg('--max-turns'), allow: arg('--allowedTools'), resume: arg('--resume'), chat, p, ...(process.env.TOKENLING_TOOLS ? { tools: arg('--tools'), never: arg('--disallowedTools') } : {}) })); fs.renameSync(f + '.tmp', f + '.json'); };
 async function go() {
   if (going) return; going = true;
   while (done < heard.length) {

@@ -73,4 +73,6 @@
 [data-look=window] body.wall .finder input,[data-look=window] body.wall .finder select{height:38px;font-size:14.5px}
 /* the widgets on a phone that is set to light */
 [data-look=window].web{color-scheme:light dark}
-@media(prefers-color-scheme:light){[data-look=window].web{--clay:#c96442;--claydark:#a84d2f;--rust:#8c897f;--bone:#4a4842;--white:#141413;--grey:#6d6b63;--ink:#fff;--card:#fff;--btn:#edecea;--btnhover:#e3e1dc;--btnlo:#dddbd4;--dim:#55534d;--field:#f3f2f0;--hot:#b8512f;--hint:#77756d;--scroll:#b5b2a8;--cover:#e6e4de;--low:#f3dbd0;--page:#f1f0ec;--warn:#a8452a;--edge:#e2e1db;--menu:#fff}}
+@media(prefers-color-scheme:light){[data-look=window].web{--clay:#c96442;--claydark:#a84d2f;--rust:#8c897f;--bone:#4a4842;--white:#141413;--grey:#6d6b63;--ink:#fff;--card:#fff;--btn:#edecea;--btnhover:#e3e1dc;--btnlo:#dddbd4;--dim:#55534d;--field:#f3f2f0;--hot:#b8512f;--say:#a8452a;--hint:#6e6c64;--scroll:#b5b2a8;--cover:#e6e4de;--low:#f3dbd0;--page:#f1f0ec;--warn:#a8452a;--edge:#e2e1db;--menu:#fff}}
+/* white words on the clay need it a shade darker than the drawings */
+@media(prefers-color-scheme:light){[data-look=window].web:not([data-tint]) button.hot{background:#b8512f}}

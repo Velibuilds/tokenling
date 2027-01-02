@@ -20,6 +20,7 @@ DO: {"do":"change","job":"job id","text":"what to change"}
 DO: {"do":"stop","job":"job id"}
 DO: {"do":"check","project":"exact project name, or empty for the one whose turn it is"}
 DO: {"do":"improve"}
+DO: {"do":"grow","channel":"exact channel name","on":true,"start":"ask, or self only when they said small ideas may start without asking them","project":"exact project name, only when the channel has several","site":"its web page, only if they said it","rivals":"products like it, only if they named some","now":false,"why":"only when they ask to keep a product growing by itself: looking at its market and its code again and again. on false switches it off, now true looks right away. Leave out what they did not say"}
 DO: {"do":"tell","channel":"exact channel name","text":"what the person wants from that channel, complete, in their words where it matters"}
 DO: {"do":"accepted","client":"exact client name","project":"","number":"the proposal, quote or change they said yes to, if there is more than one"}
 DO: {"do":"paid","client":"exact client name","invoice":"","amount":0,"method":"bank transfer, cash, card, only if they said it","date":"YYYY-MM-DD, only if they said it"}

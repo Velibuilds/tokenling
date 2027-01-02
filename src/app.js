@@ -51,7 +51,7 @@ const views = {
     at = p.at; showing = p.id; if (!l.some((x) => x.id === mine)) mine = '';
     if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), whyLine(), note('', flash || demoNote() || 'Your yes will be asked for here')];
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
-      el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null), ...post(a)];
+      el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null), ...post(a), /^content-/.test(a.id) && / (reel|video)$/i.test(a.kind) && document.documentElement.classList.contains('web') ? el('p', 'goes', 'Watch it on your computer first') : null];
     if (editing === a.id) {
       const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca || a.ask ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };

@@ -40,7 +40,7 @@ impl Rules {
     pub(crate) fn ports(&self) -> &BTreeSet<u16> { &self.ports }
     pub fn may(&self, p: &Value) -> bool { let (u, k) = (text(&p["request"], "url"), text(p, "resourceType")); self.own(u, k == "Document") || u.starts_with("https:") && p["request"]["method"] == "GET" && matches!(k, "Stylesheet" | "Font" | "Image" | "Script") }
 }
-fn percent(s: &str) -> String { let (b, mut o, mut i) = (s.as_bytes(), vec![], 0); while i < b.len() { if let Some(x) = (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) { o.push(x); i += 3; } else { o.push(b[i]); i += 1; } } String::from_utf8_lossy(&o).into_owned() }
+pub(crate) fn percent(s: &str) -> String { let (b, mut o, mut i) = (s.as_bytes(), vec![], 0); while i < b.len() { if let Some(x) = (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) { o.push(x); i += 3; } else { o.push(b[i]); i += 1; } } String::from_utf8_lossy(&o).into_owned() }
 /// Tokening's own door for the phone is never the project.
 fn mine(p: u16) -> bool { p == 4713 || std::env::var("TOKENLING_PORT").is_ok_and(|x| x == p.to_string()) }
 

@@ -206,7 +206,7 @@ The Rust version can keep your own social media going, in the channel **Content*
 - **Your yes.** Every post waits on Your yes with all its pictures, the whole caption, the account and the time. **Approve** schedules it, **Change it** makes it again and asks again, **No** keeps it away.
 - **Buffer.** After Approve it is scheduled through the [Buffer](https://buffer.com) app connected to your Claude. Pick the matching Buffer account once. Pictures are sent to Buffer's own upload address and nowhere else. A LinkedIn carousel goes out as one PDF made from the pictures you saw. Buffer's free plan holds ten scheduled posts at a time, so Tokening stops planning at ten. You can change that number, and pick the day it starts.
 - **Stories.** An Instagram account can get a story with every post. When a post is scheduled, one story about the same topic is made for half an hour later. It waits on Your yes like everything else, and a No is the end of it.
-- **Reels and videos.** Put clips in `footage\<name>`, or pick another folder for your clips, such as one that Google Drive keeps on this computer. Tokening only reads there. Every folder in it is one thing to cut, and it cuts three trial reels. The one you pick goes the same way as a post. Or all three go out as trial reels, a day apart: Instagram shows those to people who don't follow you first. A video with AI starts with a storyboard. Filming it in Google Flow uses your credits there, so that waits for your yes too, and the finished video is asked for again. What Claude can't film, you can make yourself: put the files in the folder on the card, and it puts the video together.
+- **Reels and videos.** Put clips in `footage\<name>`, or pick another folder for your clips, such as one that Google Drive keeps on this computer. Tokening only reads there. Every folder in it is one thing to cut, and it cuts three trial reels. The one you pick goes the same way as a post. Or all three go out as trial reels, a day apart: Instagram shows those to people who don't follow you first. A video with AI starts with a storyboard. Filming it in Google Flow uses your credits there, so that waits for your yes too, and the finished video is asked for again. After your yes it first reads the price and your balance in Flow. Set the most credits one video may use in **Accounts**, under **How it works**: up to there it films, and above it, without a limit, or when the price isn't clear, it stops and asks. The card says what was used. Every shot is started only once, and a character from your kit has to be in your Flow project, under its name, before a shot with it is made. What Claude can't film, you can make yourself: put the files in the folder on the card, and it puts the video together.
 - **Results.** Views, people reached, watch time and likes of your pages, read from your own Buffer account at most once a day by itself, or when you press the button. You see which posts did well, compare reels, and note the DMs each one brought. It only reads there, and it works with the rest switched off. It starts when you open Results for the first time, and what it has read stays on your computer, so you can look back further than Buffer does.
 - **Leads.** Keep who came from a post, and how far you are with them. "Add a lead", "make a post about ..." and "look up new topics" work in the chat as well.
 
@@ -219,11 +219,29 @@ Everything is in `channels\content\pipeline` in the Tokening folder. What you ta
 Both are off until you switch them on under **Agents that keep going** in the right-click menu. Each looks once a day, when nothing else is running, and also when you ask: "check the web shop now", "what should we improve?"
 
 - **The Improver** makes Tokening itself better. It reads which jobs failed, what the check agent found, what you changed or refused, and errors. Then it suggests at most three improvements.
-- **The Caretaker** looks after your projects, one a day, starting with the one you used last. It checks for work that isn't saved or pushed, old branches, the last online build and a missing README. Then it builds and opens the project out of sight at phone and desktop size, looks at the pictures, and suggests at most two improvements to the order, the steps or the look. It keeps to each project's own design.
+- **The Caretaker** looks after your projects, one a day, starting with the one you used last. It leaves out a project that **Keep it growing** already looks after. It checks for work that isn't saved or pushed, old branches, the last online build and a missing README. Then it builds and opens the project out of sight at phone and desktop size, looks at the pictures, and suggests at most two improvements to the order, the steps or the look. It keeps to each project's own design.
 
 They only read and suggest. An idea waits on Your yes with the reason and how it will be checked. **Start it** sends it down the same pipeline as any other task, so you are asked again before anything is pushed. What you refuse isn't suggested again, and with four ideas waiting they stop looking.
 
 In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must stay out of, and `"sites": {"Web shop": "https://example.com"}` gives it a page to open when a project can't start by itself.
+
+## Keep it growing
+
+For a channel with a code project, such as a web shop, Tokening can keep looking for the next useful thing by itself. Open the channel, press **Keep it growing** at the top, and switch it on. It is off until you do, and each channel has its own switch. Or just say it: "keep the web shop growing", "stop growing the bus app", "look at the web shop's market now".
+
+It looks at most once a day, when nothing else is running. Two looks take turns:
+
+- **The market.** What similar products offer that this one may not have yet. This look sees the web and nothing of yours: only a short description of the product, its web page and the similar products you named. Tokening writes the description itself, without names or numbers, and shows it on the page, where you can write your own. Every find needs a page that really came up. A second look, which sees the code and not the web, checks what is there already and makes the smallest first version out of it.
+- **The code.** Slow pages, heavy downloads, repeated queries, code and packages nobody uses, old packages and missing tests. This look only reads the project and can't go online.
+
+Each look brings at most two ideas, with the reason, the size and how it will be checked. What you refused or what is done already isn't suggested again, and with four ideas waiting it stops looking. Choose how work starts:
+
+- **Ask me first.** Every idea waits on Your yes. This is how it begins.
+- **Start small ones itself.** A small or medium idea starts as a normal job, one at a time. The next one waits until that job is over, so also until you have answered it. Big ones always ask first.
+
+Either way the work ends at your **Approve**, like any other job. Nothing is pushed, published or paid without it. On your phone you can see it all, switch it on or off and press **Look now**. The other choices are made on the computer.
+
+Looking at the market needs Claude Code. With Codex it looks at the code only. The choices are in the channel's `channel.json` under `"grow"`: `on`, `project`, `site`, `rivals`, `about` and `start` (`"ask"` or `"self"`). Folders under `"leave"` stay closed here too. What it found is in `agents\grow`.
 
 ## New projects
 
@@ -320,4 +338,4 @@ Your widgets, paired phones and meeting choice come along the first time. Only o
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. The scripts in `rust/test` run the same steps on the Rust engine and the Electron one and compare every answer and file. `rust/test/window.js` opens the real Rust window on made-up work and goes through every page at three sizes (Windows only). `node test/mac.app.js` starts the real app on a Mac and takes pictures.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. The scripts in `rust/test` run the same steps on the Rust engine and the Electron one and compare every answer and file. `rust/test/grow.js` checks Keep it growing with the real engine, the real pages and a stand-in for Claude Code. `rust/test/window.js` opens the real Rust window on made-up work and goes through every page at three sizes (Windows only). `node test/mac.app.js` starts the real app on a Mac and takes pictures.

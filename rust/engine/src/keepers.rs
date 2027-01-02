@@ -11,13 +11,13 @@ const DAY: i64 = 86_400_000;
 pub const WHO: [&str; 2] = ["improver", "caretaker"];
 fn title(who: &str) -> &'static str { match who { "improver" => "Improver", "caretaker" => "Caretaker", _ => "" } }
 fn names(d: &Path) -> Vec<String> { let mut l: Vec<String> = fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); l.sort(); l }
-fn at(v: &Value, k: &str) -> i64 { v[k].as_f64().unwrap_or(0.0) as i64 }
-fn first(p: &Value) -> String { folders(p).into_iter().next().unwrap_or_default() }
+pub(crate) fn at(v: &Value, k: &str) -> i64 { v[k].as_f64().unwrap_or(0.0) as i64 }
+pub(crate) fn first(p: &Value) -> String { folders(p).into_iter().next().unwrap_or_default() }
 /// With one space in front, the way the prompts show lists.
-fn spaced(v: &Value) -> String { let mut b = vec![]; let mut s = serde_json::Serializer::with_formatter(&mut b, serde_json::ser::PrettyFormatter::with_indent(b" ")); let _ = v.serialize(&mut s); String::from_utf8(b).unwrap_or_default() }
+pub(crate) fn spaced(v: &Value) -> String { let mut b = vec![]; let mut s = serde_json::Serializer::with_formatter(&mut b, serde_json::ser::PrettyFormatter::with_indent(b" ")); let _ = v.serialize(&mut s); String::from_utf8(b).unwrap_or_default() }
 /// The same idea in other words: most of the longer words are the same.
 pub fn alike(a: &str, b: &str) -> bool { let (a, b) = (bare(a), bare(b)); let w = |s: &str| s.split(' ').filter(|w| w.chars().count() > 3).map(String::from).collect::<HashSet<_>>(); let (x, y) = (w(&a), w(&b)); let least = x.len().min(y.len()); a == b || (least > 1 && x.intersection(&y).count() as f64 / least as f64 >= 0.7) }
-const FORM: &str = r#"Answer with JSON only: {"health":"good, look or bad","note":"one or two plain sentences for the person","ideas":[{"title":"under 9 words","why":"what you saw that shows it is needed","change":"what is different for the person afterwards","task":"a clear, complete description for a coding agent that hasn't seen any of this","test":"how to see that it works"}]}
+pub(crate) const FORM: &str = r#"Answer with JSON only: {"health":"good, look or bad","note":"one or two plain sentences for the person","ideas":[{"title":"under 9 words","why":"what you saw that shows it is needed","change":"what is different for the person afterwards","task":"a clear, complete description for a coding agent that hasn't seen any of this","test":"how to see that it works"}]}
 - You only look and suggest. An agent builds an idea later, if the person says yes.
 - An idea is small enough for one job, certain to help, and shown by something you really saw. No idea is a good answer: "ideas":[].
 - Write for someone who isn't a programmer: plain short sentences, no jargon outside "task", no dashes to join sentences.
@@ -35,6 +35,11 @@ const IMPROVE: &str = r#"You make Tokening better, the app in this folder: pixel
 At most 3 ideas.
 
 "#;
+/// The projects an agent may look into by itself. Folders under "leave" are never opened.
+pub(crate) fn careful(root: &Path, l: Vec<Value>) -> Vec<Value> {
+    let leave: Vec<String> = settings::read(root).get("leave").and_then(|l| l.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    l.into_iter().filter(|p| { let (d, k) = (first(p), text(p, "kind")); let d = Path::new(&d); (k.is_empty() || k == "git") && d.join(".git").exists() && !leave.iter().any(|x| inside(&first(p), x)) && !d.join(".no-caretaker").exists() }).collect()
+}
 
 /// list: your projects. start({project, folder, text}): begins a job. view(address, folder): takes pictures. busy: is anything else going on. log: the app's own error file. app: Tokening's own code. changed only rings a bell.
 pub struct Around { pub think: Box<dyn Fn(&Job, &Path, String) -> Res<String> + Send + Sync>, pub list: Box<dyn Fn() -> Vec<Value> + Send + Sync>, pub start: Box<dyn Fn(&Value) -> Res<()> + Send + Sync>, pub view: Box<dyn Fn(&str, &Path) -> Res<Value> + Send + Sync>, pub busy: Box<dyn Fn() -> bool + Send + Sync>, pub changed: Box<dyn Fn() + Send + Sync>, pub log: PathBuf, pub app: PathBuf }
@@ -76,9 +81,8 @@ impl Keepers {
 
     /// The project you used last that has changed since the last check, then the one that waited longest. Folders under "leave" are never opened.
     pub fn pick(&self, name: &str) -> Option<Value> {
-        let leave: Vec<String> = settings::read(&self.0.root).get("leave").and_then(|l| l.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| x.as_str().map(String::from)).collect();
-        let mut l: Vec<Value> = (self.0.a.list)().into_iter().filter(|p| { let (d, k) = (first(p), text(p, "kind")); let d = Path::new(&d); (k.is_empty() || k == "git") && d.join(".git").exists() && !leave.iter().any(|x| inside(&first(p), x)) && !d.join(".no-caretaker").exists() }).collect(); l.sort_by_key(|p| std::cmp::Reverse(at(p, "at")));
-        if !name.is_empty() { return l.into_iter().find(|p| bare(text(p, "name")) == bare(name)); } let seen = |p: &Value| self.health(text(p, "id")).map_or(0, |h| at(&h, "at"));
+        let mut l = careful(&self.0.root, (self.0.a.list)()); l.sort_by_key(|p| std::cmp::Reverse(at(p, "at")));
+        if !name.is_empty() { return l.into_iter().find(|p| bare(text(p, "name")) == bare(name)); } l.retain(|p| p["grown"] != json!(true)); let seen = |p: &Value| self.health(text(p, "id")).map_or(0, |h| at(&h, "at"));
         l.iter().find(|p| seen(p) == 0).or_else(|| l.iter().find(|p| { let s = seen(p); at(p, "at") > s && millis() as i64 - s > DAY })).or_else(|| l.iter().min_by_key(|p| seen(p))).cloned()
     }
     fn key(&self, id: &str) -> String { let k = cut(&bare(id).replace(' ', "-"), 60); if k.is_empty() { "project".into() } else { k } }
@@ -135,8 +139,8 @@ impl Keepers {
     }
     pub fn picture(&self, id: &str) -> Res<PathBuf> { re!(ID, r"^idea-[a-z0-9-]+$"); let a = if ID.is_match(id) { load(&self.approvals().join("waiting").join(format!("{id}.json"))) } else { None }; a.map(|a| text(&a, "picture").to_string()).filter(|p| !p.is_empty() && inside(p, &self.dir().join("ideas").to_string_lossy()) && Path::new(p).exists()).map(PathBuf::from).ok_or_else(|| "No picture".into()) }
 }
-fn before(old: &[Value]) -> String { if old.is_empty() { return String::new(); } format!("\nSuggested before, with the answer. Never suggest these again, also not in other words:\n{}\n", old[old.len().saturating_sub(40)..].iter().map(|x| { let (a, n) = (text(x, "answer"), text(x, "note")); format!("- {} ({}){}", text(x, "title"), if a.is_empty() { "still waiting" } else { a }, if n.is_empty() { String::new() } else { format!(": {n}") }) }).collect::<Vec<_>>().join("\n")) }
+pub(crate) fn before(old: &[Value]) -> String { if old.is_empty() { return String::new(); } format!("\nSuggested before, with the answer. Never suggest these again, also not in other words:\n{}\n", old[old.len().saturating_sub(40)..].iter().map(|x| { let (a, n) = (text(x, "answer"), text(x, "note")); format!("- {} ({}){}", text(x, "title"), if a.is_empty() { "still waiting" } else { a }, if n.is_empty() { String::new() } else { format!(": {n}") }) }).collect::<Vec<_>>().join("\n")) }
 fn parse(t: &str) -> Res<Value> { let o = object(t)?; let h = text(&o, "health"); Ok(json!({ "health": if ["good", "look", "bad"].contains(&h) { h } else { "look" }, "note": flat(&word(&o["note"]), 400), "ideas": list(&o, "ideas") })) }
-fn fresh(ideas: &[Value], old: &[Value], max: usize) -> Vec<Value> {
+pub(crate) fn fresh(ideas: &[Value], old: &[Value], max: usize) -> Vec<Value> {
     let mut out: Vec<Value> = vec![]; for x in ideas { let f = |k: &str, n: usize| flat(&word(&x[k]), n); if ["title", "task", "why"].iter().any(|k| f(k, 9).is_empty()) { continue; } let i = json!({ "title": f("title", 90), "why": f("why", 500), "change": f("change", 400), "task": cut(word(&x["task"]).trim(), 3000), "test": f("test", 400), "picture": base(&word(&x["picture"])) }); if old.iter().chain(&out).any(|o| alike(text(o, "title"), text(&i, "title"))) { continue; } out.push(i); if out.len() >= max { break; } } out
 }

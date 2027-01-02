@@ -12,11 +12,13 @@ const yesOf = (id) => arr(S && S.approvals).find((a) => a.id === id), LOOK = { w
 const state = (s) => { const a = s.kind === 'yes' ? s.x : yesOf(s.id); return s.busy ? 'work' : s.kind === 'need' || s.x.cut || (a && (arr(a.needs).length || a.ask)) ? 'input' : 'ready'; };
 const says = (s) => (s.busy ? s.x.step : s.x.cut ? s.x.step : (yesOf(s.id) || s.x).detail || s.x.step || s.x.text) || '';
 const owner = (s) => s.x.project || '', mine = () => sessions().filter((s) => !only || owner(s) === only);
-const row = (s) => { const k = state(s), b = tap('job', () => go({ t: 'session', id: s.id }), ring(k), el('div', '', el('b', '', s.title), el('p', '', el('span', k, LOOK[k]), says(s) ? ' · ' + String(says(s)).replace(/\s+/g, ' ').slice(0, 140) : '')), el('time', '', ago(s.x.updated || s.x.at))); return name1(b); };
+const row = (s) => { const k = state(s), b = tap('job', () => go({ t: 'session', id: s.id }), ring(k), el('div', '', el('b', '', s.title), name1(el('p', '', el('span', k, LOOK[k]), says(s) ? ' · ' + String(says(s)).replace(/\s+/g, ' ').slice(0, 140) : ''))), el('time', '', ago(s.x.updated || s.x.at))); return name1(b); };
 const past1 = () => arr(S && S.tasks).filter((t) => (t.stage === 'done' || (t.stage === 'stopped' && !t.cut)) && (!only || t.project === only)).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
 const old1 = (t) => name1(tap('job', () => go({ t: 'project', id: t.project }), ring(t.stage === 'done' ? 'done' : 'off'), el('div', '', el('b', '', t.title), el('p', '', el('span', '', t.stage === 'done' ? 'Done' : 'Stopped'), t.project ? ' · ' + t.project : '')), el('time', '', ago(t.updated))));
 const later = () => arr(S && S.todo && S.todo.list).filter((x) => !x.done && !x.task && (!only || x.project === only));
 const part = (n, l, make) => { if (!l.length) return []; const h = tap('sect', () => { closed[n] = !closed[n]; draw(); }, `${n} · ${l.length}`, icon(closed[n] ? 'next' : 'down')); h.setAttribute('aria-expanded', String(!closed[n])); return [h, ...(closed[n] ? [] : l.map(make))]; };
+
+const peek = (s) => { const b = tap('peek', () => go({ t: 'session', id: s.id }, true)); b.setAttribute('aria-label', 'Show the next one'); return b; };
 
 const pages = window.pages = {
   board() {
@@ -33,7 +35,7 @@ const pages = window.pages = {
     const l = mine(), i = l.findIndex((s) => s.id === at.id), s = l[i] || sessions().find((x) => x.id === at.id); if (!s) return [el('div', 'hello', el('h1', '', 'This one is over'), el('p', '', 'You’ll find it under Tasks.'), acts(['Open Tasks', () => go({ t: 'board' })]))];
     const x = s.x, k = state(s), a = s.kind === 'yes' ? x : yesOf(s.id), next = l[i + 1], more1 = tap('which', () => go({ t: 'board' }), 'Important', icon('down'));
     const c = el('div', 'one', name1(el('h1', '', s.title)), !a && says(s) ? name1(el('p', '', says(s))) : null, el('p', 'st', el('span', k, LOOK[k]), owner(s) ? ' · ' + owner(s) : ''), x.ask && x.ask !== s.title && s.kind === 'task' ? name1(el('p', 'asked', x.ask)) : null, ...arr(x.notes).map((n) => bub('you', n)), !a && x.summary ? msg('', x.summary, true) : null, a ? yesCard(a) : null, s.busy ? bub('steps', x.step || 'Working') : null, x.cut ? acts(['Carry on', () => work(window.live.carryOn(x.id), 'It carries on'), true]) : null);
-    return [el('div', 'line', more1, el('span', 'gap'), i >= 0 && l.length > 1 ? el('span', 'of', el('i', '', String(i + 1)), ' of ' + l.length) : null), el('div', 'deck', c, next ? tap('peek', () => go({ t: 'session', id: next.id }, true)) : null)];
+    return [el('div', 'line', more1, el('span', 'gap'), i >= 0 && l.length > 1 ? el('span', 'of', el('i', '', String(i + 1)), ' of ' + l.length) : null), el('div', 'deck', c, next ? peek(next) : null)];
   },
 };
 
@@ -43,7 +45,7 @@ yesCard = function (one) {
   const next = !one && l.length > 1 ? tap('nx', () => { yesAt = (yesAt + 1) % l.length; yesOpen = ''; draw(); }, `${yesAt + 1} of ${l.length}`, icon('next')) : null; if (next) next.setAttribute('aria-label', 'Show the next one');
   const inn = el('div', 'in'); inn.dir = 'auto'; inn.append(...(shown && words ? MD.blocks(words) : [el('p', '', a.detail || 'Nothing goes out until you say yes.')]));
   const change = () => { reply = { id: a.id, title: a.title }; extra(); draw(); q.focus(); }, show = () => callYes(), big = (t, fn, hot) => tap(hot ? 'hot' : '', fn, t);
-  const e = el('div', 'box ask', el('div', 'top', el('span', '', icon(/mail/i.test(a.kind) ? 'mail' : 'file'), a.kind || 'Needs your yes'), next), one ? null : name1(el('h3', '', a.title)), one ? null : el('p', '', a.project ? 'For ' + a.project : 'Needs your yes'), Pipe.place(a), Pipe.pictures(a), inn, el('div', 'pair', hard || a.ask ? big('No', () => sayYes(a, 'no')) : big('Change it', change), hard ? big('Answer it', show, true) : big(a.ask ? 'Start it' : a.yes || 'Approve', () => sayYes(a, 'approve'), true)),
+  const e = el('div', 'box ask', el('div', 'top', el('span', '', icon(/mail/i.test(a.kind) ? 'mail' : 'file'), a.kind || 'Needs your yes'), next), one ? null : name1(el('h3', '', a.title)), one ? null : el('p', '', a.project ? 'For ' + a.project : 'Needs your yes'), Pipe.place(a), Pipe.pictures(a), inn, ...Pipe.unseen(a), el('div', 'pair', hard || a.ask ? big('No', () => sayYes(a, 'no')) : big('Change it', change), hard ? big('Answer it', show, true) : big(a.ask ? 'Start it' : a.yes || 'Approve', () => sayYes(a, 'approve'), true)),
     el('div', 'small', words ? tap('', () => { yesOpen = shown ? '' : a.id; draw(); }, shown ? 'Hide the details' : 'Read the details') : null, a.picture && !hard ? tap('', show, 'See the picture') : null, hard || a.ask ? null : tap('', () => sayYes(a, 'no'), 'No'), /^content-/.test(a.id) && Pipe.known() ? tap('', () => Pipe.open(Pipe.cardId(a)), 'Open it in Content') : null)); e.dataset.id = a.id; return e;
 };
 
@@ -58,6 +60,13 @@ $('#goback').onclick = () => { if (past.length) history.back(); else go({ t: 'bo
 $('#who').onclick = () => menu($('#who'), [[M.name || 'You'], ['New chat', () => { go(home()); fresh()[1](); }], ['Clients', () => go({ t: 'clients' })], ['Widgets', () => open(true)], ['Change the look', () => pickLook($('#who'))]]);
 $('#ok').onclick = () => { const a = yesOf(at.id); if (!a) return; if (arr(a.needs).length || (a.ask && !a.project)) return callYes(); menu($('#ok'), [['Are you sure?'], [a.ask ? 'Start it' : a.yes || 'Approve', () => sayYes(a, 'approve')], ['No', () => sayYes(a, 'no')]]); };
 $('#dots').onclick = () => { const s = sessions().find((x) => x.id === at.id); if (s) menu($('#dots'), [s.busy && s.x.runner && ['Stop', () => work(window.live.stopTask(s.id), 'It stops')], s.x.cut && ['Carry on', () => work(window.live.carryOn(s.id), 'It carries on')], owner(s) && ['Open ' + owner(s), () => go({ t: 'project', id: owner(s) })], ['All tasks', () => go({ t: 'board' })]].filter(Boolean)); };
+// Going back, a page is where you left it. Who was at the newest message comes back to the newest one.
+const spots = {}, spot = () => key() + ':' + (at.who || ''), go0 = go; go = function (to, how) {
+  const low = view.scrollHeight - view.scrollTop - view.clientHeight < 60 && !!view.querySelector('.flow:not(.top)'); spots[spot()] = low ? 0 : view.scrollTop; go0(to, how); const k = spot(), y = how && at === to && to.t !== 'session' && !Pipe.on(to) ? spots[k] : 0; if (!y) return;
+  let n = 0; const put = () => { if (spot() !== k || view.scrollTop >= y - 1) return; view.scrollTop = y; if (n++ < 8) setTimeout(put, 80); }; if (view.querySelector('.flow:not(.top)')) view.scrollTop = y; else put(); // a page with a widget in it grows a moment later
+};
+// With big text the top bar gets taller, and a page with two tabs in it starts below.
+new ResizeObserver(() => root.style.setProperty('--bar', $('#mid header').offsetHeight + 'px')).observe($('#mid header'));
 // A swipe goes to the next card.
 let x0 = null, y0 = 0; view.addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 && at.t === 'session' && !e.target.closest('pre') ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
 view.addEventListener('touchend', (e) => { if (x0 === null) return; const t = e.changedTouches[0], d = t.clientX - x0, l = mine(), n = l[l.findIndex((s) => s.id === at.id) + (d < 0 ? 1 : -1)]; x0 = null; if (n && Math.abs(d) > 60 && Math.abs(d) > 2 * Math.abs(t.clientY - y0)) go({ t: 'session', id: n.id }, true); });
