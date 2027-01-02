@@ -60,8 +60,8 @@ function start(port = 0, D = made()) {
   };
   // The page on the computer asks through Rust. Here the same questions go over the line.
   const shape = { openWeb: ([url]) => ({ url }), said: ([id, k]) => ({ id, k }), answer: ([id, choice, note]) => ({ id, choice, note }), contentDo: ([a]) => a, contentResults: ([a]) => a, contentPicture: ([id, k]) => ({ id, n: k }), pickLook: ([look]) => ({ look }) }, other = { channels: () => ({ list: channels, open: '' }), drafts: () => ({}), team: () => ({ ok: false, error: 'Not here' }), meetings: () => ({ list: [] }), isFull: () => false };
-  // rust/test/grow.js adds its own channels and answers.
-  if (D.more) { Object.assign(api, D.more.phone); Object.assign(other, D.more.desk); Object.assign(shape, { grow: ([id]) => ({ id }), growDo: ([a]) => a }); }
+  // rust/test/grow.js and repeat.js add their own channels and answers.
+  if (D.more) { Object.assign(api, D.more.phone); Object.assign(other, D.more.desk); Object.assign(shape, { grow: ([id]) => ({ id }), growDo: ([a]) => a, repeats: ([id]) => ({ id }), repeatDo: ([a]) => a }); }
   const bridge = "(()=>{const to=[],ask=(f,a)=>fetch('/rpc/'+f,{method:'POST',body:JSON.stringify(a||[])}).then((r)=>r.json());window.__TAURI__={core:{invoke:(_,m)=>{if(m.f==='height'){for(const cb of to)cb({payload:{to:['window'],ch:'size',d:{card:m.from,h:m.a[0]}}});return Promise.resolve();}return ask(m.f,m.a);}},webviewWindow:{getCurrentWebviewWindow:()=>({listen:(_,cb)=>{to.push(cb);new EventSource('/events').addEventListener('data',(e)=>{const d=JSON.parse(e.data);cb({payload:{to:['window','yes'],ch:'data',d}});});}})}};})();";
   const page = (f, to) => { let s = fs.readFileSync(path.join(src, f), 'utf8'); if (to) { s = s.replace('<script src="look.js">', '<script src="/bridge.js"></script><script src="/shell.js"></script><script src="look.js">'); if (!s.includes('connect-src')) s = s.replace('img-src data:', "img-src data:; connect-src 'self'"); } return s; }, kind = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', ttf: 'font/ttf' };
   // The call for the numbers, also where the app around the page doesn't have it yet.

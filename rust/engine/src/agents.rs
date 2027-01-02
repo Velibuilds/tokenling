@@ -56,8 +56,8 @@ impl Chat {
     pub fn say(&self, s: &str) -> bool { let mut p = self.pipe.lock().unwrap(); let Some(i) = p.0.as_mut() else { return false }; let l = json!({ "type": "user", "message": { "role": "user", "content": s } }).to_string() + "\n"; if i.write_all(l.as_bytes()).and_then(|_| i.flush()).is_err() { return false; } p.1 += 1; true }
 }
 pub struct Answer { pub text: String, pub session: String }
-pub struct Run<'a> { pub cwd: &'a Path, pub mode: &'a str, pub allow: Vec<&'a str>, pub turns: u32, pub prompt: String, pub resume: String, pub job: &'a Job, pub log: Option<PathBuf>, pub chat: Option<&'a Chat>, pub browser: bool }
-impl<'a> Run<'a> { pub fn new(cwd: &'a Path, job: &'a Job, prompt: String) -> Self { Run { cwd, mode: "dontAsk", allow: LOOK.to_vec(), turns: 40, prompt, resume: String::new(), job, log: None, chat: None, browser: false } } }
+pub struct Run<'a> { pub cwd: &'a Path, pub mode: &'a str, pub allow: Vec<&'a str>, pub turns: u32, pub prompt: String, pub resume: String, pub job: &'a Job, pub log: Option<PathBuf>, pub chat: Option<&'a Chat>, pub browser: bool, /** Gets the id of this chat as soon as it is known, so that work that is cut off can go on in it. */ pub session: Option<&'a Mutex<String>> }
+impl<'a> Run<'a> { pub fn new(cwd: &'a Path, job: &'a Job, prompt: String) -> Self { Run { cwd, mode: "dontAsk", allow: LOOK.to_vec(), turns: 40, prompt, resume: String::new(), job, log: None, chat: None, browser: false, session: None } } }
 
 /// Runs the AI you chose. No connected apps (mail, calendar, drive) are available to it. `saw` gets the parts of each message as it works.
 pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> {
@@ -88,6 +88,7 @@ pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> 
     let mut log = r.log.as_ref().and_then(|f| fs::OpenOptions::new().append(true).create(true).open(f).ok()); let (mut heard, mut texts, mut res, mut all, mut ans, mut bad, mut fin) = (0u32, vec![], Value::Null, String::new(), Answer { text: String::new(), session: String::new() }, String::new(), false);
     let mut rd = BufReader::new(out); let mut line = vec![]; while { line.clear(); rd.read_until(b'\n', &mut line).unwrap_or(0) > 0 } {
         if let Some(l) = log.as_mut() { let _ = l.write_all(&line); } let l = String::from_utf8_lossy(&line); if a.id == "own" { all.push_str(&l); continue; } let Ok(e) = serde_json::from_str::<Value>(&l) else { continue }; let kind = text(&e, "type");
+        if let Some(s) = r.session { let n = text(&e, if a.id == "codex" { "thread_id" } else { "session_id" }); if !n.is_empty() { *s.lock().unwrap() = n.into(); } }
         if a.id == "codex" {
             let i = &e["item"]; match kind { "thread.started" => ans.session = text(&e, "thread_id").into(), "turn.completed" => fin = true, "turn.failed" | "error" => { bad = [text(&e["error"], "message"), text(&e, "message"), "Codex stopped"].into_iter().find(|x| !x.is_empty()).unwrap().into(); } "item.completed" if i["type"] == "agent_message" => ans.text = text(i, "text").into(),
                 "item.started" if i["type"] == "command_execution" => saw(&[json!({ "type": "tool_use", "name": "Bash", "input": { "description": cut(text(i, "command"), 80) } })]), "item.started" if i["type"] == "file_change" => saw(&[json!({ "type": "tool_use", "name": "Edit", "input": {} })]), _ => {} } continue;

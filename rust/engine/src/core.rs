@@ -1,5 +1,5 @@
 //! Everything behind the cards, with no window attached: used by the window and by your phone.
-use crate::{acts, carry, agents::{self, Run}, board::BUSY, channels::{self, Channels}, clients::{list, yes}, content::{self, Content}, flow::{self, Flow}, grow::{self, Grow}, keepers::{self, Keepers}, meetings::{self, Meetings, Wispr}, online::Github, outbox::{self, Outbox}, papers::{Hands, Papers}, projects as P, runner::Runner, settings, store::{self, text}, sys::{base, cut, es, is_dir, millis, Res}, talk, todo, whatsapp::{store_file, WhatsApp}};
+use crate::{acts, carry, agents::{self, Run}, board::BUSY, channels::{self, Channels}, clients::{list, yes}, content::{self, Content}, flow::{self, Flow}, grow::{self, Grow}, keepers::{self, Keepers}, meetings::{self, Meetings, Wispr}, online::Github, outbox::{self, Outbox}, papers::{Hands, Papers}, projects as P, repeat::{self, Repeat}, runner::Runner, settings, store::{self, text}, sys::{base, cut, es, is_dir, millis, Res}, talk, todo, whatsapp::{store_file, WhatsApp}};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicI64, Ordering::SeqCst}, Arc, Condvar, Mutex, OnceLock, Weak}, thread, time::{Duration, Instant}};
 
@@ -22,7 +22,7 @@ pub trait Hooks: Send + Sync {
 struct Rung { data: bool, chat: bool }
 pub struct In {
     real: PathBuf, hooks: Arc<dyn Hooks>, demo: Mutex<Option<PathBuf>>, list: Mutex<Vec<Value>>, infos: Mutex<HashMap<String, Value>>, seen: Mutex<P::Seen>, since: Arc<AtomicI64>, closing: AtomicBool, looking: AtomicBool, bell: Mutex<Rung>, rings: Condvar,
-    runner: Runner, papers: Papers, outbox: Outbox, flow: Flow, meetings: Meetings, keepers: Keepers, grow: Grow, content: Content, channels: OnceLock<Channels>, pub old: OnceLock<Box<dyn Fn() -> String + Send + Sync>>,
+    runner: Runner, papers: Papers, outbox: Outbox, flow: Flow, meetings: Meetings, keepers: Keepers, grow: Grow, repeat: Repeat, content: Content, channels: OnceLock<Channels>, pub old: OnceLock<Box<dyn Fn() -> String + Send + Sync>>,
 }
 #[derive(Clone)]
 pub struct Core(pub Arc<In>);
@@ -57,7 +57,8 @@ impl Core {
                 names: Box::new(move || g3.upgrade().map(|c| { let c = Core(c); c.outbox().people().values().chain(&c.papers().clients().all().unwrap_or_default()).chain(&c.papers().clients().brands()).flat_map(|x| [text(x, "name").to_string(), text(x, "legal").to_string()]).collect() }).unwrap_or_default()),
                 start: Box::new(move |o| t1.create(text(o, "project"), text(o, "folder"), text(o, "text"), o["from"].clone(), "").map(|t| text(&t, "id").to_string())), jobs: Box::new(move || t2.ids().iter().filter_map(|n| t2.read(n).ok()).collect()), busy: Box::new(move || g4.upgrade().is_some_and(|c| Core(c).busy())), changed: Box::new(ring(w)),
             });
-            In { real, hooks: hooks.clone(), demo: Default::default(), list: Default::default(), infos: Default::default(), seen: Default::default(), since: since.clone(), closing: AtomicBool::new(false), looking: AtomicBool::new(false), bell: Default::default(), rings: Condvar::new(), runner, papers, outbox, flow, meetings, keepers, grow, content, channels: OnceLock::new(), old: OnceLock::new() }
+            let (g1, g2, t1, t2) = (w.clone(), w.clone(), runner.clone(), runner.clone()); let repeat = Repeat::new(root, repeat::Around { list: projects(w), chans: Box::new(move || g1.upgrade().map(|c| Core(c).channels().parts().iter().filter(|c| c.id != "content").map(|c| c.id.clone()).collect()).unwrap_or_default()), owner: Box::new(move |p| g2.upgrade().and_then(|c| Core(c).channels().owner(p).map(|c| c.id.clone()))), start: Box::new(move |o| t1.create(text(o, "project"), text(o, "folder"), text(o, "text"), o["from"].clone(), "").map(|t| text(&t, "id").to_string())), jobs: Box::new(move || t2.ids().iter().filter_map(|n| t2.read(n).ok()).collect()), changed: Box::new(ring(w)) });
+            In { real, hooks: hooks.clone(), demo: Default::default(), list: Default::default(), infos: Default::default(), seen: Default::default(), since: since.clone(), closing: AtomicBool::new(false), looking: AtomicBool::new(false), bell: Default::default(), rings: Condvar::new(), runner, papers, outbox, flow, meetings, keepers, grow, repeat, content, channels: OnceLock::new(), old: OnceLock::new() }
         }));
         let (w1, w2, w3, r) = (Arc::downgrade(&core.0), Arc::downgrade(&core.0), Arc::downgrade(&core.0), root.to_path_buf()); let _ = core.0.channels.set(Channels::new(root, channels::Around { think: Arc::new(move |o, saw| agents::think(&r, o, saw)), about: Box::new(move |all, ch| w1.upgrade().map(|c| acts::about(&Core(c), all, ch)).unwrap_or_default()), act: Box::new(move |o, said, all, ch| w2.upgrade().map(|c| acts::act(&Core(c), o, said, all, ch)).unwrap_or_default()), changed: Box::new(move || if let Some(c) = w3.upgrade() { Core(c).ring(|r| r.chat = true); }), news: Box::new(|_, _| {}) })); core
     }
@@ -70,6 +71,7 @@ impl Core {
     pub fn keepers(&self) -> &Keepers { &self.0.keepers }
     pub fn content(&self) -> &Content { &self.0.content }
     pub fn grow(&self) -> &Grow { &self.0.grow }
+    pub fn repeat(&self) -> &Repeat { &self.0.repeat }
     pub fn channels(&self) -> &Channels { self.0.channels.get().expect("the channels are made with the core") }
     /// Where the old chats are, for Claude.
     pub fn old(&self) -> String { self.0.old.get().map(|f| f()).unwrap_or_default() }
@@ -84,7 +86,7 @@ impl Core {
     /// Takes up where it was, and then keeps looking by itself. The helpers and the meetings start only when they are switched on.
     pub fn start(&self) -> Res<()> {
         store::ensure(&self.0.real).map_err(es)?; self.0.runner.recover(); self.0.runner.next(); self.reload(); self.0.papers.recover(); self.0.outbox.recover(); self.0.content.recover(); self.0.flow.start();
-        self.every(45_000, true, |c| { c.look(); c.channels().look(); }); self.every(4000, false, |c| if let Some(w) = &c.0.meetings.0.whatsapp { w.look(false) }); self.every(20_000, false, |c| c.0.meetings.look()); self.every(60_000, false, |c| if !c.demo() { c.0.keepers.look(millis() as i64); }); self.every(60_000, false, |c| if !c.demo() { c.0.grow.look(millis() as i64); }); self.every(60_000, false, |c| if !c.demo() { c.0.content.look(millis() as i64); }); self.every(180_000, true, |c| c.0.runner.already());
+        self.every(45_000, true, |c| { c.look(); c.channels().look(); }); self.every(4000, false, |c| if let Some(w) = &c.0.meetings.0.whatsapp { w.look(false) }); self.every(20_000, false, |c| c.0.meetings.look()); self.every(60_000, false, |c| if !c.demo() { c.0.keepers.look(millis() as i64); }); self.every(60_000, false, |c| if !c.demo() { c.0.grow.look(millis() as i64); }); self.every(30_000, false, |c| if !c.demo() { c.0.repeat.look(millis() as i64); }); self.every(60_000, false, |c| if !c.demo() { c.0.content.look(millis() as i64); }); self.every(180_000, true, |c| c.0.runner.already()); self.every(30_000, false, |c| c.0.runner.rise()); self.every(60_000, false, |c| if !c.demo() { c.0.runner.learn(); });
         let w = Arc::downgrade(&self.0); thread::spawn(move || { let mut last = String::new(); while let Some(i) = w.upgrade() { let c = Core(i); if c.0.closing.load(SeqCst) { return; } let r = { let g = c.0.bell.lock().unwrap(); let mut g = if g.data || g.chat { g } else { c.0.rings.wait_timeout(g, Duration::from_millis(1500)).unwrap().0 }; std::mem::take(&mut *g) }; if c.0.closing.load(SeqCst) { return; }
             if r.chat { c.hooks().event("chat", &Value::Null); } if r.data || !r.chat { let mut s = c.state(); let at = s["at"].take(); let k = s.to_string(); if k != last { last = k; s["at"] = at; c.hooks().event("data", &s); } } } }); Ok(())
     }
@@ -115,6 +117,9 @@ impl Core {
     /// Keep it growing, for the page of one channel. Your phone can see it, switch it on or off and ask for a look. The other choices are made here.
     pub fn grow_view(&self, ch: &str, desk: bool) -> Value { if self.demo() { return json!({ "ok": false, "error": "Leave the demo first" }); } answer(self.0.grow.view(ch, desk)) }
     pub fn grow_do(&self, o: &Value, desk: bool) -> Value { if self.demo() { return json!({ "ok": false, "error": "Leave the demo first" }); } answer(self.0.grow.act(o, desk).map(|_| json!({}))) }
+    /// Jobs that repeat, for the page of one channel. Your phone can see them, switch one on or off and run one now.
+    pub fn repeat_view(&self, ch: &str, desk: bool) -> Value { if self.demo() { return json!({ "ok": false, "error": "Leave the demo first" }); } answer(self.0.repeat.view(ch, desk)) }
+    pub fn repeat_do(&self, o: &Value, desk: bool) -> Value { if self.demo() { return json!({ "ok": false, "error": "Leave the demo first" }); } answer(self.0.repeat.act(o, desk).map(|_| json!({}))) }
     fn ring(&self, f: impl FnOnce(&mut Rung)) { f(&mut self.0.bell.lock().unwrap()); self.0.rings.notify_all(); }
     /// Something changed. The new state is read a moment later, on a thread of its own.
     pub fn push(&self) { self.ring(|r| r.data = true); }
@@ -145,17 +150,21 @@ impl Core {
     fn on_list(&self, name: &str, f: impl FnOnce(&Path) -> Res<Value>) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } if list(&store::read_all(&self.0.real), "tasks").iter().any(|t| t["project"] == name && yes(&t["runner"]) && (BUSY.contains(&text(t, "stage")) || t["stage"] == "waiting" || t["check"].is_object())) { return Err("There is still work going on or waiting for your yes in it".into()); } let r = f(&self.0.real)?; self.look(); self.push(); Ok(r) })()) }
     /// The name on your list. Its jobs, your to-do cards and the client it belongs to move along.
     pub fn rename_project(&self, name: &str, to: &str) -> Value { self.on_list(name, |r| {
-        let to = P::rename(r, name, to)?; for id in self.0.runner.ids() { if let Ok(t) = self.0.runner.read(&id) { if t["project"] == name { let mut t = t; t["project"] = json!(to); let _ = crate::sys::write_json(&r.join("tasks").join(format!("{id}.json")), &t); } } } todo::renamed(self, name, &to)?;
+        let to = P::rename(r, name, to)?; for id in self.0.runner.ids() { if let Ok(t) = self.0.runner.read(&id) { if t["project"] == name { let mut t = t; t["project"] = json!(to); let _ = crate::sys::write_json(&r.join("tasks").join(format!("{id}.json")), &t); } } } todo::renamed(self, name, &to)?; crate::learn::renamed(r, name, &to)?;
         { let _one = crate::clients::books(); let c = self.0.papers.clients(); for mut x in c.all().unwrap_or_default() { let mut hit = false; for p in x["projects"].as_array_mut().into_iter().flatten() { if p["code"] == name { p["code"] = json!(to); hit = true; } } if hit { c.save(&x)?; } } } Ok(json!({ "name": to }))
     }) }
     pub fn remove_project(&self, name: &str) -> Value { self.on_list(name, |r| P::remove(r, name).map(|_| json!({}))) }
     pub fn move_project(&self, name: &str, dir: &str) -> Value { self.on_list(name, |r| P::moved(r, name, dir).map(|_| json!({}))) }
     /// A plain folder gets git, on your press.
     pub fn ready(&self, name: &str) -> Value { answer((|| { if self.demo() { return Err("That doesn’t work here".into()); } let d = self.named(name).and_then(|p| P::folders(&p).into_iter().find(|d| is_dir(d))).ok_or("That folder isn’t there")?; P::ready(&d)?; self.look(); self.push(); Ok(json!({})) })()) }
-    pub fn task(&self, project: &str, dir: &str, words: &str) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } let (p, d) = self.folder(project, dir)?; let t = self.0.runner.create(text(&p, "name"), &d, words, Value::Null, "")?; Ok(json!({ "id": t["id"] })) })()) }
+    pub fn task(&self, project: &str, dir: &str, words: &str) -> Value { self.task_as(project, dir, words, false) }
+    /// twice: two agents each make it their own way.
+    pub fn task_as(&self, project: &str, dir: &str, words: &str, twice: bool) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } let (p, d) = self.folder(project, dir)?; let t = self.0.runner.create_as(text(&p, "name"), &d, words, Value::Null, "", twice)?; Ok(json!({ "id": t["id"] })) })()) }
     /// More words about a job that is already under way: a change while it waits for your yes, a message while it is being built.
     pub fn amend(&self, id: &str, words: &str) -> Res<bool> { if id.starts_with("paper-") { return self.0.papers.change(id, words); } if id.starts_with("out-") { return self.0.outbox.change(id, words); } if id.starts_with("content-") { return self.0.content.change(id, words); } let t = self.0.runner.read(id)?; if t["stage"] == "waiting" { store::answer(&self.0.real, id, "change", words)?; self.0.runner.answered(id); return Ok(true); } Ok(self.0.runner.add(id, words)) }
     pub fn stop_task(&self, id: &str) -> Value { json!({ "ok": self.0.runner.stop(id) }) }
+    /// Takes out something an earlier job taught.
+    pub fn forget(&self, lesson: &str) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } self.0.runner.forget(lesson)?; self.push(); Ok(json!({})) })()) }
     pub fn undo(&self, id: &str) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } self.0.runner.undo_done(id)?; Ok(json!({})) })()) }
     pub fn carry_on(&self, id: &str) -> Value { json!({ "ok": self.0.runner.carry_on(id) }) }
     pub fn reopen(&self, id: &str) -> Value { answer(todo::reopen(self, id).map(|_| json!({}))) }

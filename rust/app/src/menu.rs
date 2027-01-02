@@ -47,7 +47,7 @@ pub fn all() -> tauri::Result<Menu<Wry>> {
     v.extend([tick("meetings", format!("Take work from my meetings{}", if c.meetings().0.wispr.found() { "" } else { " (Wispr Flow not found)" }), some(&s.cfg("meetings"))), M::Sub("My setup".into(), true, setup()),
         M::Sub("Agents that keep going".into(), true, vec![tick("keep:improver", "Improver: ideas for Tokening, once a day", on("improver")), tick("keep:caretaker", "Caretaker: checks one project a day", on("caretaker")), M::Line, M::Go("run:improver".into(), "Look for improvements now".into(), idle("improver")), M::Go("run:caretaker".into(), "Check the next project now".into(), idle("caretaker"))]),
         M::Sub("Agents at the same time".into(), true, { let now = set.get("atOnce").and_then(|v| v.as_u64()); let mut l = vec![tick("atonce:", format!("As many as this computer carries ({})", settings::fits()), now.is_none())]; l.extend([4u64, 8, 16, 24].map(|n| tick(format!("atonce:{n}"), n.to_string(), now == Some(n)))); l.push(tick("atonce:0", "No limit", now == Some(0))); l }),
-        tick("notify", "Notifications", set.get("notify") != Some(&json!(false))), go("own", "Use another Claude account for calls...")]);
+        tick("carryOn", "Carry on by itself after a limit or a restart", set.get("carryOn") != Some(&json!(false))), tick("notify", "Notifications", set.get("notify") != Some(&json!(false))), go("own", "Use another Claude account for calls...")]);
     if !one { v.push(tick("behind", "Stay behind other windows", some(&s.cfg("behind")))); }
     v.extend([M::Line, tick("demo", "Demo work", c.demo()), go("folder", "Open the folder"), M::Go("papers".into(), "My documents".into(), paper), go("add", "Add a project folder..."), go("usage", "Read usage again"), M::Line, tick("login", if MAC { "Open at login" } else { "Start with Windows" }, desk::at_login()), go("quit", "Quit")]);
     let l = build(v)?; Menu::with_items(app(), &l.iter().map(|x| &**x as &dyn IsMenuItem<Wry>).collect::<Vec<_>>())
@@ -63,7 +63,7 @@ pub fn chosen(id: &str) {
         "whatsapp" => { let mut l = chats(&set); if l.iter().any(|x| x == v) { l.retain(|x| x != v); } else { l.push(v.into()); } s.set(k, Some(json!(l))); }
         "documents" => { let d = s.real.join("documents"); if !d.exists() { say(unpack(STARTER, &d)); } say(folder(&d.join("brands"))); } "settings" => { let f = s.real.join("settings.json"); if !f.exists() { s.set("look", set.get("look").cloned()); } say(desk::open(&json!({ "file": f }))); }
         "atonce" => { s.set("atOnce", v.parse::<u64>().ok().map(|n| json!(n))); c.runner().next(); }
-        "keep" => flip(v), "run" => say(c.keepers().run(v, "")), "notify" => s.set(k, if set.get(k) == Some(&json!(false)) { None } else { Some(json!(false)) }), "claude-login" => { ui::lift(); say(s.login.start()); } "own" => { thread::spawn(|| ipc::set_up_calls("own")); } "behind" => { s.keep(k, json!(!some(&s.cfg(k)))); ui::settle(); }
+        "keep" => flip(v), "run" => say(c.keepers().run(v, "")), "notify" | "carryOn" => s.set(k, if set.get(k) == Some(&json!(false)) { None } else { Some(json!(false)) }), "claude-login" => { ui::lift(); say(s.login.start()); } "own" => { thread::spawn(|| ipc::set_up_calls("own")); } "behind" => { s.keep(k, json!(!some(&s.cfg(k)))); ui::settle(); }
         "demo" => set_demo(!c.demo()), "folder" => say(folder(&c.root())), "papers" => say(folder(&c.papers().clients().dir())), "add" => ipc::add_project(), "usage" => { let _ = s.read.send(()); } "login" => say(desk::set_login(!desk::at_login())), "quit" => quit(), _ => {}
     }
 }

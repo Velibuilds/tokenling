@@ -30,7 +30,10 @@
 | **Meetings become work** | Reads the transcripts from Wispr Flow and turns what was agreed into tasks, minutes and invites |
 | **Papers for clients** | Proposals, quotes, invoices, reminders and receipts as PDFs, with amounts worked out by the program, not by AI |
 | **Content** | Finds topics, makes posts, carousels and reels in your design, and schedules them through your own Buffer account |
+| **Learns from its jobs** | When QA found something, or you changed or refused the work, it keeps one short lesson with proof, and the next jobs in that project know it |
+| **Carries on by itself** | At the limit of your plan, or after a restart, jobs wait and go on in the same chat |
 | **Keep it growing** | For one product, it looks at what others offer and at the code, again and again, and works on the best ideas |
+| **Repeating jobs** | Work that comes back by itself, such as a check every Monday at 9. Each round ends at your Approve |
 | **Results** | Views, reach and watch time of your pages, next to the posts that made them |
 | **Your phone** | The same chat, tasks and approvals over a private link, never open to the internet |
 

@@ -243,6 +243,18 @@ Either way the work ends at your **Approve**, like any other job. Nothing is pus
 
 Looking at the market needs Claude Code. With Codex it looks at the code only. The choices are in the channel's `channel.json` under `"grow"`: `on`, `project`, `site`, `rivals`, `about` and `start` (`"ask"` or `"self"`). Folders under `"leave"` stay closed here too. What it found is in `agents\grow`.
 
+## Repeating jobs
+
+Some work has to come back: check the order form every Monday at 9, look for broken links every day. Open the channel of the project, press **Repeats** at the top and then **New one**. Or just say it in the chat: "check the order form every Monday at 9", "stop that check", "what repeats?". Once there is one, Everything has the tab too and shows all of them.
+
+- **When.** Every few hours, every day at a time, or on the days you pick. The times are those of this computer's clock. A new one ends after three months, unless you choose another day, a number of rounds, or never.
+- **Each round is a normal job**, with a plan, a builder and QA, and nothing is pushed without your **Approve**. When nothing needs changing it just ends, and the page shows what it found.
+- **One at a time.** While a round is still going or waits for your yes, the next one is left out, and the page says so.
+- **Tokening has to be open.** Of the rounds it missed, at most the newest one still runs, and only when that is less than 12 hours old.
+- **It pauses itself** after three rounds in a row that stopped or got a No, and says why.
+
+You can have 20. On your phone you see them, switch one on or off and press **Run now**. They are made and changed on the computer, or by asking in the chat. Nothing in a meeting, a WhatsApp message or a web page can make one. They are kept in `repeats.json`.
+
 ## New projects
 
 "Make a new project for a candle shop and build a one-page site." Everything makes the folder next to your other projects, gives it git and a first version, and the work starts. Say where if you want it somewhere else. **New project** in the sidebar makes an empty one.
@@ -338,4 +350,4 @@ Your widgets, paired phones and meeting choice come along the first time. Only o
 
 ## Tests
 
-`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. The scripts in `rust/test` run the same steps on the Rust engine and the Electron one and compare every answer and file. `rust/test/grow.js` checks Keep it growing with the real engine, the real pages and a stand-in for Claude Code. `rust/test/window.js` opens the real Rust window on made-up work and goes through every page at three sizes (Windows only). `node test/mac.app.js` starts the real app on a Mac and takes pictures.
+`npm test` runs the folder rules and the whole task flow against real git, with a stand-in for Claude Code. One of the parts needs Linux or macOS. The scripts in `rust/test` run the same steps on the Rust engine and the Electron one and compare every answer and file. `rust/test/grow.js` and `rust/test/repeat.js` check Keep it growing and the repeating jobs with the real engine, the real pages and a stand-in for Claude Code. `rust/test/window.js` opens the real Rust window on made-up work and goes through every page at three sizes (Windows only). `node test/mac.app.js` starts the real app on a Mac and takes pictures.

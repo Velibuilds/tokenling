@@ -1,4 +1,5 @@
 //! Everything behind Tokening's screens. It works on the same folder and files as the Electron version.
+pub mod again;
 pub mod agents;
 pub mod browser;
 pub mod clients;
@@ -36,6 +37,8 @@ pub mod channels;
 pub mod inspect;
 pub mod keepers;
 pub mod grow;
+pub mod learn;
+pub mod repeat;
 pub mod outbox;
 pub mod board;
 pub mod usage;

@@ -47,7 +47,7 @@ fn main() {
             let out = js.0.join("out").join(f.file_name().unwrap());
             let id = text(&q, "id").to_string();
             let v = match text(&q, "do") {
-                "create" => match r.create(text(&q, "project"), text(&q, "folder"), text(&q, "text"), q["from"].clone(), text(&q, "start")) { Ok(v) => json!({ "v": v }), Err(e) => json!({ "e": e }) },
+                "create" => match r.create_as(text(&q, "project"), text(&q, "folder"), text(&q, "text"), q["from"].clone(), text(&q, "start"), q["twice"] == json!(true)) { Ok(v) => json!({ "v": v }), Err(e) => json!({ "e": e }) },
                 "answered" => { let rest = r.begin(&id); put(&out.with_extension("begun"), &json!(true)); std::thread::spawn(move || { if let Some(f) = rest { f(); } put(&out, &json!({ "v": null })); }); continue }
                 "recover" => { r.recover(); json!({}) }
                 "next" => { r.next(); json!({}) }
@@ -57,6 +57,9 @@ fn main() {
                 "carryOn" => json!({ "v": r.carry_on(&id) }),
                 "reopen" => match r.reopen(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
                 "undo" => match r.undo_done(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
+                "rise" => { r.rise(); json!({}) }
+                "learn" => { r.learn(); json!({}) }
+                "forget" => match r.forget(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
                 "already" => { r.already(); json!({}) }
                 "add" => json!({ "v": r.add(&id, text(&q, "text")) }),
                 "live" => json!({ "v": r.running() }),
