@@ -8,7 +8,6 @@ use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{atomic::{Atomi
 
 const OURS: &str = ":(exclude).claude/settings.local.json"; // a rule file for the agents, never part of the work
 const RESUME: &str = "Earlier work on this was cut off. The work so far is in this folder. Check it and finish the task.";
-const MAX: usize = 4;
 const ALONE: [(&str, &str); 4] = [("GIT_TERMINAL_PROMPT", "0"), ("GCM_INTERACTIVE", "never"), ("GIT_ASKPASS", ""), ("SSH_ASKPASS_REQUIRE", "never")]; // git in the background never asks you to sign in
 const TRIAL: [(&str, &str); 6] = [("GIT_AUTHOR_NAME", "Tokenling"), ("GIT_AUTHOR_EMAIL", "tokenling@localhost"), ("GIT_AUTHOR_DATE", "2000-01-01T00:00:00Z"), ("GIT_COMMITTER_NAME", "Tokenling"), ("GIT_COMMITTER_EMAIL", "tokenling@localhost"), ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")]; // always the same, so the same work is stored once
 macro_rules! re { ($s:expr) => {{ static R: LazyLock<Regex> = LazyLock::new(|| Regex::new($s).unwrap()); &*R }}; }
@@ -78,7 +77,7 @@ impl Runner {
         if !from.is_null() { v["from"] = from; } if !start.is_empty() { v["start"] = json!(start); } fs::create_dir_all(self.dir(&id)).map_err(es)?; let t: Task = Arc::new(Mutex::new(v)); self.save(&t, json!({})); drop(_one); self.next(); let v = t.lock().unwrap().clone(); Ok(v)
     }
     pub fn next(&self) {
-        let _one = self.0.picking.lock().unwrap(); if self.0.closing.load(SeqCst) { return; } let free = MAX.saturating_sub(self.running()); if free == 0 { return; }
+        let _one = self.0.picking.lock().unwrap(); if self.0.closing.load(SeqCst) { return; } let free = crate::settings::at_once(&self.0.root).saturating_sub(self.running()); if free == 0 { return; }
         let mut q: Vec<_> = self.ids().iter().filter_map(|n| self.read(n).ok()).filter(|t| t["runner"] == json!(true) && t["stage"] == "heard" && !self.is_live(text(t, "id"))).collect(); q.sort_by(|a, b| text(a, "updated").cmp(text(b, "updated"))); for t in q.into_iter().take(free) { self.go(Arc::new(Mutex::new(t)), String::new()); }
     }
     fn go(&self, t: Task, note: String) { let s = self.clone(); self.go_with(t.clone(), move |job| s.carry(&t, job, note)); }

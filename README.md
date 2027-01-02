@@ -251,6 +251,8 @@ The first time, a **Set up calls** button shows up if something is missing. It o
 
 ## What happens to a task
 
+Many jobs run at the same time: one agent for every two processors your computer has, at least four. Right-click, **Agents at the same time**, for another number or no limit. The rest wait their turn. More agents use up your Claude plan faster.
+
 1. **A separate copy.** Tokening, or Orca if you use it, makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.

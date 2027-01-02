@@ -93,7 +93,7 @@ fn set_up(a: &AppHandle) -> Res<()> {
 }
 
 /// Two copies on the same folder would do every job twice. The phone link's door shows whether another one is open, also the version before this one.
-fn alone() -> bool { if std::env::var_os("EVERYTHING_CLAUDE").is_some() { return true; } let port = std::env::var("TOKENLING_PORT").ok().and_then(|p| p.parse::<u16>().ok()).unwrap_or(4713); std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)).is_err() }
+fn alone() -> bool { if std::env::var_os("EVERYTHING_CLAUDE").is_some() { return true; } let port = std::env::var("TOKENLING_PORT").ok().and_then(|p| p.parse::<u16>().ok()).unwrap_or(4713); !engine::sys::ours_at(port) }
 fn stop() { let Some(s) = S.get() else { return }; if s.quitting.swap(true, SeqCst) { return; } s.login.stop(); s.call.stop(); s.core.stop(); s.history.stop(); if let Some(p) = s.phone.get() { p.close(); } s.save(); let _ = fs::remove_dir_all(&s.demo); }
 
 fn main() {

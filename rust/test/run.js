@@ -3,9 +3,10 @@
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const which = process.argv[2] || 'live', win = process.platform === 'win32', top = path.join(__dirname, '..', '..'), T = fs.mkdtempSync(path.join(os.tmpdir(), 'rust-run-')), at = (...p) => path.join(T, ...p);
 fs.cpSync(path.join(top, 'src'), at('src'), { recursive: true }); fs.cpSync(path.join(top, 'test'), at('test'), { recursive: true });
+if (which === 'many') fs.copyFileSync(path.join(__dirname, 'many.test.js'), at('test', 'many.test.js'));
 fs.renameSync(at('src', 'runner.js'), at('src', 'runner-electron.js'));
 for (const f of ['runner.js', 'stand-in-agent.js']) fs.copyFileSync(path.join(__dirname, f), at('src', f));
-const env = { ...process.env, HALF: process.argv[3] || '', RUST_RUNNER: path.join(top, 'rust', 'engine', 'target', 'debug', 'runner' + (win ? '.exe' : '')) };
+const env = { ...process.env, HALF: process.argv[3] || '', ...(which === 'many' ? {} : { TOKENLING_AT_ONCE: '4' }), RUST_RUNNER: path.join(top, 'rust', 'engine', 'target', 'debug', 'runner' + (win ? '.exe' : '')) };
 // This one is written for a Mac or Linux and uses /tmp. On Windows it gets a folder of its own instead.
 if (which === 'engine' && win) {
   const t = T.replace(/\\/g, '/') + '/t', home = at('t', 'home'); fs.mkdirSync(home, { recursive: true });
@@ -28,6 +29,6 @@ if (which === 'live') {
   fs.copyFileSync(path.join(__dirname, 'joined.js'), at('test', 'joined.js')); t = t.slice(0, from) + t.slice(to + 5, end) + "\n  ...require('./joined')({ setup, assert, git, wait })," + t.slice(end);
   fs.writeFileSync(f, t.replace(old, "await x.till(() => calls === 1, 'the signal that it is over');").replace(look, 'every = 150'));
 }
-const r = spawnSync(process.execPath, ['--no-warnings', at('test', which + '.test.js')], { cwd: T, env, stdio: 'inherit', timeout: 110000, windowsHide: true });
+const r = spawnSync(process.execPath, ['--no-warnings', at('test', which + '.test.js')], { cwd: T, env, stdio: 'inherit', timeout: 400000, windowsHide: true });
 try { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5 }); } catch {}
 process.exit(r.status ?? 1);

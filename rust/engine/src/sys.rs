@@ -61,3 +61,18 @@ pub fn signal(pid: u32, n: i32) -> bool {
 pub fn kill_tree(pid: u32) { let p = pid.to_string(); let mut c = if cfg!(windows) { let mut c = Command::new("taskkill"); c.args(["/pid", &p, "/T", "/F"]); c } else { let mut c = Command::new("kill"); c.args(["-KILL", "--", &format!("-{p}")]); c }; let _ = run(&mut c, Duration::from_secs(20)); }
 /// A file as an address a browser or git understands.
 pub fn file_url(p: &Path) -> String { let s = p.to_string_lossy().replace('\\', "/"); let s = s.strip_prefix("//?/").unwrap_or(&s); let e: String = s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()/:@&=+$,;".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect(); format!("file://{}{e}", if e.starts_with('/') { "" } else { "/" }) }
+/// Is Tokening already open there? Another program that answers and is clearly something else doesn't count. In doubt it is Tokening, so two never write in the same folder.
+pub fn ours_at(port: u16) -> bool {
+    use std::io::{Read, Write}; let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2))); let _ = s.write_all(format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()); let mut b = vec![]; let _ = s.take(20_000).read_to_end(&mut b); let t = String::from_utf8_lossy(&b); !t.starts_with("HTTP/") || t.contains("Token")
+}
+#[cfg(test)]
+mod tests {
+    use std::{io::{Read, Write}, net::TcpListener, thread};
+    fn says(answer: &'static str) -> bool { let l = TcpListener::bind("127.0.0.1:0").unwrap(); let p = l.local_addr().unwrap().port(); thread::spawn(move || { let (mut s, _) = l.accept().unwrap(); let _ = s.read(&mut [0; 500]); let _ = s.write_all(answer.as_bytes()); }); super::ours_at(p) }
+    #[test]
+    fn knows_itself_from_another_program() {
+        assert!(says("HTTP/1.1 200 OK\r\n\r\n<title>Tokening</title>")); assert!(says("HTTP/1.1 200 OK\r\n\r\n<title>Tokenling</title>")); assert!(says("")); assert!(!says("HTTP/1.1 404 Not Found\r\n\r\nnothing"));
+        let free = { let l = TcpListener::bind("127.0.0.1:0").unwrap(); l.local_addr().unwrap().port() }; assert!(!super::ours_at(free));
+    }
+}

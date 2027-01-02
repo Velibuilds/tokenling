@@ -192,7 +192,7 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 | What happens | What to do |
 |---|---|
 | Nothing opens | Delete the `node_modules` folder and `rust/app/target`, and start again, so everything is made fresh |
-| "Tokening is already open" | Quit the other one first, from its icon next to the clock. If there is none, another program is using port 4713: close that, or set the `TOKENLING_PORT` variable to another number |
+| "Tokening is already open" | Quit the other one first, from its icon next to the clock. If another program uses port 4713, Tokening opens without the phone link: close that program, or set the `TOKENLING_PORT` variable to another number |
 | You want the Electron version on Windows | Set the `TOKENLING_ELECTRON` variable to 1 and start Tokening |
 | You are signed out of Claude | In the Rust version, click your name at the bottom left and press **Log in with Claude**. In the Electron version, type `claude` in a terminal. Tokening never sees your password |
 | "Claude wasn't found on this computer" | Do step 2 again, then quit and start Tokening |
