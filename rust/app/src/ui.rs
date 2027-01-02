@@ -20,9 +20,9 @@ pub fn chosen(root: &Path) -> String { let l = settings::read(root).get("look").
 struct Spot { at: f64, col: Option<usize>, xy: Option<(f64, f64)> }
 pub struct Ui {
     window: bool, pub look: String, within: Vec<String>, asked: Vec<String>, spots: HashMap<String, Spot>, high: HashMap<String, f64>, pub mem: board::Memory, pipe: Vec<Value>, last: Option<Value>, told: String, begun: bool, gone: bool, lifted: bool, topped: bool, till: u64, placing: u64, menu_at: u64,
-    pub chan: String, known: Option<HashSet<String>>, busy: HashMap<String, bool>, now: String, all: String, me: String, moon: Option<String>, bounds: HashMap<String, Value>,
+    pub chan: String, known: Option<HashSet<String>>, busy: HashMap<String, bool>, now: String, all: String, me: String, signed: String, moon: Option<String>, bounds: HashMap<String, Value>,
 }
-impl Ui { pub fn new(window: bool, look: String, asked: Vec<String>) -> Self { Ui { window, look, asked, high: CARDS.iter().map(|c| (c.0.to_string(), c.2)).collect(), moon: desk::moon(), within: vec![], spots: Default::default(), mem: Default::default(), pipe: vec![], last: None, told: String::new(), begun: false, gone: false, lifted: false, topped: false, till: 0, placing: 0, menu_at: 0, chan: String::new(), known: None, busy: Default::default(), now: String::new(), all: String::new(), me: String::new(), bounds: Default::default() } } }
+impl Ui { pub fn new(window: bool, look: String, asked: Vec<String>) -> Self { Ui { window, look, asked, high: CARDS.iter().map(|c| (c.0.to_string(), c.2)).collect(), moon: desk::moon(), within: vec![], spots: Default::default(), mem: Default::default(), pipe: vec![], last: None, told: String::new(), begun: false, gone: false, lifted: false, topped: false, till: 0, placing: 0, menu_at: 0, chan: String::new(), known: None, busy: Default::default(), now: String::new(), all: String::new(), me: String::new(), signed: String::new(), bounds: Default::default() } } }
 static MENU: AtomicBool = AtomicBool::new(false);
 
 /// Does something with the windows, after whatever is already in line.
@@ -52,6 +52,7 @@ fn focused() -> bool { app().webview_windows().values().any(|w| w.is_focused().u
 pub fn push(d: Value) {
     if !st().core.demo() { let l: Vec<(String, String)> = d["approvals"].as_array().into_iter().flatten().map(|a| (text(a, "id").to_string(), text(a, "title").to_string())).collect(); let new: Vec<String> = u(|u| { let n = u.known.as_ref().map(|k| l.iter().filter(|a| !k.contains(&a.0)).map(|a| a.1.clone()).collect()).unwrap_or_default(); u.known = Some(l.iter().map(|a| a.0.clone()).collect()); n });
         if !new.is_empty() { ring("Needs your yes", &if new.len() == 1 { new[0].clone() } else { format!("{} things are waiting for you", new.len()) }, json!({ "t": "chat", "id": MAINID })); } }
+    if let Some(t) = d["tasks"].as_array().into_iter().flatten().rfind(|t| t["cut"] == json!(true) && engine::login::needed(text(t, "step"))) { check_login(text(t, "step"), text(t, "id")); }
     phone("data", &d); u(|u| u.last = Some(d)); refresh(); tell_ask();
 }
 pub fn begin() { u(|u| u.begun = true); refresh(); }
@@ -71,10 +72,14 @@ pub fn mine() -> Value {
     o["greeting"] = json!(match h { 5..=11 => "Good morning", 12..=17 => "Good afternoon", _ => "Good evening" }); o["name"] = json!(n.chars().take(1).flat_map(|c| c.to_uppercase()).chain(n.chars().skip(1)).collect::<String>()); o["calls"] = json!(true); o
 }
 pub fn tell_me(o: Value) { let call = text(&o, "call").to_string(); { let mut m = st().me.lock().unwrap(); for (k, v) in o.as_object().into_iter().flatten() { m[k] = v.clone(); } } on(move || { let m = mine(); let k = m.to_string(); if u(|u| std::mem::replace(&mut u.me, k.clone()) != k) { send(&["claude"], "me", &m); } if !call.is_empty() { if call == "idle" { u(|u| u.till = millis() + 4000); } layer(); } }); }
+/// Who is signed in to Claude, for the pages. The sign-in address itself stays here.
+pub fn tell_login(v: Value) { if !one_win() && v["busy"] != json!(true) { let e = text(&v, "error").to_string(); if !e.is_empty() { sorry(&e); } } tell_me(json!({ "login": v })); }
+/// Something failed because nobody is signed in: look again, once for each time it happens.
+fn check_login(why: &str, at: &str) { if engine::login::needed(why) && u(|u| std::mem::replace(&mut u.signed, format!("{at} {why}")) != format!("{at} {why}")) { thread::spawn(|| { st().login.look(); }); } }
 pub fn channel_view() -> Value { let core = &st().core; let l = core.list(); let waits: Vec<String> = u(|u| u.last.as_ref().map(|d| d["approvals"].as_array().into_iter().flatten().map(|a| text(a, "project").to_string()).collect()).unwrap_or_default()); let ch = core.channels(); json!(ch.view(|c| if c.id == MAINID { 0 } else { waits.iter().filter(|n| l.iter().find(|p| text(p, "name") == n.as_str()).and_then(|p| ch.owner(p)).is_some_and(|o| o.id == c.id)).count() })) }
 pub fn tell_ask() {
     let ch = st().core.channels(); let v = ch.main().ask.view(); let k = v.to_string(); if u(|u| std::mem::replace(&mut u.now, k.clone()) != k) { send(&["claude"], "asked", &v); phone("asked", &v); }
-    for c in ch.all() { let b = c.ask.busy(); let was = u(|u| u.busy.insert(c.id.clone(), b)); if was == Some(true) && !b { if let Some(t) = c.ask.now().filter(|t| !(t.text.is_empty() && t.error.is_empty()) && t.error != "You stopped it") { ring(&format!("{} answered", c.name), if t.error.is_empty() { &t.text } else { &t.error }, json!({ "t": "chat", "id": c.id })); } } }
+    for c in ch.all() { let b = c.ask.busy(); let was = u(|u| u.busy.insert(c.id.clone(), b)); if was == Some(true) && !b { if let Some(t) = c.ask.now() { check_login(&t.error, &millis().to_string()); } if let Some(t) = c.ask.now().filter(|t| !(t.text.is_empty() && t.error.is_empty()) && t.error != "You stopped it") { ring(&format!("{} answered", c.name), if t.error.is_empty() { &t.text } else { &t.error }, json!({ "t": "chat", "id": c.id })); } } }
     let l = channel_view(); let k = l.to_string(); if u(|u| std::mem::replace(&mut u.all, k.clone()) != k) { send(&["claude", "chan", "wall"], "channels", &l); phone("channels", &l); }
 }
 pub fn tell_media() { let v = st().media.lock().unwrap().clone(); send(&["music"], "media", &v); phone("media", &v); }

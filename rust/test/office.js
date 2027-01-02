@@ -34,7 +34,8 @@ const steps = [
   ['where', {}], ['where', { client: 'mina', what: 'invoices' }], ['where', { client: 'mina', what: 'letters' }], ['where', { client: 'Güneş Çiçek' }], ['about', { client: 'mina', email: 'a@b.example' }, 'write to mina'], ['about', { client: 'mina', email: 'A@b.example', currency: 'usdollar' }, 'Mina is a@b.example'], ['recover'], ['view'], ['lines'], ['waiting'],
   ...Array.from({ length: 12 }, (_x, i) => ['en', 'ar', 'tr'].map((l) => ['day', `2027-${String(i + 1).padStart(2, '0')}-0${(i % 9) + 1}`, l])).flat(),
 ];
-const norm = (r) => (o) => JSON.parse(JSON.stringify(o ?? null, (_k, v) => (typeof v === 'string' ? v.split(r).join('<R>').split(JSON.stringify(r).slice(1, -1)).join('<R>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<now>') : v)));
+// What only Rust has is left out of the comparison. rust/test/after.js checks it.
+const norm = (r) => (o) => JSON.parse(JSON.stringify(o ?? null, (k, v) => (['refused', 'taken'].includes(k) ? undefined : typeof v === 'string' ? v.split(r).join('<R>').split(JSON.stringify(r).slice(1, -1)).join('<R>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<now>') : v)));
 (async () => {
   const a = path.join(top, 'one'), b = path.join(top, 'two'); make(a); make(b); let say = {}, saw = [], tasks = [], codes = [], clock = 0, mails = []; const js = [], quiet = console.error; console.error = () => {};
   const lacks = (d) => (d.kind === 'agreement' && !d.law ? ['which country’s law'] : d.kind === 'receipt' && !d.method ? ['how it was paid'] : d.kind === 'invoice' && !d.number ? ['number from the panel'] : []);

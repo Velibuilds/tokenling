@@ -54,6 +54,12 @@ pub fn add(root: &Path, dir: &str) -> Res<()> {
     let mut id = slug(&base(dir)); while l.iter().any(|p| p["id"] == json!(id)) { id.push_str("-2"); }
     let mut fo: Vec<String> = if has_git(dir) { vec![] } else { inner(Path::new(dir), 2).into_iter().take(1).collect() }; fo.push(dir.into()); l.push(json!({ "id": id, "name": base(dir), "folders": fo })); write_json(&file(root), &json!(l))
 }
+/// Changes your own list. Nothing in the folders themselves is touched, and the list as it was is kept next to it.
+fn edit(root: &Path, name: &str, f: impl FnOnce(&mut Vec<Value>, usize) -> Res<()>) -> Res<()> { let mut l = to_add(root)?; let i = l.iter().position(|p| text(p, "name") == name).ok_or("No such project")?; f(&mut l, i)?; for p in &mut l { if let Some(m) = p.as_object_mut() { m.shift_remove("kind"); } } let at = file(root); fs::copy(&at, at.with_file_name("projects-before.json")).map_err(|e| e.to_string())?; write_json(&at, &json!(l)) }
+pub fn rename(root: &Path, name: &str, to: &str) -> Res<String> { let to = cut(&to.split_whitespace().collect::<Vec<_>>().join(" "), 60); if to.is_empty() { return Err("A project needs a name".into()); } edit(root, name, |l, i| { if l.iter().enumerate().any(|(j, p)| j != i && text(p, "name").to_lowercase() == to.to_lowercase()) { return Err(format!("There is already a project called {to}")); } l[i]["name"] = json!(to); Ok(()) })?; Ok(to) }
+pub fn remove(root: &Path, name: &str) -> Res<()> { edit(root, name, |l, i| { l.remove(i); Ok(()) }) }
+/// The folder is somewhere else now.
+pub fn moved(root: &Path, name: &str, dir: &str) -> Res<()> { if !is_dir(dir) { return Err("That folder isn’t there".into()); } edit(root, name, |l, i| { if l.iter().enumerate().any(|(j, p)| j != i && folders(p).iter().any(|f| norm(f) == norm(dir))) { return Err("Another project has that folder already".into()); } let mut fo: Vec<String> = if has_git(dir) { vec![] } else { inner(Path::new(dir), 2).into_iter().take(1).collect() }; fo.push(dir.into()); fo.extend(folders(&l[i]).into_iter().filter(|f| is_dir(f) && norm(f) != norm(dir))); fo.dedup(); l[i]["folders"] = json!(fo); Ok(()) }) }
 const SKIP: [&str; 12] = ["node_modules", "dist", "build", "out", ".next", ".expo", ".venv", "venv", "__pycache__", "target", "Pods", ".git"];
 /// Git folders inside a plain one, one or two levels down.
 pub fn inner(dir: &Path, deep: u8) -> Vec<String> {

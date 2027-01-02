@@ -81,6 +81,10 @@ impl Papers {
     pub fn pending(&self, w: &Value, kind: &str) -> Vec<Value> { self.all().into_iter().filter(|p| text(p, "kind") == kind && ["writing", "waiting", "finishing"].contains(&text(p, "state")) && p["where"].is_object() && ["business", "client", "project"].iter().all(|k| p["where"][k] == w[k])).collect() }
     /// It isn't needed any more, such as a reminder for something that was just paid.
     pub fn withdraw(&self, id: &str) { if let Ok(Some(mut p)) = self.read(id) { if p["state"] == "waiting" { let _ = fs::remove_file(self.card("waiting", id)); let _ = self.save(&mut p, json!({ "state": "dropped" })); (self.0.changed)(); } } }
+    /// You said no to it, and want it after all: the next look makes it again, with what is true by then.
+    pub fn once_more(&self, id: &str) { if let Ok(Some(mut p)) = self.read(id) { if p["state"] == "dropped" { let _ = fs::remove_file(self.card("answered", id)); let _ = self.save(&mut p, json!({ "again": true })); } } }
+    /// Documents for this client and project that you said no to. A receipt isn't one of them: there the payment was taken back too.
+    pub fn refused(&self, business: &Value, client: &Value, project: &str) -> Vec<Value> { self.all().into_iter().filter(|p| p["state"] == "dropped" && p["again"] != json!(true) && !yes(&p["link"]["payment"]) && p["where"]["business"] == *business && p["where"]["client"] == *client && text(&p["where"], "project") == project).collect() }
     pub fn read(&self, id: &str) -> Res<Option<Value>> { re!(ID, r"^paper-[a-z0-9-]{1,70}$"); if !ID.is_match(id) { return Err("No such document".into()); } Ok(load(&self.dir(id).join("paper.json"))) }
     fn save(&self, p: &mut Value, o: Value) -> Res<()> { for (k, v) in o.as_object().into_iter().flatten() { p[k] = v.clone(); } p["updated"] = json!(now()); write_json(&self.dir(text(p, "id")).join("paper.json"), p) }
     pub fn waiting(&self) -> Vec<Value> { self.all().into_iter().filter(|p| p["state"] == "waiting").collect() }
@@ -100,7 +104,7 @@ impl Papers {
     pub fn create(&self, o: Value) -> Res<Option<Value>> {
         let (kind, l) = (text(&o, "kind"), self.kinds()); if !l.iter().any(|k| k == kind) { return Err(if l.is_empty() { "There is no documents folder yet" } else { "I can’t make that kind of document" }.into()); }
         let about = cut(word(&o["about"]).trim(), 400_000); if about.is_empty() { return Err("Say what it is about".into()); }
-        let key = text(&o, "key"); let k: String = kind.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase(); let id = format!("paper-{k}-{}", if key.is_empty() { b36(millis()) + &dice(3) } else { key.into() }); if !key.is_empty() && self.read(&id)?.is_some() { return Ok(None); }
+        let key = text(&o, "key"); let k: String = kind.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase(); let id = format!("paper-{k}-{}", if key.is_empty() { b36(millis()) + &dice(3) } else { key.into() }); if !key.is_empty() && self.read(&id)?.is_some_and(|p| !(p["state"] == "dropped" && p["again"] == json!(true))) { return Ok(None); } // one you asked for again starts from the beginning
         let mut p = json!({ "id": id, "kind": kind, "title": flat(text(&o, "title"), 80), "meeting": flat(text(&o, "meeting"), 80), "exact": o["exact"] != json!(false), "date": o["at"].as_f64().map_or_else(today, |t| day_of(t as i64)), "notes": [], "state": "new" });
         if yes(&o["where"]) { p["where"] = o["where"].clone(); p["fixed"] = json!(true); } if yes(&o["link"]) { p["link"] = o["link"].clone(); } if yes(&o["brand"]) { p["from"] = o["brand"].clone(); }
         self.save(&mut p, json!({}))?; let g = &o["given"]; fs::write(self.dir(&id).join("source.txt"), if yes(g) { format!("{about}\n\n{g}") } else { about }).map_err(es)?; if yes(g) { fs::write(self.dir(&id).join("given.json"), g.to_string()).map_err(es)?; }
@@ -214,11 +218,15 @@ Answer with the JSON only. {below}
         let Some(a) = load(&self.card("answered", id)).filter(|a| yes(&a["paper"])) else { return Ok(()) }; let Some(mut p) = self.read(id)?.filter(|p| p["state"] == "waiting") else { return Ok(()) }; let file = text(&p, "file").to_string();
         match text(&a, "answer") {
             "no" => { self.save(&mut p, json!({ "state": if file.is_empty() { "dropped" } else { "ready" } }))?; if let Some(f) = if file.is_empty() { &self.0.dropped } else { &self.0.ready }.get() { f(&p, &self.doc(id).unwrap_or(Value::Null)); } }
-            "change" => { if !file.is_empty() { { let _one = books(); self.clients().forget(id)?; } let s = file.trim_end_matches(".pdf"); for x in [".pdf", " email.html", " email.txt"] { let _ = fs::remove_file(format!("{s}{x}")); } } let mut n = list(&p, "notes").to_vec(); n.push(a["note"].clone()); self.save(&mut p, json!({ "state": "writing", "file": "", "notes": n }))?; self.go(p); }
+            "change" => return self.rework(p, &a["note"]),
             _ if !arr(&p["needs"]).is_empty() => rename_over(&self.card("answered", id), &self.card("waiting", id))?,
             _ => { self.save(&mut p, json!({ "state": "finishing" }))?; self.go(p); }
         }
         Ok(())
+    }
+    /// Written again with what you said. The copy that was kept goes, and the new one takes its place once you approve it.
+    fn rework(&self, mut p: Value, note: &Value) -> Res<()> {
+        let id = text(&p, "id").to_string(); let file = text(&p, "file").to_string(); if !file.is_empty() { { let _one = books(); self.clients().forget(&id)?; } let s = file.trim_end_matches(".pdf"); for x in [".pdf", " email.html", " email.txt"] { let _ = fs::remove_file(format!("{s}{x}")); } } let mut n = list(&p, "notes").to_vec(); n.push(note.clone()); self.save(&mut p, json!({ "state": "writing", "file": "", "notes": n }))?; self.go(p); Ok(())
     }
     fn finish(&self, p: &mut Value) -> Res<()> {
         let (f, dir, id) = (self.version(p, "json"), self.dir(text(p, "id")), text(p, "id").to_string()); let mut d = load(&f).ok_or("The document can’t be read")?; let b = self.brand(&d); let (kind, was) = (text(p, "kind").to_string(), text(p, "name").to_string()); let head = title(&kind);
@@ -249,5 +257,6 @@ Answer with the JSON only. {below}
     fn name(&self, p: &Value, d: &Value) -> String { let n = flat(&[word(&d["title"]), word(&d["number"]), text(&d["client"], "name").into()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "), 90); let l = [n, text(p, "meeting").to_string(), text(p, "kind").to_string()]; l.into_iter().find(|s| !s.is_empty()).unwrap_or_default() }
     fn can_mail(&self, p: &Value, b: &Value) -> bool { yes(&b["mail"]) && yes(&p["email"]) && mail::ok_to(text(p, "to")) }
     fn letter(&self, p: &Value, d: &Value) -> Value { let put = |k: &str| text(&p["email"], k).replace("{number}", text(d, "number")); json!({ "subject": flat(&put("subject"), 150), "body": put("body").trim() }) }
-    pub fn change(&self, id: &str, words: &str) -> Res<bool> { if !self.read(id)?.is_some_and(|p| p["state"] == "waiting") { return Ok(false); } store::answer(&self.0.root, id, "change", words)?; self.answered(id)?; Ok(true) }
+    /// Also for one you approved earlier: it keeps its number and asks for your yes again.
+    pub fn change(&self, id: &str, words: &str) -> Res<bool> { if let Some(p) = self.read(id)?.filter(|p| p["state"] == "ready") { let w = cut(words.trim(), 2000); if w.is_empty() { return Err("Say what to change".into()); } self.rework(p, &json!(w))?; return Ok(true); } if !self.read(id)?.is_some_and(|p| p["state"] == "waiting") { return Ok(false); } store::answer(&self.0.root, id, "change", words)?; self.answered(id)?; Ok(true) }
 }

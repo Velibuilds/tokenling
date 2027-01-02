@@ -29,7 +29,7 @@ impl Channels {
     pub fn all(&self) -> Vec<Arc<Channel>> { self.0.all.lock().unwrap().clone() }
     pub fn get(&self, id: &str) -> Option<Arc<Channel>> { self.0.all.lock().unwrap().iter().find(|c| c.id == id).cloned() }
     pub fn main(&self) -> Arc<Channel> { self.get(MAINID).expect("the main Claude is always there") }
-    pub fn look(&self) { re!(ID, r"^[a-z0-9][a-z0-9-]{0,40}$"); let mut l: Vec<String> = fs::read_dir(self.dir()).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); l.sort(); for id in l { if id == MAINID || !ID.is_match(&id) || self.get(&id).is_some() { continue; } if let Some(c) = load(&self.dir().join(&id).join("channel.json")).filter(|c| yes(&c["name"])) { let n = word(&c["name"]); self.open(&id, &cut(&n, 40), &c, &ask::part(&n)); } } }
+    pub fn look(&self) { re!(ID, r"^[a-z0-9][a-z0-9-]{0,40}$"); let mut l: Vec<String> = fs::read_dir(self.dir()).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(); l.sort(); for id in l { if id == MAINID || !ID.is_match(&id) { continue; } let have = self.get(&id); if let Some(c) = load(&self.dir().join(&id).join("channel.json")).filter(|c| yes(&c["name"])) { let n = word(&c["name"]); if let Some(h) = have { if h.name == cut(&n, 40) && h.order == c["order"].as_f64().unwrap_or(99.0) && h.folders == strings(&c, "folders") && h.brands == strings(&c, "brands") || h.ask.busy() { continue; } self.0.all.lock().unwrap().retain(|x| x.id != id); } self.open(&id, &cut(&n, 40), &c, &ask::part(&n)); } } }
     pub fn parts(&self) -> Vec<Arc<Channel>> { let mut l: Vec<_> = self.all().into_iter().filter(|c| c.id != MAINID).collect(); l.sort_by(|a, b| a.order.total_cmp(&b.order).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))); l }
     pub fn find(&self, name: &str) -> Option<Arc<Channel>> { let n = bare(name); if n.is_empty() { return None; } self.parts().into_iter().find(|c| c.id == name || bare(&c.name) == n) }
     /// Which part of the work a project belongs to: by its folder, or by the same name.
@@ -37,6 +37,16 @@ impl Channels {
     pub fn make(&self, name: &str) -> Res<Arc<Channel>> {
         let name = clients::flat(name, 40); if bare(&name).is_empty() { return Err("A channel needs a name".into()); } let id = slug(&name, 41, &format!("channel-{}", b36(millis()))); if self.find(&name).is_some() || self.get(&id).is_some() { return Err("There is already a channel with that name".into()); }
         fs::create_dir_all(self.dir().join(&id)).map_err(es)?; write_json(&self.dir().join(&id).join("channel.json"), &json!({ "name": name, "order": self.parts().len() + 1, "folders": [] }))?; self.look(); (self.0.a.changed)(); self.get(&id).ok_or_else(|| "That channel couldn’t be made".into())
+    }
+    /// Its chat and notes stay with it. Only the name changes.
+    pub fn rename(&self, id: &str, name: &str) -> Res<()> {
+        let c = self.parts().into_iter().find(|c| c.id == id).ok_or("That channel is gone")?; let name = clients::flat(name, 40); if bare(&name).is_empty() { return Err("A channel needs a name".into()); } if self.find(&name).is_some_and(|x| x.id != id) { return Err("There is already a channel with that name".into()); } if c.ask.busy() { return Err("It is answering right now. Try again in a moment".into()); }
+        let f = self.dir().join(id).join("channel.json"); let mut o = load(&f).ok_or("channel.json can’t be read")?; o["name"] = json!(name); write_json(&f, &o)?; self.look(); (self.0.a.changed)(); Ok(())
+    }
+    /// Takes it off the list. Nothing is deleted: its chat and notes move to channels-removed.
+    pub fn remove(&self, id: &str) -> Res<()> {
+        let c = self.parts().into_iter().find(|c| c.id == id).ok_or("That channel is gone")?; if c.ask.busy() { return Err("It is answering right now. Stop it first".into()); } c.ask.close(); let d = self.0.root.join("channels-removed"); fs::create_dir_all(&d).map_err(es)?;
+        fs::rename(self.dir().join(id), d.join(format!("{id}-{}", b36(millis())))).map_err(|e| format!("It couldn’t be moved: {e}"))?; self.0.all.lock().unwrap().retain(|x| x.id != id); self.0.fresh.lock().unwrap().remove(id); (self.0.a.changed)(); Ok(())
     }
     /// News waits on disk until the main Claude has heard it.
     fn news(&self) -> Vec<Value> { load(&self.dir().join(MAINID).join("news.json")).and_then(|v| v.as_array().cloned()).unwrap_or_default() }

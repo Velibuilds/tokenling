@@ -58,7 +58,7 @@ async function left(dir, ours = () => false) {
   return out;
 }
 // Everything in a folder as it is now, saved and unsaved, without touching the folder.
-async function snapshot(dir) { const f = path.join(os.tmpdir(), 'tokenling-' + process.pid + '-' + Date.now() + '.index'), env = { GIT_INDEX_FILE: f }; try { await git(dir, ['read-tree', 'HEAD'], 60000, env); await git(dir, ['add', '-A'], 300000, env); return await git(dir, ['write-tree'], 60000, env); } finally { fs.rmSync(f, { force: true }); fs.rmSync(f + '.lock', { force: true }); } }
+async function snapshot(dir, not) { const f = path.join(os.tmpdir(), 'tokenling-' + process.pid + '-' + Date.now() + '.index'), env = { GIT_INDEX_FILE: f }; try { await git(dir, ['read-tree', 'HEAD'], 60000, env); await git(dir, ['add', '-A'], 300000, env); if (not) await git(dir, ['reset', '-q', '--', not], 60000, env); return await git(dir, ['write-tree'], 60000, env); } finally { fs.rmSync(f, { force: true }); fs.rmSync(f + '.lock', { force: true }); } }
 async function info(dir) {
   if (!isDir(dir)) return { dir, name: path.basename(dir.replace(/\\/g, '/')), missing: true };
   const o = { dir, name: path.basename(dir) };

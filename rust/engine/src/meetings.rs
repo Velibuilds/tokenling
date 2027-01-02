@@ -53,6 +53,8 @@ pub fn named<'a>(l: &'a [Value], note: &str) -> Option<&'a Value> {
     let mut hit: Vec<_> = names.iter().filter(|x| words.contains(&format!(" {} ", x.1))).collect(); hit.sort_by_key(|x| std::cmp::Reverse(x.1.chars().count())); if let Some(x) = hit.first() { return Some(&l[x.0]); }
     let mut same: Vec<usize> = names.iter().filter(|x| x.1.replace(' ', "") == tight).map(|x| x.0).collect(); same.dedup(); if same.len() == 1 { Some(&l[same[0]]) } else { None }
 }
+/// The folder agents work from: the first one with git in it, the same as for work you start yourself.
+fn works(p: &Value) -> Value { crate::projects::folders(p).into_iter().find(|d| crate::projects::has_first(d)).map_or_else(|| p["folders"][0].clone(), |d| json!(d)) }
 fn code(p: &Value) -> bool { let k = text(p, "kind"); k.is_empty() || k == "git" }
 
 type Do = Box<dyn Fn(&Value, &Value, &str) -> Res<()> + Send + Sync>;
@@ -60,7 +62,7 @@ type Do = Box<dyn Fn(&Value, &Value, &str) -> Res<()> + Send + Sync>;
 pub struct Around { pub think: Box<dyn Fn(&Path, String) -> Res<String> + Send + Sync>, pub list: Box<dyn Fn() -> Vec<Value> + Send + Sync>, pub start: Box<dyn Fn(&Value) -> Res<()> + Send + Sync>, pub minutes: Box<dyn Fn(&Value) -> Res<()> + Send + Sync>, pub invite: Do, pub offer: Do, pub add: Box<dyn Fn() -> String + Send + Sync>, /** Only rings a bell. */ pub changed: Box<dyn Fn() + Send + Sync> }
 #[derive(Default)]
 struct Now { reading: Vec<Value>, failed: Vec<Value>, on: bool, since: i64, error: String }
-pub struct In { root: PathBuf, pub wispr: Wispr, pub whatsapp: Option<WhatsApp>, a: Around, now: Mutex<Now>, busy: AtomicBool, marks: Mutex<()> }
+pub struct In { root: PathBuf, pub wispr: Wispr, pub whatsapp: Option<WhatsApp>, a: Around, now: Mutex<Now>, pub busy: AtomicBool, marks: Mutex<()> }
 #[derive(Clone)]
 pub struct Meetings(pub Arc<In>);
 
@@ -73,9 +75,9 @@ impl Meetings {
     fn kept(&self) -> (Vec<Value>, String) {
         re!(DAY, r"^\d{4}-\d\d-\d\d "); re!(END, r" \w{1,6}$"); let (l, no) = match self.0.wispr.finished(0) { Ok(l) => (l, String::new()), Err(e) => (vec![], format!("Wispr Flow: {e}")) };
         let mut left: Vec<String> = fs::read_dir(self.dir()).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| DAY.is_match(n)).collect(); left.sort_by_key(|n| n.to_lowercase()); let dirs = left.clone(); let (seen, mut out) = (self.seen(), vec![]); let tasks = |n: &str| load(&self.dir().join(n).join("tasks.json")).unwrap_or(Value::Null);
-        for mut m in l { let id = text(&m, "id").to_string(); let n = dirs.iter().find(|d| d.starts_with(&utc_day(at(&m))) && d.ends_with(&format!(" {}", tag(&id)))); m["read"] = json!(n.is_some()); m["tasks"] = n.map_or(Value::Null, |n| tasks(n)); if let Some(n) = n { left.retain(|x| x != n); } m["error"] = json!(text(&seen[&id], "error")); out.push(m); }
+        for mut m in l { let id = text(&m, "id").to_string(); let n = dirs.iter().find(|d| d.starts_with(&utc_day(at(&m))) && d.ends_with(&format!(" {}", tag(&id)))); m["read"] = json!(n.is_some_and(|n| self.dir().join(n).join("tasks.json").exists())); m["tasks"] = n.map_or(Value::Null, |n| tasks(n)); if let Some(n) = n { left.retain(|x| x != n); } m["error"] = json!(text(&seen[&id], "error")); out.push(m); }
         for n in left { for f in ["transcript.md", "summary.md"] { let Ok(t) = fs::read_to_string(self.dir().join(&n).join(f)) else { continue }; let known = seen.as_object().and_then(|o| o.iter().find(|(id, _)| n.ends_with(&format!(" {}", tag(id))))).map(|x| text(x.1, "title").to_string()).filter(|t| !t.is_empty()); let noon = NaiveDateTime::parse_from_str(&format!("{} 12:00", &n[..10]), "%Y-%m-%d %H:%M").ok().and_then(|t| Local.from_local_datetime(&t).single()).map_or(0, |t| t.timestamp_millis());
-            out.push(json!({ "id": format!("kept-{n}"), "title": known.unwrap_or_else(|| END.replace(&n[11..], "").into_owned()), "at": noon, "day": true, "exact": f == "transcript.md", "text": t, "summary": "", "tasks": tasks(&n), "read": true, "error": "" })); break; } }
+            out.push(json!({ "id": format!("kept-{n}"), "title": known.unwrap_or_else(|| END.replace(&n[11..], "").into_owned()), "at": noon, "day": true, "exact": f == "transcript.md", "text": t, "summary": "", "tasks": tasks(&n), "read": self.dir().join(&n).join("tasks.json").exists(), "error": "" })); break; } }
         out.sort_by_key(|m| std::cmp::Reverse(at(m))); (out, no)
     }
     /// The list, without the words themselves. With q, only meetings where it was said, and the line it was said in.
@@ -86,7 +88,13 @@ impl Meetings {
             Some(json!({ "id": m["id"], "title": m["title"], "at": m["at"], "day": yes(&m["day"]), "exact": m["exact"], "min": min, "who": who, "read": m["read"], "work": items(m, "tasks").len(), "hit": hit.map_or(String::new(), |h| flat(h, 180)) })) }).collect();
         json!({ "list": l, "error": no, "on": self.0.now.lock().unwrap().on })
     }
-    pub fn one(&self, id: &str) -> Value { self.kept().0.into_iter().find(|m| text(m, "id") == id).map_or(Value::Null, |m| json!({ "id": id, "title": m["title"], "at": m["at"], "day": yes(&m["day"]), "exact": m["exact"], "text": m["text"], "summary": if yes(&m["exact"]) { text(&m, "summary") } else { "" }, "read": m["read"], "tasks": items(&m, "tasks"), "error": m["error"] })) }
+    pub fn one(&self, id: &str) -> Value { self.kept().0.into_iter().find(|m| text(m, "id") == id).map_or(Value::Null, |m| json!({ "id": id, "title": m["title"], "at": m["at"], "day": yes(&m["day"]), "exact": m["exact"], "text": m["text"], "summary": if yes(&m["exact"]) { text(&m, "summary") } else { "" }, "read": m["read"], "tasks": items(&m, "tasks"), "error": m["error"], "again": !yes(&m["read"]) && !yes(&m["day"]) })) }
+    /// Your press on Read it. Also for one from before you switched this on, or one that failed three times.
+    pub fn again(&self, id: &str) -> Res<()> {
+        let m = self.kept().0.into_iter().find(|m| text(m, "id") == id).ok_or("This meeting is gone")?; if yes(&m["read"]) { return Err("Claude read this one already".into()); } if yes(&m["day"]) { return Err("The recording is gone, so it can’t be read again".into()); } if text(&m, "text").trim().is_empty() { return Err("There are no words in it".into()); }
+        if (self.0.a.list)().is_empty() { return Err((self.0.a.add)()); } if self.0.busy.swap(true, SeqCst) { return Err("Claude is reading another one. Try again in a moment".into()); } self.0.now.lock().unwrap().failed.retain(|f| f["id"] != m["id"]);
+        let s = self.clone(); std::thread::spawn(move || { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.read(&m, 3))); s.0.busy.store(false, SeqCst); (s.0.a.changed)(); }); Ok(())
+    }
     /// Text files put in meetings\inbox count too: notes, a voice note written out, an exported WhatsApp chat.
     fn inbox(&self) -> Vec<Value> {
         let mut l: Vec<PathBuf> = fs::read_dir(self.dir().join("inbox")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("txt") || x.eq_ignore_ascii_case("md"))).collect(); l.sort();
@@ -115,7 +123,7 @@ impl Meetings {
     /// Clear work starts. Words that aren't in the transcript, a project that isn't certain or any doubt make it a question.
     fn sort(&self, t: &Value, i: usize, m: &Value, projects: &[Value], all: &str) -> Res<Value> {
         let hit: Vec<_> = projects.iter().filter(|p| bare(text(p, "name")) == bare(&word(&t["project"]))).collect(); let p = if hit.len() == 1 { Some(hit[0]) } else { None }; let (quote, task) = (flat(&word(&t["quote"]), 400), flat(&word(&t["task"]), 2000)); let b = bare(&quote); let real = b.split(' ').count() > 2 && all.contains(&b); let name = p.map_or("", |p| text(p, "name")); let mut out = json!({ "project": name, "task": task, "quote": quote, "real": real }); let (mut why, meeting) = (String::new(), text(m, "title"));
-        if let (Some(p), true) = (p, real && yes(&m["exact"]) && !yes(&m["chat"]) && t["sure"] == json!(true)) { match (self.0.a.start)(&json!({ "project": name, "folder": p["folders"][0], "text": task, "from": { "meeting": meeting, "quote": quote } })) { Ok(()) => { out["went"] = json!("started"); return Ok(out); } Err(e) => why = format!("Couldn’t start this: {}", flat(&e, 100)) } }
+        if let (Some(p), true) = (p, real && yes(&m["exact"]) && !yes(&m["chat"]) && t["sure"] == json!(true)) { match (self.0.a.start)(&json!({ "project": name, "folder": works(p), "text": task, "from": { "meeting": meeting, "quote": quote } })) { Ok(()) => { out["went"] = json!("started"); return Ok(out); } Err(e) => why = format!("Couldn’t start this: {}", flat(&e, 100)) } }
         let q = [why, flat(&word(&t["question"]), 160), if p.is_some() { "Start this?" } else { "Which project is this for?" }.into()].into_iter().find(|s| !s.is_empty()).unwrap_or_default(); let maybe: Vec<String> = items(t, "maybe").iter().map(|x| flat(&word(x), 60)).filter(|x| projects.iter().any(|y| text(y, "name") == x)).take(4).collect();
         ask(&self.0.root, &json!({ "id": format!("ask-{}-{i}", last(&letters(text(m, "id")), 12).to_lowercase()), "title": q, "project": name, "task": task, "quote": if real { &quote[..] } else { "" }, "meeting": meeting, "chat": yes(&m["chat"]), "maybe": maybe }))?; out["went"] = json!("asked"); Ok(out)
     }
@@ -125,7 +133,7 @@ impl Meetings {
         let Some(a) = load(&self.0.root.join("approvals").join("answered").join(format!("{id}.json"))).filter(|a| yes(&a["ask"]) && a["answer"] != "no") else { return Ok(()) }; let q = &a["ask"]; let every = (self.0.a.list)(); let l: Vec<Value> = every.iter().filter(|p| code(p)).cloned().collect(); let said = if a["answer"] == "change" { word(&a["note"]) } else { String::new() };
         let (top, rest) = said.split_once('\n').unwrap_or((&said, "")); let chosen = l.iter().find(|p| text(p, "name") == top.trim()); let note = if chosen.is_some() { rest.trim().to_string() } else { said.clone() }; let p = chosen.or_else(|| named(&l, &note)).or_else(|| l.iter().find(|x| x["name"] == q["project"]));
         let Some(p) = p else { let mut b = q.clone(); b["id"] = json!(id); b["title"] = json!(match named(&every, &note) { Some(x) => format!("{} is a plain folder without git, so agents can’t work on it yet", flat(text(x, "name"), 60)), None if l.is_empty() => (self.0.a.add)(), _ => { let n = flat(&note, 40); format!("I couldn’t find {}. Pick it from the list", if n.is_empty() { "that project".into() } else { format!("“{n}”") }) } }); return ask(&self.0.root, &b); };
-        let mut from = Map::new(); for k in ["meeting", "quote"] { if q.get(k).is_some() { from.insert(k.into(), q[k].clone()); } } if yes(&q["link"]) { from.insert("link".into(), q["link"].clone()); } (self.0.a.start)(&json!({ "project": p["name"], "folder": p["folders"][0], "text": format!("{}{}", word(&q["task"]), if note.is_empty() { String::new() } else { format!("\nThe person added: {note}") }), "from": from }))
+        let mut from = Map::new(); for k in ["meeting", "quote"] { if q.get(k).is_some() { from.insert(k.into(), q[k].clone()); } } if yes(&q["link"]) { from.insert("link".into(), q["link"].clone()); } (self.0.a.start)(&json!({ "project": p["name"], "folder": works(p), "text": format!("{}{}", word(&q["task"]), if note.is_empty() { String::new() } else { format!("\nThe person added: {note}") }), "from": from }))
     }
 }
 

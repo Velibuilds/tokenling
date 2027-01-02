@@ -4,6 +4,8 @@ use crate::{board::{parsed, BUSY}, clients::{list, yes}, core::Core, papers::wor
 use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
 
+/// A project got another name: what is on your list moves along.
+pub fn renamed(core: &Core, from: &str, to: &str) -> Res<()> { let _one = ONE.lock().unwrap(); let mut l = read(core)?; for x in l.iter_mut().filter(|x| x["project"] == from) { x["project"] = json!(to); } save(core, l) }
 static ONE: Mutex<()> = Mutex::new(()); // one change at a time
 fn file(root: &Path) -> PathBuf { root.join("todo.json") }
 /// A file that can't be read is never written over.
@@ -38,7 +40,7 @@ fn go(core: &Core, o: &Value) -> Res<Value> {
             if !stopped && !r.stop(id) { return Err("It couldn’t be stopped. Try again in a moment".into()); } if stopped && yes(&t["cut"]) { r.save(&Arc::new(Mutex::new(t.clone())), json!({ "cut": false })); }
             let mut w = vec![text(&t, "ask").to_string()]; w.extend(list(&t, "notes").iter().map(word)); let mut x = json!({ "id": new(), "text": cut(&w.join("\n"), WORDS), "project": t["project"], "at": now(), "was": t["id"] }); if yes(&t["from"]) { x["from"] = t["from"].clone(); } l.insert(0, x); save(core, l)?; nothing
         }
-        "accepted" => done(flow()?.accepted(&json!({ "client": o["client"], "project": o["project"], "number": o["number"] }))), "finished" => done(flow()?.finished(&json!({ "client": o["client"], "project": o["project"] }))), "paid" => done(flow()?.paid(&json!({ "client": o["client"], "invoice": o["invoice"], "method": o["method"] }), "")),
+        "accepted" => done(flow()?.accepted(&json!({ "client": o["client"], "project": o["project"], "number": o["number"] }))), "declined" => done(flow()?.declined(&json!({ "client": o["client"], "project": o["project"], "number": o["number"] }))), "unaccept" => done(flow()?.unaccept(&json!({ "client": o["client"], "project": o["project"], "number": o["number"] }))), "again" => done(flow()?.again(&json!({ "client": o["client"], "project": o["project"], "kind": o["kind"] }))), "finished" => done(flow()?.finished(&json!({ "client": o["client"], "project": o["project"] }))), "paid" => done(flow()?.paid(&json!({ "client": o["client"], "invoice": o["invoice"], "method": o["method"] }), "")),
         _ => Err("The board can’t do that".into()),
     }
 }

@@ -17,6 +17,8 @@ const want = (t) => t.ask + (t.notes && t.notes.length ? '\n\nLater the person a
 const RESUME = 'Earlier work on this was cut off. The work so far is in this folder. Check it and finish the task.';
 // The first lines of a longer text, ending at a sentence or a word.
 const brief = (s, n) => { const t = String(s).replace(/`|\*\*/g, '').trim(), l = [...t]; if (l.length <= n) return t; const c = l.slice(0, n).join(''), d = c.lastIndexOf('. '), w = c.lastIndexOf(' '); return d > 0 && [...c.slice(0, d)].length > n / 2 ? c.slice(0, d + 1) : (w > 0 ? c.slice(0, w) : c) + '…'; };
+// What is in every file at the moment you are asked. The same names with other words in them are not what you said yes to.
+const printOf = (wd) => P.snapshot(wd, '.claude/settings.local.json').catch(() => '');
 class Runner {
   constructor(root, changed = () => {}, orca = null) { this.orca = orca; this.root = root; this.changed = changed; this.live = new Map(); this.max = 4; this.online = online; this.every = 15000; this.lines = new Map(); }
   file(id) { return path.join(this.root, 'tasks', id + '.json'); }
@@ -127,9 +129,9 @@ class Runner {
     return site ? `Approve puts this live on ${site.replace(/^https?:\/\//, '').replace(/\/$/, '')}.` : 'Approve puts this in the main version online.';
   }
   async askYou(t, changes, pass, qa) {
-    const d = path.join(this.root, 'approvals'), goes = await this.goes(t), again = t.joined ? 'The main version had changed in the same place, so look at it once more. ' : '';
+    const d = path.join(this.root, 'approvals'), print = await printOf(this.copy(t.id)), goes = await this.goes(t), again = t.joined ? 'The main version had changed in the same place, so look at it once more. ' : '';
     fs.rmSync(path.join(d, 'answered', t.id + '.json'), { force: true });
-    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: 'Put live: ' + t.title, kind: 'Code', live: true, project: t.project, detail: `${goes} ${again}${changes.length} file${changes.length === 1 ? '' : 's'} changed. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${brief(t.summary, 260)}`, more: `${goes}\n\n${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
+    fs.writeFileSync(path.join(d, 'waiting', t.id + '.json'), JSON.stringify({ id: t.id, title: 'Put live: ' + t.title, kind: 'Code', live: true, project: t.project, detail: `${goes} ${again}${changes.length} file${changes.length === 1 ? '' : 's'} changed. ${pass ? 'QA passed.' : 'QA still has notes, read them first.'} ${brief(t.summary, 260)}`, more: `${goes}\n\n${t.summary}${t.council ? '\n\nCouncil:\n' + t.council : ''}\n\nFiles:\n${changes.join('\n')}\n\nQA:\n${qa}`, files: changes, print, urgent: !pass, updated: new Date().toISOString() }, null, 2)); this.save(t, { stage: 'waiting', agent: '', step: pass ? 'QA passed' : 'QA still has notes' }); // together, so an answer always finds both
   }
   // A card from before Approve went all the way says so now, before you press it.
   async relabel(t) { const f = path.join(this.root, 'approvals', 'waiting', t.id + '.json'), read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }; let a = read(); if (!a || a.live) return; const goes = await this.goes(t); a = read(); if (!a) return; a.title = 'Put live: ' + t.title; a.live = true; a.detail = `${goes} ${a.detail || ''}`; a.more = `${goes}\n\n${a.more || ''}`; if (a.first) a.first = { detail: `${goes} ${a.first.detail}`, more: `${goes}\n\n${a.first.more}` }; fs.writeFileSync(f, JSON.stringify(a, null, 2)); this.changed(); }
@@ -162,6 +164,7 @@ class Runner {
     if (t.sent) { if (now.length || !(await this.still(t, wd))) throw new Error('The work changed after you were asked, so nothing was sent'); } // committed last time, only the push is left
     else {
       if (now.slice().sort().join('\n') !== (a.files || []).slice().sort().join('\n')) throw new Error('The files changed after you were asked, so nothing was sent');
+      if (a.print && t.step !== 'Committing' && (await printOf(wd)) !== a.print) throw new Error('The files changed after you were asked, so nothing was sent'); // a card from before this has none
       const bad = now.filter((f) => SECRET.test(f)); if (bad.length) throw new Error('This would publish what looks like a secret: ' + bad.join(', '));
       this.save(t, { step: 'Committing', from0: await git(wd, ['rev-parse', 'HEAD']) }); try { await this.commit(t, wd); } catch (e) { return this.askAgain(t, a, 'the commit failed', e); }
     }

@@ -3,6 +3,7 @@ pub mod agents;
 pub mod browser;
 pub mod clients;
 pub mod flow;
+pub mod login;
 pub mod github;
 pub mod history;
 pub mod mail;

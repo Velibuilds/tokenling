@@ -24,6 +24,9 @@ DO: {"do":"tell","channel":"exact channel name","text":"what the person wants fr
 DO: {"do":"accepted","client":"exact client name","project":"","number":"the proposal, quote or change they said yes to, if there is more than one"}
 DO: {"do":"paid","client":"exact client name","invoice":"","amount":0,"method":"bank transfer, cash, card, only if they said it","date":"YYYY-MM-DD, only if they said it"}
 DO: {"do":"finished","client":"exact client name","project":""}
+DO: {"do":"declined","client":"exact client name","number":"the offer they said no to, if there is more than one"}
+DO: {"do":"unaccept","client":"exact client name","number":"an offer that was marked as accepted by mistake"}
+DO: {"do":"again","client":"exact client name","project":"","kind":"a document the person said no to and wants after all, such as invoice"}
 DO: {"do":"client","client":"exact client name","contact":"","email":"","address":"","currency":""}
 DO: {"do":"folder","client":"","project":"","what":"invoices|quotes|proposals|minutes|agreements|receipts, or empty"}
 DO: {"do":"channel","name":"a new channel, only when they ask for one"}

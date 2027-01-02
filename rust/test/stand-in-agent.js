@@ -1,5 +1,6 @@
 'use strict';
 // Plays Claude Code for the tests: hands the prompt to the test, and prints its answer the way Claude Code does.
+if (process.argv[2] === 'auth') { require('./stand-in-login'); return; }
 const fs = require('fs'), path = require('path'), a = process.argv.slice(2), d = process.env.TOKENLING_RPC;
 const n = `agent-${process.pid}-${Date.now()}.json`, ask = path.join(d, 'ask', n), reply = path.join(d, 'reply', n);
 let p = '';
