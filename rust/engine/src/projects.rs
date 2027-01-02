@@ -6,6 +6,8 @@ use std::{collections::{HashMap, HashSet}, fs, io::{Read, Seek, SeekFrom, Write}
 
 fn file(root: &Path) -> PathBuf { root.join("projects/projects.json") }
 fn has_git(d: impl AsRef<Path>) -> bool { d.as_ref().join(".git").exists() }
+/// A project where git was switched on but nothing was ever committed can't be copied for an agent.
+pub fn has_first(d: impl AsRef<Path>) -> bool { let g = d.as_ref().join(".git"); g.exists() && (g.is_file() || g.join("packed-refs").exists() || g.join("reftable").exists() || { fn any(d: &Path) -> bool { fs::read_dir(d).into_iter().flatten().flatten().any(|e| { let p = e.path(); if p.is_dir() { any(&p) } else { true } }) } any(&g.join("refs")) }) }
 pub fn folders(p: &Value) -> Vec<String> { p["folders"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() }
 fn slug(name: &str) -> String {
     let mut s = String::new(); for c in name.to_lowercase().chars() { if c.is_ascii_lowercase() || c.is_ascii_digit() { s.push(c); } else if !s.ends_with('-') { s.push('-'); } }
@@ -31,7 +33,7 @@ pub fn load_all(root: &Path) -> Vec<Value> {
         _ => { let l = guess(); if !l.is_empty() && !f.exists() { let _ = write_json(&f, &json!(l)); } l }
     };
     l.into_iter().filter(|p| p["folders"].is_array() && !text(p, "id").is_empty() && text(p, "id").bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')).map(|mut p| {
-        if text(&p, "name").is_empty() { p["name"] = p["id"].clone(); } p["kind"] = json!(if folders(&p).iter().any(has_git) { "git" } else { "folder" }); p }).collect()
+        if text(&p, "name").is_empty() { p["name"] = p["id"].clone(); } p["kind"] = json!(if folders(&p).iter().any(has_first) { "git" } else { "folder" }); p }).collect()
 }
 /// Orca is switched off: its projects become your own list. Your entries stay when they have a folder Orca didn't know, and the old file is kept.
 pub fn adopt(root: &Path, theirs: &[Value]) -> Res<usize> {
@@ -70,8 +72,8 @@ pub fn git_for(dir: &str, args: &[&str], secs: u64, env: &[(&str, &str)]) -> Res
 pub fn git(dir: &str, args: &[&str]) -> Res<String> { git_for(dir, args, 15, &[]) }
 /// Git for a plain folder: a first version, kept on this computer. What to leave out goes in git's own list, so none of your files change.
 pub fn ready(dir: &str) -> Res<()> {
-    let p = Path::new(dir); if has_git(p) { return Ok(()); } if !inner(p, 2).is_empty() { return Err("There is a git project inside this folder. Add that one".into()); }
-    git(dir, &["init", "-q", "-b", "main"])?;
+    let p = Path::new(dir); let had = has_git(p); if has_first(p) { return Ok(()); } if !inner(p, 2).is_empty() { return Err("There is a git project inside this folder. Add that one".into()); }
+    if !had { git(dir, &["init", "-q", "-b", "main"])?; }
     let go = || -> Res<()> {
         let i = p.join(".git/info"); fs::create_dir_all(&i).map_err(|e| e.to_string())?;
         fs::OpenOptions::new().append(true).create(true).open(i.join("exclude")).and_then(|mut f| f.write_all(b"\nnode_modules/\ndist/\nbuild/\n.next/\n.expo/\nvenv/\n.venv/\n__pycache__/\n.env*\n*.pem\n*.key\n*.p12\n*.keystore\n*credential*\n*password*\n*secret*\n")).map_err(|e| e.to_string())?;
@@ -80,7 +82,7 @@ pub fn ready(dir: &str) -> Res<()> {
         git_for(dir, &["add", "-A"], 300, &[])?; let who = git(dir, &["config", "user.email"]).unwrap_or_default();
         let mut a = if who.is_empty() { vec!["-c", "user.name=Tokenling", "-c", "user.email=tokenling@localhost"] } else { vec![] }; a.extend(["commit", "-q", "-m", "First version"]); git_for(dir, &a, 300, &[]).map(|_| ())
     };
-    go().inspect_err(|_| { let _ = fs::remove_dir_all(p.join(".git")); }) // only the one made just now
+    go().inspect_err(|_| if !had { let _ = fs::remove_dir_all(p.join(".git")); }) // only the one made just now
 }
 /// A new project: a folder with a first version in it, next to your other projects unless you name a place.
 pub fn create(root: &Path, name: &str, place: &str) -> Res<String> {

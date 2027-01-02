@@ -23,7 +23,7 @@ impl Js {
 impl Online for Js {
     fn repo(&self, u: &str) -> String { self.ask("repo", json!([u])).as_str().unwrap_or("").into() }
     fn site(&self, r: &str) -> String { self.ask("site", json!([r])).as_str().unwrap_or("").into() }
-    fn checks(&self, r: &str, s: &str) -> Res<Vec<Value>> { Ok(self.ask("checks", json!([r, s])).as_array().cloned().unwrap_or_default()) }
+    fn checks(&self, r: &str, s: &str) -> Res<Vec<Value>> { let v = self.ask("checks", json!([r, s])); if v["off"] == json!(true) { return Err("error connecting to api.github.com".into()); } Ok(v.as_array().cloned().unwrap_or_default()) }
 }
 
 fn main() {
@@ -56,6 +56,8 @@ fn main() {
                 "stopAll" => { r.stop_all(); json!({}) }
                 "carryOn" => json!({ "v": r.carry_on(&id) }),
                 "reopen" => match r.reopen(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
+                "undo" => match r.undo_done(&id) { Ok(()) => json!({ "v": true }), Err(e) => json!({ "e": e }) },
+                "already" => { r.already(); json!({}) }
                 "add" => json!({ "v": r.add(&id, text(&q, "text")) }),
                 "live" => json!({ "v": r.running() }),
                 x => json!({ "e": format!("Unknown: {x}") }),

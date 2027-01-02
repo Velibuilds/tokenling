@@ -64,9 +64,15 @@ impl Runner {
                 // Closed in the middle of Ask me again: the card is back already, so the old No is taken away and not used again.
                 if load(&self.waiting(&id)).is_some() && load(&self.replied(&id)).is_some_and(|a| refused(&a)) { let _ = fs::remove_file(self.replied(&id)); self.relabel(&t); } else if self.replied(&id).exists() { self.answered(&id); } else { self.relabel(&t); }
             } else if check { self.watch(t); } else if stage == "stopped" && load(&self.replied(&id)).is_some_and(|a| refused(&a)) { let mut v = t.lock().unwrap().clone(); if v["refused"] != json!(true) { v["refused"] = json!(true); let _ = write_json(&self.p("tasks").join(format!("{id}.json")), &v); } } } // refused before this was noted down
+        // Undo, or the fix you asked for there, that closing cut off. What is older than a day is asked again.
+        for e in fs::read_dir(self.p("approvals/answered")).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned(); let Some(id) = n.strip_suffix(".json").filter(|n| n.starts_with("undo-")) else { continue }; let (Some(a), Ok(v)) = (load(&e.path()), self.read(&id[5..])) else { continue };
+            if text(&a, "answer").is_empty() || a["answer"] == "no" || self.waiting(id).exists() || v["undone"] == json!(true) || v["fixing"] == json!(true) || text(&v, "commit").is_empty() || (a["answer"] == "change" && v["live"] == json!(true)) { continue; }
+            if crate::board::parsed(text(&a, "answeredAt")).is_some_and(|t| millis() as i64 - t < 86_400_000) { self.answered(id); } else if v["step"] == "Taking it back out" { self.offer(&v, &a["bad"], "Tokenling closed while it was taking this back out. "); }
+        }
     }
     pub fn create(&self, project: &str, folder: &str, ask: &str, from: Value, start: &str) -> Res<Value> {
-        let ask = cut(ask.trim(), WORDS); if ask.is_empty() { return Err("Say what to do".into()); } if !is_dir(folder) { return Err("That folder isn’t there".into()); } if !Path::new(folder).join(".git").exists() { return Err("That folder isn’t a git project".into()); }
+        let ask = cut(ask.trim(), WORDS); if ask.is_empty() { return Err("Say what to do".into()); } if !is_dir(folder) { return Err("That folder isn’t there".into()); } if !Path::new(folder).join(".git").exists() { return Err("That folder isn’t a git project".into()); } if !crate::projects::has_first(folder) { return Err("This project has no first version yet. Open it in the sidebar and press Get it ready".into()); }
         let _one = self.0.picking.lock().unwrap(); let mut at = millis(); let mut id; loop { id = format!("{}-{}", slug(&ask, 32, "task"), b36(at)); if !self.dir(&id).exists() { break; } at += 1; }
         let title = short(ask.lines().next().unwrap_or("").trim_end().trim_end_matches(':').trim_end(), 80); let mut v = json!({ "id": id, "title": title, "ask": ask, "project": project, "folder": folder, "stage": "heard", "agent": "", "model": chosen(&self.0.root).name, "runner": true, "step": "Waiting for a free agent", "updated": "" });
         if !from.is_null() { v["from"] = from; } if !start.is_empty() { v["start"] = json!(start); } fs::create_dir_all(self.dir(&id)).map_err(es)?; let t: Task = Arc::new(Mutex::new(v)); self.save(&t, json!({})); drop(_one); self.next(); let v = t.lock().unwrap().clone(); Ok(v)
@@ -80,12 +86,12 @@ impl Runner {
         let job = Arc::new(Job::default()); let id = text(&t.lock().unwrap(), "id").to_string(); self.0.live.lock().unwrap().insert(id.clone(), (job.clone(), t.clone())); let s = self.clone();
         thread::spawn(move || {
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job))).unwrap_or_else(|_| Err("something went wrong inside Tokenling".into()));
-            if let Err(e) = r { if !job.cut.load(SeqCst) { s.save(&t, json!({ "stage": "stopped", "step": if job.stopped() { "You stopped it".into() } else { format!("Stopped: {}", cut(&e.msg, 200)) } })); } }
+            if let Err(e) = r { if !job.cut.load(SeqCst) { let yours = job.stopped(); s.save(&t, json!({ "stage": "stopped", "step": if yours { "You stopped it".into() } else { format!("Stopped: {}", cut(&e.msg, 200)) }, "cut": if yours { Value::Null } else { json!(true) } })); } } // no internet or a used up limit passes, so it can carry on
             { let mut l = s.0.live.lock().unwrap(); if l.get(&id).is_some_and(|x| Arc::ptr_eq(&x.0, &job)) { l.remove(&id); } } (s.0.changed)(); s.next(); s.ended(&t);
         });
     }
     /// When a job is done, what comes after it can be prepared.
-    fn ended(&self, t: &Task) { let v = t.lock().unwrap().clone(); if v["stage"] == "done" && !v["check"].is_object() { if let Some(f) = self.0.over.get() { f(v); } } }
+    fn ended(&self, t: &Task) { let v = t.lock().unwrap().clone(); if v["stage"] == "done" && !v["check"].is_object() { let first = text(&v["from"], "fixes"); if v["live"] == json!(true) { if let Ok(o) = self.read(first) { if o["live"] == json!(false) && o["undone"] != json!(true) { self.save(&Arc::new(Mutex::new(o)), json!({ "live": true, "step": format!("Fixed by: {}", text(&v, "title")) })); } } } if let Some(f) = self.0.over.get() { f(v); } } }
     /// Something said while it is being built. QA checks against it, and what the builder missed is fixed after that.
     pub fn add(&self, id: &str, words: &str) -> bool {
         let j = self.0.live.lock().unwrap().get(id).map(|x| x.1.clone()); let live = j.is_some(); let Some(t) = j.or_else(|| self.read(id).ok().map(|v| Arc::new(Mutex::new(v)))) else { return false }; let ok: &[&str] = if live { &["heard", "planned", "working"] } else { &["heard"] };
@@ -97,7 +103,7 @@ impl Runner {
     }
     /// Closing isn't your Stop. A running job keeps its stage on disk, so recover() marks it at the next start.
     pub fn stop_all(&self) { self.0.closing.store(true, SeqCst); for (j, t) in self.0.live.lock().unwrap().values() { if j.stopped() { self.save(t, json!({ "stage": "stopped", "step": "You stopped it" })); } j.cut.store(true, SeqCst); j.kill(); } }
-    /// Your press on Carry on. Only for work that closing cut off, and it waits its turn like any other job.
+    /// Your press on Carry on, for work that closing or an error cut off. It waits its turn like any other job.
     pub fn carry_on(&self, id: &str) -> bool { let Ok(v) = self.read(id) else { return false }; if v["runner"] != json!(true) || v["stage"] != "stopped" || v["cut"] != json!(true) { return false; } self.save(&Arc::new(Mutex::new(v)), json!({ "cut": false, "approved": null, "stage": "heard", "agent": "", "step": "Waiting for a free agent", "resume": RESUME })); self.next(); true }
     /// Your press on Ask me again. The card you said no to waits for you again, with the same work. Nothing is approved or sent.
     pub fn reopen(&self, id: &str) -> Res<()> {
@@ -120,6 +126,8 @@ impl Runner {
         let get = || t.lock().unwrap().clone(); let v = get(); let (id, folder, start, wd) = (text(&v, "id").to_string(), text(&v, "folder").to_string(), text(&v, "start").to_string(), self.copy(&v));
         if v["making"] == json!(true) { // cut off while the copy was being made: no agent has worked in it yet, so it is made again
             let _ = fs::remove_dir_all(&wd); let _ = git(&folder, &["worktree", "remove", "-f", "-f", &wd]); let _ = git(&folder, &["branch", "-D", text(&v, "branch")]); let _ = git(&folder, &["worktree", "prune"]); self.save(t, json!({ "making": null })); }
+        // Stopped between the commit and the push: the work goes back to being changes, so it is checked and asked about as a whole.
+        if is_dir(&wd) { if !text(&get(), "moving").is_empty() { self.put_back(t, &wd)?; } if !text(&get(), "sent").is_empty() { self.undo(t)?; } }
         if !is_dir(&wd) {
             self.save(t, json!({ "stage": "planned", "agent": "Planner", "step": "Making a safe copy of the project" })); fs::create_dir_all(self.p("work")).map_err(es)?; let branch = format!("tokenling/{id}");
             let base = if start.is_empty() { git_raw(&folder, &["rev-parse", "HEAD"], 15, &[])? } else { if !is_dir(&start) { return Err("That earlier copy isn’t there any more".into()); } git_raw(&start, &["merge-base", &main_of(&folder), "HEAD"], 15, &[])? };
@@ -189,8 +197,18 @@ impl Runner {
     fn relabel(&self, t: &Task) { let (s, t) = (self.clone(), t.clone()); thread::spawn(move || { let id = text(&t.lock().unwrap(), "id").to_string(); let f = s.waiting(&id); if load(&f).is_none_or(|a| a["live"] == json!(true)) { return; } let g = s.goes(&t); let one = hold(); let Some(mut a) = load(&f) else { return }; a["title"] = json!(format!("Put live: {}", text(&t.lock().unwrap(), "title"))); a["live"] = json!(true); a["detail"] = json!(format!("{g} {}", text(&a, "detail"))); a["more"] = json!(format!("{g}\n\n{}", text(&a, "more"))); if a["first"].is_object() { let b = a["first"].clone(); a["first"] = json!({ "detail": format!("{g} {}", text(&b, "detail")), "more": format!("{g}\n\n{}", text(&b, "more")) }); } if f.exists() { let _ = write_json(&f, &a); } drop(one); (s.0.changed)(); }); }
 
     // ---- work that reached the main version another way while its card waits
+    /// Approved work that couldn't go into your own folder, because that had unsaved work or was on another branch. Once it can, it does.
+    fn held(&self) {
+        for id in self.ids() {
+            let Ok(v) = self.read(&id) else { continue }; let (held, f) = (text(&v, "held").to_string(), text(&v, "folder")); if held.is_empty() || v["stage"] != "done" || self.is_live(&id) || self.0.closing.load(SeqCst) { continue; } let main = git(f, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default(); let l = self.line(f); let Ok(one) = l.try_lock() else { continue };
+            if !main.is_empty() && git(f, &["merge-base", "--is-ancestor", &held, "HEAD"]).is_ok() { let t = Arc::new(Mutex::new(v.clone())); self.save(&t, json!({ "live": true, "held": null, "commit": held, "step": "In the main version on your computer." })); self.ended(&t); continue; }
+            if main.is_empty() || main == text(&v, "branch") || !is_dir(self.copy(&v)) || !git(f, &["status", "--porcelain", "-uno"]).is_ok_and(|x| x.is_empty()) || !load(&self.replied(&id)).is_some_and(|a| a["answer"] == "approve") { continue; }
+            self.save(&Arc::new(Mutex::new(v)), json!({ "stage": "waiting", "live": null, "held": null, "sent": held, "step": "Your own folder is ready for it now" })); drop(one); self.answered(&id);
+        }
+    }
     /// Closes the cards whose work is already in. Any doubt leaves a card exactly as it is, and says nothing.
     pub fn already(&self) {
+        self.held();
         let mut mains: HashMap<String, String> = HashMap::new(); let ids: Vec<_> = fs::read_dir(self.p("approvals/waiting")).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(String::from)).collect();
         for id in ids {
             if self.0.closing.load(SeqCst) { return; } let Some(was) = self.unanswered(&id) else { continue }; let folder = text(&was.0, "folder").to_string(); let main = mains.entry(folder).or_insert_with_key(|f| self.main_now(f).unwrap_or_default()).clone(); if main.is_empty() { continue; }
@@ -254,7 +272,7 @@ impl Runner {
             "no" => self.save(&t, json!({ "stage": "stopped", "refused": true, "step": "You said no. The work is kept on your computer, nothing was pushed." })),
             "" => {}
             "change" => { let n = text(&a, "note").to_string(); notes.push(n.clone()); self.save(&t, json!({ "notes": notes, "joined": null, "approved": null, "stage": "working", "step": format!("Your change: {}", cut(&n, 80)) })); if !sent { self.go(t, n); return None; } return Some(Box::new(move || match s.undo(&t) { Err(e) => s.save(&t, json!({ "stage": "stopped", "step": format!("Stopped: {}", cut(&e.msg, 200)) })), Ok(()) => s.go(t, n) })); }
-            _ => return Some(Box::new(move || { let l = s.line(&folder); let _one = l.lock().unwrap(); if let Err(e) = s.send(&t, &a) { if e.full.is_none() || s.ask_again(&t, &a, "git could not finish", &e).is_err() { s.save(&t, json!({ "stage": "stopped", "step": format!("Not sent: {}", cut(&e.msg, 220)) })); } } })),
+            _ => return Some(Box::new(move || { let l = s.line(&folder); let _one = l.lock().unwrap(); if let Err(e) = s.send(&t, &a) { if e.full.is_none() || s.ask_again(&t, &a, "git could not finish", &e).is_err() { s.save(&t, json!({ "stage": "stopped", "step": format!("Not sent: {}", cut(&e.msg, 220)), "cut": true })); } } })),
         }
         None
     }
@@ -273,7 +291,7 @@ impl Runner {
             let was = text(a, "print"); if !was.is_empty() { match print_of(&wd) { Ok(x) if x == was => {} Ok(_) if v["step"] == "Committing" => return self.uncommitted(t, a, &wd, "Tokenling was closed before the commit was finished", &git(&wd, &["status", "--short"]).unwrap_or_default().into()), Ok(_) => return Err("The files changed after you were asked, so nothing was sent".into()), Err(e) => return self.ask_again(t, a, "the files could not be compared", &Bad::from(e)) } } // a card from before this has none
             self.save(t, json!({ "step": "Committing", "from0": git_raw(&wd, &["rev-parse", "HEAD"], 15, &[])? })); if let Err(e) = self.commit(t, &wd) { return self.uncommitted(t, a, &wd, "the commit failed", &e); }
         }
-        let url = git(&folder, &["remote", "get-url", "origin"]).unwrap_or_default(); if url.is_empty() { return self.here(t, &wd); } self.save(t, json!({ "step": "Pushing" })); let sent = text(&get(), "sent").to_string(); let mut i = 0;
+        let url = git(&folder, &["remote", "get-url", "origin"]).unwrap_or_default(); if url.is_empty() { return self.here(t, a, &wd); } self.save(t, json!({ "step": "Pushing" })); let sent = text(&get(), "sent").to_string(); let mut i = 0;
         loop {
             let (main, tip) = match self.newest(&wd) { Ok(x) => x, Err(e) => return self.ask_again(t, a, "the push failed", &e) }; self.moment("newest", t); if !tip.is_empty() && git(&wd, &["merge-base", "--is-ancestor", &sent, &tip]).is_ok() { return self.landed(t, &wd, &main, &url); } // it had arrived before the app closed
             if !tip.is_empty() && git_raw(&wd, &["rev-parse", &format!("{sent}~1")], 15, &[])? != tip { return self.join(t, a, &wd, &tip); } // main moved on, or this copy started from something that isn't online
@@ -320,10 +338,12 @@ impl Runner {
         let mut o = json!({ "stage": "done", "live": true, "joined": null, "approved": null, "commit": sent, "before": git(wd, &["rev-parse", &format!("{sent}~1")]).unwrap_or_default(), "sent": null, "own": own, "step": format!("{}.{own}", if site.is_empty() { "In the main version online".into() } else { format!("Live on {}", bare(site)) }), "link": if r.is_empty() { String::new() } else { format!("https://github.com/{r}/commit/{sent}") } });
         if !r.is_empty() { o["check"] = json!({ "repo": r, "main": main, "since": millis() }); } self.save(t, o); self.tidy(t, wd); if r.is_empty() { self.ended(t); } else { self.watch(t.clone()); } Ok(())
     }
-    /// No online copy: the main version is the one in your own folder.
-    fn here(&self, t: &Task, wd: &str) -> R {
-        let v = t.lock().unwrap().clone(); let (f, sent) = (text(&v, "folder"), text(&v, "sent")); let main = git(f, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default(); let own = if main.is_empty() { " " } else { self.follow(f, &main, sent) }; if !own.is_empty() { self.save(t, json!({ "stage": "done", "sent": null, "step": format!("Committed on {}.{own}", text(&v, "branch")) })); return Ok(()); }
-        self.save(t, json!({ "stage": "done", "live": true, "commit": sent, "sent": null, "step": "In the main version on your computer." })); self.tidy(t, wd); self.ended(t); Ok(())
+    /// No online copy: the main version is the one in your own folder. Until the work is in there, it doesn't count as live.
+    fn here(&self, t: &Task, a: &Value, wd: &str) -> R {
+        let v = t.lock().unwrap().clone(); let (f, sent) = (text(&v, "folder"), text(&v, "sent")); let main = git(f, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
+        if !main.is_empty() && git(f, &["status", "--porcelain", "-uno"]).is_ok_and(|x| x.is_empty()) { let tip = git_raw(f, &["rev-parse", "HEAD"], 15, &[])?; if git(f, &["merge-base", "--is-ancestor", sent, &tip]).is_err() && git_raw(wd, &["rev-parse", &format!("{sent}~1")], 15, &[])? != tip { return self.join(t, a, wd, &tip); } } // other work went in first
+        let own = if main.is_empty() { " " } else { self.follow(f, &main, sent) }; if !own.is_empty() { self.save(t, json!({ "stage": "done", "live": false, "held": sent, "sent": null, "step": format!("Committed on {}.{own}", text(&v, "branch")) })); return Ok(()); }
+        self.save(t, json!({ "stage": "done", "live": true, "held": null, "joined": null, "approved": null, "commit": sent, "before": git(f, &["rev-parse", &format!("{sent}~1")]).unwrap_or_default(), "sent": null, "step": "In the main version on your computer." })); self.tidy(t, wd); self.ended(t); Ok(())
     }
     /// The project itself only takes changes through a pull request. That rule stays: the work goes up on its own branch.
     fn aside(&self, t: &Task, a: &Value, wd: &str, url: &str) -> R {
@@ -335,25 +355,34 @@ impl Runner {
     fn watch(&self, t: Task) {
         let s = self.clone(); thread::spawn(move || {
             let v = t.lock().unwrap().clone(); let (repo, since, own, site) = (text(&v["check"], "repo"), v["check"]["since"].as_u64().unwrap_or(0), text(&v, "own"), text(&v, "site")); let base = if site.is_empty() { "In the main version online".to_string() } else { format!("Live on {}", bare(site)) }; let is = |x: &Value, k: &str| text(x, "state") == k; let every = s.0.every.as_millis() as u64;
-            let over = |mut o: Value| { o["check"] = Value::Null; s.save(&t, o); s.ended(&t); }; let on = &s.0.online;
+            let (mut reached, mut tries) = (None::<u64>, 0u32); let over = |mut o: Value| { o["check"] = Value::Null; s.save(&t, o); s.ended(&t); }; let on = &s.0.online;
             loop {
-                if s.0.closing.load(SeqCst) { return; } let old = millis().saturating_sub(since); let l = on.checks(repo, text(&v, "commit")).unwrap_or_default(); let bad: Vec<_> = l.iter().filter(|x| is(x, "bad")).cloned().collect();
-                if !bad.is_empty() { let before = if text(&v, "before").is_empty() { vec![] } else { on.checks(repo, text(&v, "before")).unwrap_or_default() }; let fresh: Vec<_> = bad.into_iter().filter(|x| !before.iter().any(|y| y["name"] == x["name"] && is(y, "bad"))).collect(); if fresh.is_empty() { return over(json!({ "step": format!("{base}. An online check fails, and it did before this too.{own}") })); } s.offer(&v, &json!(fresh), ""); return over(json!({ "live": false, "step": format!("The online build failed: {}", cut(&fresh.iter().map(|x| text(x, "name")).collect::<Vec<_>>().join(", "), 120)) })); }
+                if s.0.closing.load(SeqCst) { return; } let l = match on.checks(repo, text(&v, "commit")) { Ok(l) => l, Err(e) => { // GitHub can't be reached: that says nothing about the build, so it is asked again, and less often after a while
+                    tries += 1; let net = re!(r"(?i)connect|lookup|timeout|timed out|too long|network|no such host|reset by|TLS|EOF|50[0-9]|rate limit|stopped").is_match(&e); if !net && tries > 100 { return over(json!({ "step": format!("{base}. The online build couldn’t be checked.{own}") })); }
+                    if tries == 12 { s.save(&t, json!({ "step": format!("{base}. GitHub can’t be reached, so the online build isn’t checked yet.{own}") })); } let until = millis() + every * if tries > 40 { 20 } else { 1 }; while millis() < until { if s.0.closing.load(SeqCst) { return; } thread::sleep(s.0.every.min(Duration::from_secs(1))); } continue; } };
+                tries = 0; let old = millis().saturating_sub(since.max(*reached.get_or_insert_with(millis))); let bad: Vec<_> = l.iter().filter(|x| is(x, "bad")).cloned().collect();
+                if !bad.is_empty() { let before = if text(&v, "before").is_empty() { vec![] } else { match on.checks(repo, text(&v, "before")) { Ok(l) => l, Err(_) if old < 100 * every => { thread::sleep(s.0.every); continue; } Err(_) => vec![] } }; let fresh: Vec<_> = bad.into_iter().filter(|x| !before.iter().any(|y| y["name"] == x["name"] && is(y, "bad"))).collect(); if fresh.is_empty() { return over(json!({ "step": format!("{base}. An online check fails, and it did before this too.{own}") })); } s.offer(&v, &json!(fresh), ""); return over(json!({ "live": false, "step": format!("The online build failed: {}", cut(&fresh.iter().map(|x| text(x, "name")).collect::<Vec<_>>().join(", "), 120)) })); }
                 if !l.is_empty() && l.iter().all(|x| is(x, "good")) { return over(json!({ "step": format!("{base}. The online build passed.{own}") })); } if l.is_empty() && old > 12 * every { return over(json!({})); } if old > 100 * every { return over(json!({ "step": format!("{base}. The online build is still running.{own}") })); } thread::sleep(s.0.every);
             }
         });
     }
-    fn offer(&self, t: &Value, bad: &Value, why: &str) {
+    fn offer(&self, t: &Value, bad: &Value, why: &str) { let none = bad.as_array().is_none_or(|l| l.is_empty());
         let id = format!("undo-{}", text(t, "id")); let _ = fs::remove_file(self.replied(&id)); let l = bad.as_array().into_iter().flatten().map(|x| { let k = text(x, "link"); format!("- {}{}", text(x, "name"), if k.is_empty() { String::new() } else { format!(": {k}") }) }).collect::<Vec<_>>().join("\n");
-        let _ = write_json(&self.waiting(&id), &json!({ "id": id, "title": format!("The online build failed: {}", text(t, "title")), "kind": "Live", "project": t["project"], "yes": "Undo", "bad": bad, "detail": format!("{why}Undo takes this work back out of the main version. Change it starts an agent on what you say. No leaves it as it is."), "more": format!("What failed:\n{l}\n\nUndo adds a commit that takes this work back out and pushes it. Nothing else is touched and nothing is lost."), "urgent": true, "updated": now() })); (self.0.changed)();
+        let _ = write_json(&self.waiting(&id), &json!({ "id": id, "title": format!("{}: {}", if none { "Not undone" } else { "The online build failed" }, text(t, "title")), "kind": "Live", "project": t["project"], "yes": "Undo", "bad": bad, "detail": format!("{why}Undo takes this work back out of the main version. Change it starts an agent on what you say. No leaves it as it is."), "more": format!("{}Undo adds a commit that takes this work back out and pushes it. Nothing else is touched and nothing is lost.", if none { format!("{why}\n\n") } else { format!("What failed:\n{l}\n\n") }), "urgent": true, "updated": now() })); (self.0.changed)();
+    }
+    /// Your press on Undo for finished work that went well. It goes the same way as the Undo after a failed build.
+    pub fn undo_done(&self, id: &str) -> Res<()> {
+        let v = self.read(id)?; if v["runner"] != json!(true) || v["stage"] != "done" || v["live"] != json!(true) || text(&v, "commit").is_empty() || v["undone"] == json!(true) { return Err("There is nothing to take back out".into()); } if v["check"].is_object() { return Err("The online build is still being checked. Try again in a moment".into()); }
+        let u = format!("undo-{id}"); if self.waiting(&u).exists() { return Err("It is on Your yes already".into()); } write_json(&self.replied(&u), &json!({ "id": u, "title": format!("Undo: {}", text(&v, "title")), "kind": "Live", "project": v["project"], "yes": "Undo", "bad": [], "answer": "approve", "answeredAt": now() }))?; self.answered(&u); Ok(())
     }
     /// Undo adds a commit that reverses this one. The history stays, and other people's work with it.
     fn take_back(&self, id: &str) {
         let (Some(a), Ok(v)) = (load(&self.replied(id)), self.read(&id[5..])) else { return }; let (folder, commit) = (text(&v, "folder").to_string(), text(&v, "commit").to_string()); if commit.is_empty() || v["undone"] == json!(true) || a["answer"] == "no" { return; } let t: Task = Arc::new(Mutex::new(v.clone()));
-        if a["answer"] == "change" { if v["fixing"] == json!(true) { return; } self.save(&t, json!({ "fixing": true })); let names = a["bad"].as_array().into_iter().flatten().map(|x| text(x, "name")).collect::<Vec<_>>().join(", "); let _ = self.create(text(&v, "project"), &folder, &format!("{}\n\nThis went live with \"{}\" (commit {}) and the online build failed: {names}. Find out why and fix it.", text(&a, "note"), text(&v, "title"), cut(&commit, 10)), v["from"].clone(), ""); return; }
+        if a["answer"] == "change" { if v["fixing"] == json!(true) { return; } let mut from = if v["from"].is_object() { v["from"].clone() } else { json!({}) }; from["fixes"] = v["id"].clone(); let names = a["bad"].as_array().into_iter().flatten().map(|x| text(x, "name")).collect::<Vec<_>>().join(", "); match self.create(text(&v, "project"), &folder, &format!("{}\n\nThis went live with \"{}\" (commit {}) and the online build failed: {names}. Find out why and fix it.", text(&a, "note"), text(&v, "title"), cut(&commit, 10)), from, "") { Ok(_) => self.save(&t, json!({ "fixing": true })), Err(e) => self.offer(&v, &a["bad"], &format!("No agent could start on it: {}. ", cut(&e, 160))) } return; }
         let l = self.line(&folder); let _one = l.lock().unwrap(); let wd = self.p("work").join(id).to_string_lossy().into_owned(); let clean = || { let _ = fs::remove_dir_all(&wd); let _ = git(&folder, &["worktree", "prune"]); }; self.save(&t, json!({ "step": "Taking it back out" })); clean();
-        let go = || -> R<String> { let (main, tip) = self.newest(&folder)?; if git_raw(&folder, &["log", "--format=%H", "-F", "--grep", &format!("This reverts commit {commit}"), &tip], 15, &[])?.is_empty() { fs::create_dir_all(self.p("work")).map_err(es)?; git_raw(&folder, &["worktree", "add", "--detach", &wd, &tip], 120, &[])?; git_raw(&wd, &["revert", "--no-edit", &commit], 60, &[])?; git_raw(&wd, &["push", "origin", &format!("HEAD:refs/heads/{main}")], 300, &[])?; self.newest(&folder)?; } Ok(main) };
-        let r = go(); clean(); match r { Ok(main) => { let o = self.follow(&folder, &main, &format!("refs/remotes/origin/{main}")); self.save(&t, json!({ "live": false, "undone": true, "step": format!("Taken back out of the main version.{o}") })) } Err(e) => { self.save(&t, json!({ "step": format!("Not taken back: {}", cut(&e.msg, 160)) })); self.offer(&v, &a["bad"], &format!("That didn’t work: {}. ", if re!(r"(?i)conflict|could not revert").is_match(e.all()) { "newer work is built on it".into() } else { cut(&e.msg, 160) })) } }
+        let local = git(&folder, &["remote", "get-url", "origin"]).unwrap_or_default().is_empty();
+        let go = || -> R<String> { let (main, tip) = if local { (git(&folder, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| Bad::from("Your own folder isn’t on a branch"))?, git_raw(&folder, &["rev-parse", "HEAD"], 15, &[])?) } else { self.newest(&folder)? }; if git_raw(&folder, &["log", "--format=%H", "-F", "--grep", &format!("This reverts commit {commit}"), &tip], 15, &[])?.is_empty() { fs::create_dir_all(self.p("work")).map_err(es)?; git_raw(&folder, &["worktree", "add", "--detach", &wd, &tip], 120, &[])?; git_raw(&wd, &["revert", "--no-edit", &commit], 60, &[])?; if local { let rev = git_raw(&wd, &["rev-parse", "HEAD"], 15, &[])?; let o = self.follow(&folder, &main, &rev); return if o.is_empty() { Ok(main) } else { Err(o.trim().trim_end_matches('.').to_string().into()) }; } git_raw(&wd, &["push", "origin", &format!("HEAD:refs/heads/{main}")], 300, &[])?; self.newest(&folder)?; } Ok(main) };
+        let r = go(); clean(); match r { Ok(main) => { let o = if local { "" } else { self.follow(&folder, &main, &format!("refs/remotes/origin/{main}")) }; self.save(&t, json!({ "live": false, "undone": true, "step": format!("Taken back out of the main version.{o}") })) } Err(e) => { self.save(&t, json!({ "step": format!("Not taken back: {}", cut(&e.msg, 160)) })); self.offer(&v, &a["bad"], &format!("That didn’t work: {}. ", if re!(r"(?i)conflict|could not revert").is_match(e.all()) { "newer work is built on it".into() } else { cut(&e.msg, 160) })) } }
     }
 }
 /// The command a call or another part of Tokenling starts Claude Code with.

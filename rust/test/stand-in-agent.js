@@ -9,6 +9,6 @@ process.stdin.on('end', () => {
   fs.renameSync(ask + '.tmp', ask);
   const t = setInterval(() => {
     let r; try { r = JSON.parse(fs.readFileSync(reply, 'utf8')); } catch { return; }
-    clearInterval(t); console.log(JSON.stringify({ type: 'result', is_error: false, result: r.text, session_id: 's' }));
+    clearInterval(t); console.log(JSON.stringify({ type: 'result', is_error: !!r.error, result: r.error || r.text, session_id: 's' }));
   }, 4);
 });

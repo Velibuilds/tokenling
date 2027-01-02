@@ -27,7 +27,7 @@ pub struct In {
 #[derive(Clone)]
 pub struct Core(pub Arc<In>);
 type Back = Weak<In>;
-fn has_git(d: &str) -> bool { Path::new(d).join(".git").exists() }
+fn has_git(d: &str) -> bool { P::has_first(d) }
 fn answer(r: Res<Value>) -> Value { match r { Ok(mut v) => { v["ok"] = json!(true); v } Err(e) => json!({ "ok": false, "error": cut(&e, 200) }) } }
 
 impl Core {
@@ -109,7 +109,7 @@ impl Core {
     pub fn talk(&self, id: &str) -> Res<Value> { let f = self.chat_file(id).ok_or("This chat isn’t on the list any more. You’ll find it under History")?; let mut t = talk::talk(&f, id)?; t["git"] = talk::changed(text(&t, "cwd")); t["open"] = json!(carry::elsewhere(id)); Ok(t) }
     pub fn detail(&self, id: &str) -> String { list(&store::read_all(&self.root()), "approvals").iter().find(|x| x["id"] == id).map(|a| [text(a, "more"), text(a, "detail")].into_iter().find(|x| !x.is_empty()).unwrap_or("").to_string()).unwrap_or_default() }
     /// A project and the folder in it that agents work from.
-    pub fn folder(&self, project: &str, dir: &str) -> Res<(Value, String)> { let p = self.list().into_iter().find(|x| x["id"] == project).ok_or("No such project")?; let l = P::folders(&p); let d = if dir.is_empty() { l.iter().find(|d| has_git(d)).or_else(|| l.iter().find(|d| is_dir(d))) } else { l.iter().find(|d| *d == dir) }; let d = d.filter(|d| is_dir(d)).cloned().ok_or("That folder isn’t there")?; Ok((p, d)) }
+    pub fn folder(&self, project: &str, dir: &str) -> Res<(Value, String)> { let all = self.list(); let p = all.iter().find(|x| x["id"] == project).or_else(|| all.iter().find(|x| x["name"] == project)).cloned().ok_or("No such project")?; let l = P::folders(&p); let d = if dir.is_empty() { l.iter().find(|d| has_git(d)).or_else(|| l.iter().find(|d| is_dir(d))) } else { l.iter().find(|d| *d == dir) }; let d = d.filter(|d| is_dir(d)).cloned().ok_or("That folder isn’t there")?; Ok((p, d)) }
     fn named(&self, name: &str) -> Option<Value> { self.list().into_iter().find(|p| p["name"] == name) }
     fn main_folder(&self, name: &str) -> Option<String> { P::folders(&self.named(name)?).into_iter().find(|d| has_git(d)) }
     fn left(&self, name: &str) -> Res<Vec<Value>> { if self.demo() { return Ok(vec![]); } let Some(d) = self.main_folder(name) else { return Ok(vec![]) }; let s = store::read_all(&self.0.real); let t = list(&s, "tasks"); let busy: HashSet<String> = t.iter().map(|t| P::norm(text(t, "dir"))).filter(|d| !d.is_empty()).collect(); let taken: HashSet<String> = t.iter().filter(|t| yes(&t["start"]) && !["done", "stopped"].contains(&text(t, "stage"))).map(|t| P::norm(text(t, "start"))).collect(); let real = self.0.real.to_string_lossy().into_owned(); Ok(P::left(&d, |x| P::inside(x, &real) || busy.contains(&P::norm(x)))?.into_iter().map(|mut x| { x["taken"] = json!(taken.contains(&P::norm(text(&x, "dir")))); x }).collect()) }
@@ -127,6 +127,7 @@ impl Core {
     /// More words about a job that is already under way: a change while it waits for your yes, a message while it is being built.
     pub fn amend(&self, id: &str, words: &str) -> Res<bool> { if id.starts_with("paper-") { return self.0.papers.change(id, words); } if id.starts_with("out-") { return self.0.outbox.change(id, words); } let t = self.0.runner.read(id)?; if t["stage"] == "waiting" { store::answer(&self.0.real, id, "change", words)?; self.0.runner.answered(id); return Ok(true); } Ok(self.0.runner.add(id, words)) }
     pub fn stop_task(&self, id: &str) -> Value { json!({ "ok": self.0.runner.stop(id) }) }
+    pub fn undo(&self, id: &str) -> Value { answer((|| { if self.demo() { return Err("Leave the demo first".into()); } self.0.runner.undo_done(id)?; Ok(json!({})) })()) }
     pub fn carry_on(&self, id: &str) -> Value { json!({ "ok": self.0.runner.carry_on(id) }) }
     pub fn reopen(&self, id: &str) -> Value { answer(todo::reopen(self, id).map(|_| json!({}))) }
 }

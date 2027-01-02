@@ -10,7 +10,7 @@ fn out(c: &str, a: &[&str]) -> Option<String> { let r = quiet(Command::new(c).ar
 
 /// Opens a link, a file, a folder, or shows a file in its folder, with whatever you use for that.
 pub fn open(o: &Value) -> Res<()> {
-    let t = |k: &str| o[k].as_str().filter(|s| !s.is_empty()); if let Some(l) = t("link") { let k = l.to_lowercase(); if !["https://", "http://", "mailto:", "wispr-flow://"].iter().any(|p| k.starts_with(p)) || l.chars().any(|c| c.is_control() || c == '"') { return Err("That link can’t be opened".into()); } return start(l, false); }
+    let t = |k: &str| o[k].as_str().filter(|s| !s.is_empty()); if let Some(l) = t("link") { let k = l.to_lowercase(); if !["https://", "http://", "mailto:", "wispr-flow://", "whatsapp://send?"].iter().any(|p| k.starts_with(p)) || l.chars().any(|c| c.is_control() || c == '"') { return Err("That link can’t be opened".into()); } return start(l, false); }
     if let Some(d) = t("folder") { if !is_dir(d) { return Err("That folder isn’t there".into()); } return start(d, false); } let (f, show) = match (t("file"), t("reveal")) { (Some(f), _) => (f, false), (_, Some(f)) => (f, true), _ => return Err("There is nothing to open".into()) }; if !Path::new(f).exists() { return Err("That file isn’t there".into()); } start(f, show)
 }
 #[cfg(windows)]
