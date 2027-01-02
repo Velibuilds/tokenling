@@ -64,7 +64,7 @@ const keepOpen = () => { cfg.open = [...asked4]; save(); }; // the widgets that 
 let look = 'pixel', picker = null;
 const dress = () => ({ look, ...(looks.frost(look) ? { frost: '1' } : {}) }), theme = () => { nativeTheme.themeSource = { glass: 'dark', liquid: 'light', paper: 'light' }[look] || 'system'; };
 function setLook(l) {
-  if (!Object.hasOwn(looks.LOOKS, l)) return; set({ look: l }); const now = looks.chosen(REAL); if (now === look) return; look = now; theme(); told = ''; if (phone) phone.send('look', look);
+  if (!Object.hasOwn(looks.LOOKS, l)) return; set({ look: l }); const now = looks.chosen(REAL); if (now === look) return; look = now; theme(); told = ''; if (phone) phone.send('look', look); if (studio) studio.webContents.send('look', look);
   const open = KEYS.filter(alive), board2 = !!wall; for (const c of open) { wins[c].destroy(); delete wins[c]; make(c); } if (board2) { const w = wall; w.once('closed', openWall); w.close(); } if (picker) picker.moveTop();
 }
 function pickLook() {

@@ -55,5 +55,5 @@ const cases = {
   },
 };
 (async () => {
-  const l = Object.entries(cases); let bad = 0; await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { for (let c; (c = l.shift()); ) try { await c[1](); say(c[0]); } catch (e) { bad++; console.error('FAIL', c[0], '\n', e); } })); await wait(100); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0);
+  const half = process.env.HALF, l = Object.entries(cases).filter((_, i) => !half || i % 2 === half % 2); let bad = 0; await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { for (let c; (c = l.shift()); ) try { await c[1](); say(c[0]); } catch (e) { bad++; console.error('FAIL', c[0], '\n', e); } })); await wait(100); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); process.exit(bad ? 1 : 0);
 })();

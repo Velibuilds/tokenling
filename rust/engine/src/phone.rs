@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::{io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, path::Path, process::Command, sync::{atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst}, mpsc, Arc, Mutex}, thread, time::Duration};
 
 macro_rules! re { ($n:ident, $r:expr) => { static $n: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| Regex::new($r).unwrap()); } }
-const FILES: [(&str, &str); 26] = [("/index.html", "index.html"), ("/place.js", "place.js"), ("/app.js", "app.js"), ("/home.js", "home.js"), ("/more.js", "more.js"), ("/chan.js", "chan.js"), ("/sprites.js", "sprites.js"), ("/style.css", "style.css"), ("/looks.css", "looks.css"), ("/look.js", "look.js"), ("/web/web.js", "web/web.js"), ("/window.js", "window.js"), ("/window.css", "window.css"), ("/md.js", "md.js"), ("/web/live.js", "web/live.js"), ("/web/live.css", "web/live.css"), ("/web/app.js", "web/app.js"), ("/web/qrcode.js", "web/qrcode.js"), ("/web/phone.css", "web/phone.css"), ("/web/phone.js", "web/phone.js"), ("/web/pair.js", "web/pair.js"), ("/web/manifest.webmanifest", "web/manifest.webmanifest"), ("/web/icon.png", "web/icon.png"), ("/fonts/pixel.ttf", "fonts/pixel.ttf"), ("/fonts/mono.ttf", "fonts/mono.ttf"), ("/fonts/monob.ttf", "fonts/monob.ttf")];
+const FILES: [(&str, &str); 27] = [("/index.html", "index.html"), ("/place.js", "place.js"), ("/app.js", "app.js"), ("/home.js", "home.js"), ("/more.js", "more.js"), ("/chan.js", "chan.js"), ("/sprites.js", "sprites.js"), ("/style.css", "style.css"), ("/looks.css", "looks.css"), ("/tint.css", "tint.css"), ("/look.js", "look.js"), ("/web/web.js", "web/web.js"), ("/window.js", "window.js"), ("/window.css", "window.css"), ("/md.js", "md.js"), ("/web/live.js", "web/live.js"), ("/web/live.css", "web/live.css"), ("/web/app.js", "web/app.js"), ("/web/qrcode.js", "web/qrcode.js"), ("/web/phone.css", "web/phone.css"), ("/web/phone.js", "web/phone.js"), ("/web/pair.js", "web/pair.js"), ("/web/manifest.webmanifest", "web/manifest.webmanifest"), ("/web/icon.png", "web/icon.png"), ("/fonts/pixel.ttf", "fonts/pixel.ttf"), ("/fonts/mono.ttf", "fonts/mono.ttf"), ("/fonts/monob.ttf", "fonts/monob.ttf")];
 /// What a device may load before it is paired.
 const OPEN: [&str; 9] = ["/style.css", "/looks.css", "/web/phone.css", "/web/pair.js", "/web/manifest.webmanifest", "/web/icon.png", "/fonts/pixel.ttf", "/fonts/mono.ttf", "/fonts/monob.ttf"];
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
@@ -52,6 +52,11 @@ fn give(w: &mut TcpStream, code: u16, heads: &[(&str, &str)], body: &[u8]) {
 }
 fn say(w: &mut TcpStream, code: u16, v: &Value, more: &[(&str, &str)]) { let mut h = vec![("content-type", "application/json"), ("cache-control", "no-store")]; h.extend_from_slice(more); give(w, code, &h, v.to_string().as_bytes()); }
 
+/// The key a device was given when it was paired.
+fn key(a: &Ask) -> Option<String> { re!(LB, r"(?:^|;\s*)lb=([a-f0-9]{64})"); Some(LB.captures(a.head("cookie"))?[1].to_string()) }
+/// Lax, so the page also knows you when it is opened from the home screen or another app. Requests from other sites are refused by where they come from.
+fn cookie(a: &Ask, k: &str) -> String { format!("lb={k}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{}", if a.head("x-forwarded-proto") == "https" { "; Secure" } else { "" }) }
+
 impl Phone {
     pub fn new(port: u16, devices: Vec<Value>, a: Around) -> Self { let p = Phone(Arc::new(In { a, port: AtomicUsize::new(port as usize), devices: Mutex::new(devices), code: Mutex::new(Code { code: String::new(), until: 0, tries: 0 }), streams: Default::default(), open: Default::default(), closing: Default::default() })); p.new_code(); p }
     pub fn port(&self) -> u16 { self.0.port.load(SeqCst) as u16 }
@@ -69,7 +74,7 @@ impl Phone {
             let p = me.clone(); let go = move || { struct Done(Arc<In>); impl Drop for Done { fn drop(&mut self) { self.0.open.fetch_sub(1, SeqCst); } } let _d = Done(p.0.clone()); p.handle(c); }; if thread::Builder::new().stack_size(1 << 20).spawn(go).is_err() { me.0.open.fetch_sub(1, SeqCst); } }); true
     }
     fn who(&self, a: &Ask) -> Option<String> {
-        re!(LB, r"(?:^|;\s*)lb=([a-f0-9]{64})"); let h = hash(LB.captures(a.head("cookie"))?.get(1)?.as_str()); let (id, seen) = { let l = self.0.devices.lock().unwrap(); let d = l.iter().find(|d| d["hash"] == h.as_str())?; (d["id"].as_str()?.to_string(), d["seen"].as_u64().unwrap_or(0)) };
+        let h = hash(&key(a)?); let (id, seen) = { let l = self.0.devices.lock().unwrap(); let d = l.iter().find(|d| d["hash"] == h.as_str())?; (d["id"].as_str()?.to_string(), d["seen"].as_u64().unwrap_or(0)) };
         if millis().saturating_sub(seen) > 3_600_000 { self.change(|l| for d in l { if d["id"] == id.as_str() { d["seen"] = json!(millis()); } }); } Some(id)
     }
     fn handle(&self, c: TcpStream) {
@@ -78,9 +83,9 @@ impl Phone {
         re!(PORT, r":\d+$"); let h = a.head("host").to_lowercase(); let h = PORT.replace(&h, ""); if !(h == "localhost" || h == "127.0.0.1" || h.ends_with(".ts.net")) { return no(&mut w, 403, "Not here"); }
         let (me, p) = (self.who(&a), a.path.as_str());
         if a.how == "GET" {
-            let file = |w: &mut TcpStream, f: &str| { let Some(mut b) = (self.0.a.page)(f) else { return no(w, 404, "Not here") }; if f.ends_with(".html") { b = mark(&String::from_utf8_lossy(&b), &(self.0.a.look)()).into_bytes(); } give(w, 200, &[("content-type", kind(f)), ("content-security-policy", CSP), ("cache-control", "no-cache")], &b); };
-            if p == "/" { return file(&mut w, if me.is_some() { "web/app.html" } else { "web/pair.html" }); }
-            if let Some((_, f)) = FILES.iter().find(|x| x.0 == p) { return if me.is_some() || OPEN.contains(&p) { file(&mut w, f) } else { no(&mut w, 401, "Pair first") }; }
+            let file = |w: &mut TcpStream, f: &str, k: &str| { let Some(mut b) = (self.0.a.page)(f) else { return no(w, 404, "Not here") }; if f.ends_with(".html") { b = mark(&String::from_utf8_lossy(&b), &(self.0.a.look)()).into_bytes(); } let mut h = vec![("content-type", kind(f)), ("content-security-policy", CSP), ("cache-control", if f == "web/pair.html" || !k.is_empty() { "no-store" } else { "no-cache" })]; if !k.is_empty() { h.push(("set-cookie", k)); } give(w, 200, &h, &b); };
+            if p == "/" { let Some((_, k)) = me.as_ref().zip(key(&a)) else { return file(&mut w, "web/pair.html", "") }; return file(&mut w, "web/app.html", &cookie(&a, &k)); }
+            if let Some((_, f)) = FILES.iter().find(|x| x.0 == p) { return if me.is_some() || OPEN.contains(&p) { file(&mut w, f, "") } else { no(&mut w, 401, "Pair first") }; }
             if p == "/events" { let Some(id) = me else { return no(&mut w, 401, "Pair first") }; return self.stream(w, id); } return no(&mut w, 404, "Not here");
         }
         if a.how != "POST" || !p.starts_with("/api/") { return no(&mut w, 404, "Not here"); } re!(FROM, r"^https?://([^/?#@]+)$"); let from = a.head("origin").to_lowercase(); let from = FROM.captures(&from).map(|c| c[1].to_string()).unwrap_or_default();
@@ -90,7 +95,7 @@ impl Phone {
             self.fresh_code(); let given = plain(&v["code"]); let right = { let mut c = self.0.code.lock().unwrap(); let ok = given.chars().count() == 6 && same(&given, &c.code); if ok { c.until = 0; } else { c.tries += 1; if c.tries >= 5 { c.until = 0; } } ok }; self.fresh_code();
             if !right { return no(&mut w, 403, "That code isn’t right. Check the Phone card on your computer."); }
             let (token, id) = (secret(32), secret(4)); let name = cut(Some(plain(&v["name"])).filter(|s| !s.is_empty()).as_deref().unwrap_or("Phone"), 40); self.change(|l| l.push(json!({ "id": id, "name": name, "hash": hash(&token), "seen": millis() }))); (self.0.a.paired)();
-            return say(&mut w, 200, &json!({ "ok": true }), &[("set-cookie", &format!("lb={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000{}", if a.head("x-forwarded-proto") == "https" { "; Secure" } else { "" }))]);
+            return say(&mut w, 200, &json!({ "ok": true }), &[("set-cookie", &cookie(&a, &token))]);
         }
         if me.is_none() { return no(&mut w, 401, "Pair first"); } match (self.0.a.api)(&p[5..], &v) { None => no(&mut w, 404, "Not here"), Some(Value::Null) => say(&mut w, 200, &json!({ "ok": true }), &[]), Some(o) => say(&mut w, 200, &o, &[]) }
     }

@@ -1,11 +1,11 @@
 'use strict';
-// The app's own runner tests, with the Rust runner doing the work. First: cargo build --bins (in rust/engine). Then: node rust/test/run.js live, or engine.
+// The app's own runner tests, with the Rust runner doing the work. First: cargo build --bins (in rust/engine). Then: node rust/test/run.js live, or engine. Live takes long: live 1 and live 2 are its two halves, for side by side.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const which = process.argv[2] || 'live', win = process.platform === 'win32', top = path.join(__dirname, '..', '..'), T = fs.mkdtempSync(path.join(os.tmpdir(), 'rust-run-')), at = (...p) => path.join(T, ...p);
 fs.cpSync(path.join(top, 'src'), at('src'), { recursive: true }); fs.cpSync(path.join(top, 'test'), at('test'), { recursive: true });
 fs.renameSync(at('src', 'runner.js'), at('src', 'runner-electron.js'));
 for (const f of ['runner.js', 'stand-in-agent.js']) fs.copyFileSync(path.join(__dirname, f), at('src', f));
-const env = { ...process.env, RUST_RUNNER: path.join(top, 'rust', 'engine', 'target', 'debug', 'runner' + (win ? '.exe' : '')) };
+const env = { ...process.env, HALF: process.argv[3] || '', RUST_RUNNER: path.join(top, 'rust', 'engine', 'target', 'debug', 'runner' + (win ? '.exe' : '')) };
 // This one is written for a Mac or Linux and uses /tmp. On Windows it gets a folder of its own instead.
 if (which === 'engine' && win) {
   const t = T.replace(/\\/g, '/') + '/t', home = at('t', 'home'); fs.mkdirSync(home, { recursive: true });

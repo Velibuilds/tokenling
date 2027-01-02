@@ -10,7 +10,7 @@ setTimeout(() => { console.log('BAD  took too long'); process.exit(1); }, 170000
   // Only on a test machine: a stand-in for Wispr Flow's file, where Wispr Flow keeps it on a Mac.
   const w = path.join(os.homedir(), 'Library/Application Support/Wispr Flow/flow.sqlite'); if (process.env.CI && !fs.existsSync(w)) { fs.mkdirSync(path.dirname(w), { recursive: true }); new DatabaseSync(w).close(); }
   // 1. The way a person starts it.
-  const env = { ...process.env, EVERYTHING_CLAUDE: path.join(T, 'ec') }; const st = cp.spawnSync(path.join(HERE, 'Tokening.command'), ['--user-data-dir=' + T + '/a'], { env, encoding: 'utf8', timeout: 60000 }); await zz(9000);
+  const env = { ...process.env, EVERYTHING_CLAUDE: path.join(T, 'ec'), TOKENLING_ELECTRON: '1' }; const st = cp.spawnSync(path.join(HERE, 'Tokening.command'), ['--user-data-dir=' + T + '/a'], { env, encoding: 'utf8', timeout: 60000 }); await zz(9000);
   const pid = sh('pgrep', '-f', T + '/a').split('\n')[0]; ok('Tokening.command starts it', st.status === 0 && /^\d+$/.test(pid), st.stderr); ok('it uses your own folder', fs.existsSync(path.join(T, 'ec', 'tasks')) || fs.existsSync(path.join(T, 'ec', 'approvals'))); shot('1 started'); sh('pkill', '-f', T + '/a'); await zz(1500);
   // 2. The same app, with a way in for this check.
   const log = fs.openSync(path.join(T, 'out.txt'), 'a'), app = cp.spawn(APP, ['--inspect=9444', '.', '--user-data-dir=' + T + '/b', '--demo'], { cwd: HERE, env: { ...env, PATH: '/usr/bin:/bin', TOKENLING_PORT: '4799' }, stdio: ['ignore', log, log] }); let t;

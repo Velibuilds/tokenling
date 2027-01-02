@@ -47,7 +47,7 @@ You need Windows 10 or 11, or a Mac, [Node.js](https://nodejs.org) 22 or newer, 
 
 ![The same card in the four looks: Pixel, Frosted glass, Liquid glass and Paper](docs/looks.png)
 
-This is for the cards, the board and the phone page. Pick one in the right-click menu, under **My setup**, **Look**. The cards, the board and the phone page all follow, without a restart.
+Pick one in the right-click menu, under **My setup**, **Look**. The main window, the cards, the board and the phone page all follow right away. In the one window you can also click your name at the bottom left and press **Change the look**. On the phone, press your initials at the top.
 
 The two glass looks blur the desktop behind the cards on a Mac and on Windows 11 (22H2 or newer). On older versions of Windows the cards are see-through without the blur. The colors and shapes of each look are in `src/looks.css`, if you want to make your own.
 
@@ -300,7 +300,7 @@ On Windows, `Tokening.cmd` starts the Rust version when [Rust](https://rustup.rs
 
 Your widgets, paired phones and meeting choice come along the first time. Only one of the two can be open at a time.
 
-The Mac still starts Electron. `rust/mac.command` builds the Rust version there. It passes the compiler for a Mac, but nobody has run it on one yet.
+`Tokening.command` does the same on a Mac: with Rust installed it builds and starts the Rust version, and otherwise the Electron one. The Rust version passes the compiler for a Mac, but nobody has run it on one yet. If it gives you trouble, set the `TOKENLING_ELECTRON` variable to 1 and start Tokening again.
 
 ## Tests
 

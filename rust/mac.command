@@ -1,8 +1,8 @@
 #!/bin/bash
-# Double-click to build and start the Rust version on a Mac. Quit the other one first.
+# Builds and starts the Rust version on a Mac. Tokening.command does this by itself when Rust is installed.
 cd "$(dirname "$0")/app" || exit 1
 export PATH="$PATH:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
-stop() { echo; echo "$1"; echo; read -r -p "Press Return to close."; exit 1; }
+stop() { echo; echo "$1"; [ -n "$TOKENING_FIRST" ] && exit 1; echo; read -r -p "Press Return to close."; exit 1; }
 command -v cargo >/dev/null || stop "This needs Rust. Get it from https://rustup.rs and open this again."
 xcode-select -p >/dev/null 2>&1 || stop "This needs Apple's command line tools. Type this in Terminal, then open this again: xcode-select --install"
 APP="target/Tokening.app"

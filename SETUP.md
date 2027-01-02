@@ -182,7 +182,7 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 
 - The menu is also in the menu bar at the top. With the cards layout there is no icon in the Dock.
 - The Music card shows Spotify and Apple Music. macOS may ask once whether Tokening (shown as Electron) may control them.
-- Tokening runs on Electron here. The Rust version is in `rust/mac.command`. Nobody has tried it on a real Mac yet, so tell us how it goes.
+- With [Rust](https://rustup.rs) installed, Tokening builds and starts the Rust version. Without it, it runs on Electron. Nobody has tried the Rust version on a real Mac yet, so tell us how it goes. To go back to Electron, set the `TOKENLING_ELECTRON` variable to 1.
 - WhatsApp chats can't be read, because macOS keeps notifications closed to other programs.
 - The two glass looks blur your desktop on every Mac.
 - `Ctrl` + `Option` + `E` shows or hides Tokening.

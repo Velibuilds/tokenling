@@ -2,6 +2,11 @@
 # Double-click to start Tokening on a Mac. The first start gets Electron and the terminal part for calls.
 cd "$(dirname "$0")" || exit 1
 export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+# The Rust version, when Rust is installed. Otherwise, or when it can't be built here, the Electron one.
+if [ -z "$TOKENLING_ELECTRON" ] && PATH="$PATH:$HOME/.cargo/bin" command -v cargo >/dev/null; then
+  TOKENING_FIRST=1 /bin/bash rust/mac.command "$@" && exit 0
+  echo; echo "Starting the Electron version instead."
+fi
 APP="node_modules/electron/dist/Electron.app"
 stop() { echo; echo "$1"; echo; read -r -p "Press Return to close."; exit 1; }
 if [ ! -d "$APP" ] || [ ! -d "node_modules/node-pty" ] || [ ! -d "node_modules/pg" ]; then

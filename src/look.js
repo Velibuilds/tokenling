@@ -2,6 +2,8 @@
 // Runs before the page is drawn: which look it is, and what that means for the colors and drawings made in code.
 {
   const h = document.documentElement, q = new URLSearchParams(location.search), l = (q.get('look') === 'window' && 'window') || h.dataset.look || q.get('look') || 'pixel';
+  // Inside the one window the look only changes the colors. A widget takes them from the window around it.
+  if (l === 'window') { let t = ''; try { t = parent !== window ? parent.document.documentElement.dataset.tint : h.classList.contains('phone') ? h.dataset.tint : localStorage.getItem('tint'); } catch {} if (/^(glass|liquid|paper)$/.test(t || '')) h.dataset.tint = t; }
   if (/^(glass|liquid|paper|window)$/.test(l)) { h.dataset.look = l; h.classList.add('smooth'); if (q.get('frost')) h.classList.add('frost'); if (l === 'window' && q.get('card')) h.classList.add('slim'); } // slim: as narrow as on a phone
 }
 // The pixel colors, and what each one is in the other looks.
@@ -10,7 +12,7 @@ const TONES = {
   liquid: { '#d97757': '#2f7df6', '#b85c3a': '#1a5fd0', '#8a432b': '#12479f', '#5d3324': '#8fb4ee', '#e68a6b': '#5b9bff', '#a5705a': '#7f9cc6', '#6e4636': '#5c779f', '#cfcdbf': '#b9c9de', '#8f8c80': '#8fa3bf', '#f0eee6': '#ffffff', '#6e6c64': '#7d8a9b', '#4a4842': '#5b6777', '#141413': '#0b1830', '#e8b06a': '#f2a43a', '#b9803f': '#c47a17' },
   paper: { '#d97757': '#ffd84a', '#b85c3a': '#f0b400', '#8a432b': '#ff7e4d', '#5d3324': '#ffd0bb', '#e68a6b': '#ffe58a', '#a5705a': '#cae5f0', '#6e4636': '#9cc9db', '#cfcdbf': '#cae5f0', '#8f8c80': '#9cc9db', '#f0eee6': '#ffffff', '#6e6c64': '#c7c6c4', '#4a4842': '#9b9992', '#141413': '#000000', '#e8b06a': '#ffb0d8', '#b9803f': '#f283bd' },
 };
-const lookOf = (e) => (e && e.dataset ? e : document.documentElement).dataset.look || 'pixel';
+const lookOf = (e) => ((d) => d.tint || d.look || 'pixel')((e && e.dataset ? e : document.documentElement).dataset);
 const tone = (hex, l = lookOf()) => (TONES[l] && TONES[l][hex]) || hex;
 // Pixel drawings made smooth: every step doubles the size and rounds the corners off (Scale2x).
 function round(grid, times) {

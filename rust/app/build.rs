@@ -5,7 +5,7 @@ fn pack(d: &str, name: &str) { println!("cargo:rerun-if-changed={d}"); let mut s
 /// Written only when it changed, so an unchanged page doesn't start a new build.
 fn put(f: &Path, b: &[u8]) { fs::create_dir_all(f.parent().unwrap()).unwrap(); if fs::read(f).ok().as_deref() != Some(b) { fs::write(f, b).unwrap(); } }
 const PAGES: [&str; 4] = ["index.html", "window.html", "wall.html", "pick.html"];
-const FILES: [&str; 33] = ["style.css", "looks.css", "window.css", "wall.css", "pick.css", "look.js", "place.js", "app.js", "home.js", "more.js", "pipe.js", "chan.js", "sprites.js", "md.js", "window.js", "team-page.js", "side.js", "box.js", "wall.js", "pick.js", "web/web.js", "web/qrcode.js", "web/phone.html", "web/app.html", "web/live.js", "web/live.css", "web/app.js", "web/phone.js", "web/phone.css", "web/pair.html", "web/pair.js", "web/manifest.webmanifest", "web/icon.png"];
+const FILES: [&str; 34] = ["style.css", "looks.css", "tint.css", "window.css", "wall.css", "pick.css", "look.js", "place.js", "app.js", "home.js", "more.js", "pipe.js", "chan.js", "sprites.js", "md.js", "window.js", "team-page.js", "side.js", "box.js", "wall.js", "pick.js", "web/web.js", "web/qrcode.js", "web/phone.html", "web/app.html", "web/live.js", "web/live.css", "web/app.js", "web/phone.js", "web/phone.css", "web/pair.html", "web/pair.js", "web/manifest.webmanifest", "web/icon.png"];
 fn main() {
     let (src, out) = (Path::new("../../src"), Path::new("../ui")); for f in FILES { println!("cargo:rerun-if-changed=../../src/{f}"); put(&out.join(f), &fs::read(src.join(f)).unwrap()); }
     // The desktop pages get the bridge to Rust before their own scripts, and leave to use it.

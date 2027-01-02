@@ -55,7 +55,7 @@ window.painted = () => {
 };
 $('#tchat').onclick = () => { open(false); go(home()); }; $('#tboard').onclick = () => { open(false); go({ t: 'board' }); }; $('#tmake').onclick = () => { open(false); go({ t: 'make' }); };
 $('#goback').onclick = () => { if (past.length) history.back(); else go({ t: 'board' }); }; $('#cards').onclick = () => go({ t: 'board', who: at.who ? '' : 'cards' });
-$('#who').onclick = () => menu($('#who'), [[M.name || 'You'], ['New chat', () => { go(home()); fresh()[1](); }], ['Clients', () => go({ t: 'clients' })], ['Widgets', () => open(true)]]);
+$('#who').onclick = () => menu($('#who'), [[M.name || 'You'], ['New chat', () => { go(home()); fresh()[1](); }], ['Clients', () => go({ t: 'clients' })], ['Widgets', () => open(true)], ['Change the look', () => pickLook($('#who'))]]);
 $('#ok').onclick = () => { const a = yesOf(at.id); if (!a) return; if (arr(a.needs).length || (a.ask && !a.project)) return callYes(); menu($('#ok'), [['Are you sure?'], [a.ask ? 'Start it' : a.yes || 'Approve', () => sayYes(a, 'approve')], ['No', () => sayYes(a, 'no')]]); };
 $('#dots').onclick = () => { const s = sessions().find((x) => x.id === at.id); if (s) menu($('#dots'), [s.busy && s.x.runner && ['Stop', () => work(window.live.stopTask(s.id), 'It stops')], s.x.cut && ['Carry on', () => work(window.live.carryOn(s.id), 'It carries on')], owner(s) && ['Open ' + owner(s), () => go({ t: 'project', id: owner(s) })], ['All tasks', () => go({ t: 'board' })]].filter(Boolean)); };
 // A swipe goes to the next card.
