@@ -159,7 +159,23 @@ function piece(p, k, x, cwd) {
   if (p.say) return [msg('plain', p.say, true)]; if (p.stop) return [el('p', 'note', 'You stopped it')]; if ('cut' in p) return [el('p', 'cut', 'Compacted conversation' + (p.cut ? ` · saved ${kilo(p.cut)} tokens` : ''))];
   const fs = merge([p]), one = fs.length === 1 && Object.keys(p.did).length === 1 && fs[0], t = one ? (p.did.made ? 'created ' : 'edited ') : Object.keys(DID).filter((d) => p.did[d]).map((d) => DID[d][p.did[d] === 1 ? 0 : 1].replace('#', p.did[d])).join(', '); const f = flap(k, t[0].toUpperCase() + t.slice(1), () => [...(one ? [diff(x, one.path, one.ns)] : fileRows(x, fs, k, cwd)), el('ol', 'did', ...p.steps.map((s) => { const li = el('li', '', s); li.dir = 'auto'; return li; }))], one ? el('code', '', leaf(one.path)) : null, ...sums(p)); return p.looks ? [...f, el('div', 'pics seen', ...p.looks.map((n) => pic([x.id, n, 0], 'Picture it looked at')))] : f;
 }
-const pic = (key, alt) => { const p = el('img'); p.alt = alt; p.dataset.p = JSON.stringify(key); return p; };
+const pic = (key, alt) => { const p = el('img'); p.alt = alt; p.dataset.p = JSON.stringify(key); p.tabIndex = 0; p.setAttribute('role', 'button'); p.title = 'Open it large'; return p; };
+// A picture large, over the whole window. A click on it shows its real size, a click beside it closes, and the arrows go through the ones next to it.
+const Large = (() => {
+  let box = null, l = [], i = 0, from = null, one, side2; const ok = () => box && box.open;
+  const show1 = (n) => { i = n; one.src = l[i].src; one.alt = l[i].alt; box.classList.remove('real'); for (const b of side2) b.hidden = l.length < 2; side2[0].disabled = !i; side2[1].disabled = i === l.length - 1; };
+  const shut1 = () => { if (!ok()) return false; box.close(); one.removeAttribute('src'); if (from && from.isConnected) from.focus({ preventScroll: true }); else write(); l = []; return true; };
+  const real = (e) => { const r = one.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; if (!box.classList.toggle('real')) return; const z = one.parentNode; z.scrollLeft = one.offsetWidth * x - z.clientWidth / 2; z.scrollTop = one.offsetHeight * y - z.clientHeight / 2; };
+  const b1 = (c, label, name, fn) => { const b = el('button', 'i ' + c, icon(name)); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.onclick = fn; return b; };
+  const make = () => {
+    one = el('img'); one.onclick = real; side2 = [b1('prev', 'The one before', 'back', () => i && show1(i - 1)), b1('next', 'The next one', 'next', () => i < l.length - 1 && show1(i + 1))];
+    const z = el('div', 'z', one); z.onclick = (e) => { if (e.target === z) shut1(); }; box = el('dialog', 'large', z, ...side2, b1('x', 'Close', 'close', shut1)); box.setAttribute('aria-label', 'Picture'); box.oncancel = (e) => { e.preventDefault(); shut1(); };
+    // Esc closes the picture and nothing else: outside of here it stops the one that is working.
+    box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); shut1(); } else if (e.key === 'ArrowLeft' && i) show1(i - 1); else if (e.key === 'ArrowRight' && i < l.length - 1) show1(i + 1); }; document.body.append(box);
+  };
+  const open1 = (e) => { const p = e.target.closest && e.target.closest('.pics img[src]'); if (!p) return; if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); } if (!box) make(); from = p; const all = [...p.parentNode.querySelectorAll('img[src]')]; l = all.map((x) => ({ src: x.src, alt: x.alt })); show1(all.indexOf(p)); box.showModal(); };
+  view.addEventListener('click', open1); view.addEventListener('keydown', open1); return { shut: shut1 };
+})();
 function talk(s) {
   const x = s.x; pull(x); const d = (talks[x.id] || {}).d; if (!d) return [el('p', 'note', 'Opening it...')]; if (!d.ok) return [hello('This one can’t be shown', d.error)]; const out = [];
   if (d.more) { const b = el('button', 'link before', 'Earlier messages are under History'); b.type = 'button'; b.onclick = () => go({ t: 'old', id: x.id }); out.push(b); }
@@ -326,7 +342,7 @@ Promise.all([window.live.get(), window.live.channels(), window.live.me(), window
 if (PHONE) {
   // The phone's own back button: first what lies over the page goes away, then the page before this one comes back.
   $('#shade').onclick = () => fold(true); $('#tab').onclick = () => { q.value = tip; size(); q.focus(); }; $('#tab').textContent = 'Use this'; $('#call').title = 'Talk'; narrow.onchange = () => fold(narrow.matches); fold(narrow.matches);
-  addEventListener('popstate', () => { if (!pop.hidden || (narrow.matches && !document.body.classList.contains('folded')) || (small.matches && !root.classList.contains('shut'))) { history.pushState(1, ''); if (!pop.hidden) return shut(); return document.body.classList.contains('folded') ? open(false) : fold(true); } if (past.length) go(past.pop(), true); else history.back(); });
+  addEventListener('popstate', () => { if (Large.shut()) return history.pushState(1, ''); if (!pop.hidden || (narrow.matches && !document.body.classList.contains('folded')) || (small.matches && !root.classList.contains('shut'))) { history.pushState(1, ''); if (!pop.hidden) return shut(); return document.body.classList.contains('folded') ? open(false) : fold(true); } if (past.length) go(past.pop(), true); else history.back(); });
   // With the keyboard open there is less room. Whoever was at the newest message stays there.
   let low = true; view.addEventListener('scroll', () => { low = view.scrollHeight - view.scrollTop - view.clientHeight < 60; }); new ResizeObserver(() => { if (low && view.querySelector('.flow:not(.top)')) view.scrollTop = view.scrollHeight; edge(); }).observe(view);
   addEventListener('pointerdown', () => { if (!history.state) history.pushState(1, ''); }, true); // so there is something to go back from
