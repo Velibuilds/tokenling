@@ -1,5 +1,5 @@
 'use strict';
-// Two agents that keep going by themselves. The Improver suggests how Tokenling can work better, the Caretaker looks after your projects,
+// Two agents that keep going by themselves. The Improver suggests how Tokening can work better, the Caretaker looks after your projects,
 // one a day. They read and suggest. A suggestion waits on Your yes, and only then goes down the same pipeline as any other work.
 const fs = require('fs'), path = require('path'), settings = require('./settings'), look = require('./inspect'), { LOOK } = require('./runner'), { inside } = require('./projects');
 const flat = (s, n = 1e9) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n), bare = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return none; } };
@@ -36,7 +36,7 @@ class Keepers {
   stopAll() { this.closing = true; for (const { job } of this.now.values()) { job.stop = true; if (job.child) job.child.kill(); } }
   // The Decisions card shows when each one last ran.
   report(who, ok, note) { const f = path.join(this.root, 'health.json'), h = readJson(f, {}), jobs = (Array.isArray(h.jobs) ? h.jobs : []).filter((j) => j.name !== NAMES[who]); fs.writeFileSync(f, JSON.stringify({ ...h, jobs: [...jobs, { name: NAMES[who], ok, last: new Date().toISOString(), note: flat(note, 200) }] }, null, 2)); }
-  hearing() { return [...this.now].map(([who, { job, p }]) => ({ id: who, title: NAMES[who], agent: true, lane: 'working', step: p ? `${p.name}: ${job.step}` : job.step, project: p ? p.name : 'Tokenling' })); }
+  hearing() { return [...this.now].map(([who, { job, p }]) => ({ id: who, title: NAMES[who], agent: true, lane: 'working', step: p ? `${p.name}: ${job.step}` : job.step, project: p ? p.name : 'Tokening' })); }
 
   // The project you used last that has changed since the last check, then the one that waited longest. Folders under "leave" are never opened.
   pick(name = '') {
@@ -71,7 +71,7 @@ ${this.before(old)}\n${FORM}`));
     say('Reading what went wrong lately'); const since = Date.now() - 14 * DAY, T = (n) => path.join(this.root, 'tasks', n), new14 = (o) => Date.parse(o.updated || o.answeredAt) > since, out = [];
     for (const n of list(T(''))) if (n.endsWith('.json')) { const t = readJson(T(n)); if (!t || !t.runner || !new14(t)) continue; const qa = list(T(n.slice(0, -5))).filter((x) => /^QA-\d+\.md$/.test(x)).map((x) => fs.readFileSync(T(path.join(n.slice(0, -5), x)), 'utf8')).filter((x) => !/VERDICT:\s*PASS\W*$/i.test(x.trim())); if (t.stage === 'stopped' || (t.notes || []).length || qa.length) out.push({ job: flat(t.title, 100), ended: `${t.stage}: ${flat(t.step, 200)}`, youAsked: t.notes, qa: qa.map((x) => x.slice(-700)) }); }
     const said = list(path.join(this.root, 'approvals', 'answered')).map((n) => readJson(path.join(this.root, 'approvals', 'answered', n))).filter((a) => a && !a.idea && a.answer !== 'approve' && new14(a)).map((a) => ({ about: `${a.kind}: ${flat(a.title, 100)}`, answer: a.answer, note: flat(a.note, 300) })), jobs = (readJson(path.join(this.root, 'health.json'), {}).jobs || []).filter((j) => !j.ok); let err = ''; try { err = fs.statSync(this.log).mtimeMs > since ? fs.readFileSync(this.log, 'utf8').slice(-4000) : ''; } catch {} if (job.stop) throw new Error('stopped');
-    say('Looking for a better way'); const old = this.state('improver').ideas, r = this.parse(await this.runner.claude(null, job, this.app, 'dontAsk', LOOK, 40, `You make Tokenling better, the app in this folder: pixel cards on a desktop and a phone page that show agents at work and ask for a yes. Read README.md first. Then look at what happened lately, below. If something keeps going wrong or keeps being changed or refused, suggest what would stop that. If nothing did, read the code as someone who uses it every day and suggest only what would clearly help them.
+    say('Looking for a better way'); const old = this.state('improver').ideas, r = this.parse(await this.runner.claude(null, job, this.app, 'dontAsk', LOOK, 40, `You make Tokening better, the app in this folder: pixel cards on a desktop and a phone page that show agents at work and ask for a yes. Read README.md first. Then look at what happened lately, below. If something keeps going wrong or keeps being changed or refused, suggest what would stop that. If nothing did, read the code as someone who uses it every day and suggest only what would clearly help them.
 - Keep its look (clay pixel style), its safety rules, and that nothing leaves without the person's yes. Never suggest weakening those, or letting an agent approve anything.
 - It is a public project. Never put a name of a person, client, company, other project, folder or address in an idea.
 At most 3 ideas.
@@ -79,7 +79,7 @@ At most 3 ideas.
 What happened in the last two weeks:\n${JSON.stringify({ jobs: out.slice(-15), answers: said.slice(-20), agents: jobs, errors: err }, null, 1).slice(0, 24000)}
 ${this.before(old)}\n${FORM}`)), p = this.projects().find((x) => inside(this.app, x.folders[0])), names = this.projects().filter((x) => x !== p && bare(x.name).length > 3).map((x) => bare(x.name));
     // Its jobs end up on a public branch, so an idea that names one of your other projects is dropped.
-    const ideas = this.fresh(r.ideas, old, 3).filter((i) => !names.some((n) => ` ${bare(Object.values(i).join(' '))} `.includes(` ${n} `))); this.offer('improver', ideas, { project: p ? p.name : 'Tokenling', folder: p ? p.folders[0] : this.app }); return ideas.length ? `${ideas.length} new ${ideas.length === 1 ? 'idea' : 'ideas'}` : 'No idea good enough this time';
+    const ideas = this.fresh(r.ideas, old, 3).filter((i) => !names.some((n) => ` ${bare(Object.values(i).join(' '))} `.includes(` ${n} `))); this.offer('improver', ideas, { project: p ? p.name : 'Tokening', folder: p ? p.folders[0] : this.app }); return ideas.length ? `${ideas.length} new ${ideas.length === 1 ? 'idea' : 'ideas'}` : 'No idea good enough this time';
   }
   before(old) { const l = old.slice(-40); return l.length ? `\nSuggested before, with the answer. Never suggest these again, also not in other words:\n${l.map((x) => `- ${x.title} (${x.answer || 'still waiting'})${x.note ? ': ' + x.note : ''}`).join('\n')}\n` : ''; }
   parse(r) { const t = r.text, o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return { health: ['good', 'look', 'bad'].includes(o.health) ? o.health : 'look', note: flat(o.note, 400), ideas: Array.isArray(o.ideas) ? o.ideas : [] }; }

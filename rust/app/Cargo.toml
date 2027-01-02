@@ -2,7 +2,7 @@
 name = "tokenling"
 version = "0.3.0"
 edition = "2021"
-description = "Tokenling"
+description = "Tokening"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

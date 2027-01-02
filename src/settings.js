@@ -1,5 +1,5 @@
 'use strict';
-// Your choices, in settings.json in your own Tokenling folder: which AI does the work, which calendar and mailbox, which WhatsApp chats.
+// Your choices, in settings.json in your own Tokening folder: which AI does the work, which calendar and mailbox, which WhatsApp chats.
 const fs = require('fs'), path = require('path'), { execFile } = require('child_process');
 const file = (root) => path.join(root, 'settings.json');
 function read(root) { try { const o = JSON.parse(fs.readFileSync(file(root), 'utf8').replace(/^\uFEFF/, '')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }

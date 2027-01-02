@@ -16,7 +16,7 @@ pub fn take_key() {
 pub fn pressed(k: &Shortcut) { if "Ctrl+Alt+E".parse::<Shortcut>().is_ok_and(|e| e == *k) { ui::on(ui::toggle); } else { thread::spawn(ipc::call); } }
 pub fn tray() -> tauri::Result<()> {
     let mut px = vec![0u8; 32 * 32 * 4]; for i in 0..1024 { let (x, y) = (i % 32 / 2, i / 32 / 2); let on = x > 1 && x < 14 && y > 2 && y < 13; let eye = on && (x == 5 || x == 10) && y > 5 && y < 9; px[i * 4..i * 4 + 4].copy_from_slice(&if eye { [20, 20, 19, 255] } else if on { [217, 119, 87, 255] } else { [0; 4] }); }
-    TrayIconBuilder::with_id("tray").icon(tauri::image::Image::new_owned(px, 32, 32)).tooltip("Tokenling").show_menu_on_left_click(MAC).on_tray_icon_event(|_, e| match e {
+    TrayIconBuilder::with_id("tray").icon(tauri::image::Image::new_owned(px, 32, 32)).tooltip("Tokening").show_menu_on_left_click(MAC).on_tray_icon_event(|_, e| match e {
         TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } if !MAC => ui::on(ui::toggle), TrayIconEvent::Enter { .. } => ui::on(fill), _ => {} }).build(app())?; ui::on(fill); Ok(())
 }
 /// The icon's menu has to be there before the click, so it is made when the mouse arrives.
@@ -45,7 +45,7 @@ pub fn all() -> tauri::Result<Menu<Wry>> {
         M::Sub("Layout".into(), true, vec![tick("layout:window", "One window", one), tick("layout:cards", "Cards on the desktop", !one)]), M::Sub("Widgets".into(), true, ui::CARDS[1..].iter().filter(|c| !one || c.0 != "chan").map(|c| tick(format!("card:{}", c.0), c.1, ui::up(c.0))).collect())];
     if !one { let mut a = vec![tick("screen:", "Moon wallpaper, or the main one", !picked)]; a.extend(screen("screen")); v.extend([M::Sub("Screen".into(), true, a), M::Sub("Second screen".into(), l.len() > 2, screen("screen2")), go("back", "Put cards back")]); }
     v.extend([tick("meetings", format!("Take work from my meetings{}", if c.meetings().0.wispr.found() { "" } else { " (Wispr Flow not found)" }), some(&s.cfg("meetings"))), M::Sub("My setup".into(), true, setup()),
-        M::Sub("Agents that keep going".into(), true, vec![tick("keep:improver", "Improver: ideas for Tokenling, once a day", on("improver")), tick("keep:caretaker", "Caretaker: checks one project a day", on("caretaker")), M::Line, M::Go("run:improver".into(), "Look for improvements now".into(), idle("improver")), M::Go("run:caretaker".into(), "Check the next project now".into(), idle("caretaker"))]),
+        M::Sub("Agents that keep going".into(), true, vec![tick("keep:improver", "Improver: ideas for Tokening, once a day", on("improver")), tick("keep:caretaker", "Caretaker: checks one project a day", on("caretaker")), M::Line, M::Go("run:improver".into(), "Look for improvements now".into(), idle("improver")), M::Go("run:caretaker".into(), "Check the next project now".into(), idle("caretaker"))]),
         tick("notify", "Notifications", set.get("notify") != Some(&json!(false))), go("own", "Use another Claude account for calls...")]);
     if !one { v.push(tick("behind", "Stay behind other windows", some(&s.cfg("behind")))); }
     v.extend([M::Line, tick("demo", "Demo work", c.demo()), go("folder", "Open the folder"), M::Go("papers".into(), "My documents".into(), paper), go("add", "Add a project folder..."), go("usage", "Read usage again"), M::Line, tick("login", if MAC { "Open at login" } else { "Start with Windows" }, desk::at_login()), go("quit", "Quit")]);
@@ -70,11 +70,11 @@ fn quit() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst}; use tauri_plugin_dialog::{DialogExt, MessageDialogButtons}; static OPEN: AtomicBool = AtomicBool::new(false);
     let Some(q) = ask_to_quit(st().core.runner().running()) else { return leave() }; if OPEN.swap(true, SeqCst) { return; }
     // Closing the question counts as the second button, so that one has to be the one that keeps it open.
-    app().dialog().message(q).title("Tokenling").buttons(MessageDialogButtons::OkCancelCustom("Quit anyway".into(), "Keep it open".into())).show(|yes| { OPEN.store(false, SeqCst); if yes { ui::on(leave); } });
+    app().dialog().message(q).title("Tokening").buttons(MessageDialogButtons::OkCancelCustom("Quit anyway".into(), "Keep it open".into())).show(|yes| { OPEN.store(false, SeqCst); if yes { ui::on(leave); } });
 }
 fn leave() { ui::remember("studio"); ui::remember("wall"); app().exit(0); }
 /// The Quit in a Mac's own app menu (Cmd+Q) ends the app by itself. This puts one there that comes through here.
 pub fn mac_quit() -> tauri::Result<()> {
     if !MAC { return Ok(()); } let Some(m) = app().menu() else { return Ok(()) }; let l = m.items()?; let Some(s) = l.first().and_then(|x| x.as_submenu()) else { return Ok(()) };
-    let n = s.items()?.len(); if n > 0 { s.remove_at(n - 1)?; } s.append(&MenuItem::with_id(app(), "quit", "Quit Tokenling", true, Some("Cmd+Q"))?)
+    let n = s.items()?.len(); if n > 0 { s.remove_at(n - 1)?; } s.append(&MenuItem::with_id(app(), "quit", "Quit Tokening", true, Some("Cmd+Q"))?)
 }

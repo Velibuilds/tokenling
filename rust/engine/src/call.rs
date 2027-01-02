@@ -1,5 +1,5 @@
 //! A call is Claude's own: Claude Code runs /voice call in Everything's call folder, in a terminal that stays out of sight.
-//! That Claude gets the same rules and the same view of your work. What you ask for it writes as a small file, and Tokenling carries it out.
+//! That Claude gets the same rules and the same view of your work. What you ask for it writes as a small file, and Tokening carries it out.
 use crate::{agents::{place, NEVER}, ask::RULE, clients::list, papers::word, store::{load, text}, sys::{cut, es, home, millis, Res}};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use regex::Regex;
@@ -9,7 +9,7 @@ use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{atomic::{AtomicBo
 macro_rules! re { ($n:ident, $r:expr) => { static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap()); } }
 const MAX: u64 = 20_000;
 const HOW: &str = r#"This is a voice call. Speak in one or two short sentences, with no file paths, ids or code, and never read a file or JSON out loud.
-To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokenling carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
+To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokening carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
 Read NOW.md before you answer anything about projects, jobs, documents or channels. It is kept up to date, so read it again each time. Your notes from other chats are in ../memory.md."#;
 /// Only its own requests.
 pub const ALLOW: [&str; 5] = ["Read", "Glob", "Grep", "Write(do/**)", "Edit(do/**)"];
@@ -60,7 +60,7 @@ impl Call {
     pub fn now(&self) -> Res<()> { put(&self.file("NOW.md"), &((self.0.a.words)() + "\n")) }
     fn set(&self, state: &'static str, status: &str, fix: &'static str) { { let mut s = self.0.s.lock().unwrap(); s.state = state; s.fix = fix; } (self.0.a.tell)(state, status, fix); }
     pub fn cmd() -> Vec<String> { place("claude").unwrap_or_else(|| vec!["claude".into()]) }
-    /// Settings a call must not take over from the program that started Tokenling, and its own sign-in when there is one.
+    /// Settings a call must not take over from the program that started Tokening, and its own sign-in when there is one.
     pub fn env(&self) -> (Vec<String>, Option<PathBuf>) { let drop = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).filter(|k| (k.starts_with("CLAUDE") && !k.starts_with("CLAUDE_CONFIG_DIR")) || k.starts_with("ANTHROPIC") || k.starts_with("ELECTRON_RUN")).collect(); (drop, if self.0.own.exists() { Some(self.0.own.clone()) } else { std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from) }) }
     fn home(&self) -> PathBuf { self.env().1.unwrap_or_else(|| home().join(".claude")) }
     pub fn signed(&self) -> String { who(&self.0.own.join(".claude.json")) }

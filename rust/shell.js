@@ -14,7 +14,7 @@
   for (const [f, ch] of Object.entries({ onAsk: 'asked', onChannels: 'channels', onChannel: 'chan', onOld: 'old-news', onPhone: 'phone', onWidgets: 'widgets', onSize: 'size', onGo: 'go', onData: 'data', onMe: 'me', onMedia: 'media', onUsage: 'usage' })) live[f] = on(ch);
   for (const f of ['openOrca', 'orcaLater', 'orcaShow']) live[f] = () => {}; live.orcaReply = () => Promise.resolve({ ok: false, error: 'Not in this version' }); window.live = live;
 
-  // A right-click opens Tokenling's own menu. On text you can copy, the usual one.
+  // A right-click opens Tokening's own menu. On text you can copy, the usual one.
   const text = (e) => /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || (['window', 'wall'].includes(me) && String(getSelection()));
   addEventListener('contextmenu', (e) => { if (text(e) || e.defaultPrevented) return; e.preventDefault(); if (me !== 'pick') live.openMenu(); });
   // Keys that belong to a browser and not to an app.

@@ -47,7 +47,7 @@ function folder() {
 const isPinned = (id) => pins.includes('~' + id), pinIt = (id) => { pins = isPinned(id) ? pins.filter((x) => x !== '~' + id) : [...pins, '~' + id]; keep('pins', pins); sideK = ''; side(); };
 async function copyIt(t, what) { try { await navigator.clipboard.writeText(t); tell(what + ' is copied'); } catch { tell('It couldn’t be copied', true); } }
 function rename(s) {
-  const b = $('#dots'), i = el('input', 'seek'), f = el('form', '', el('h3', '', 'Its name in Tokenling'), i, el('button', '', 'Save')); i.value = s.title; i.maxLength = 90; i.dir = 'auto'; i.setAttribute('aria-label', 'Its name in Tokenling');
+  const b = $('#dots'), i = el('input', 'seek'), f = el('form', '', el('h3', '', 'Its name in Tokening'), i, el('button', '', 'Save')); i.value = s.title; i.maxLength = 90; i.dir = 'auto'; i.setAttribute('aria-label', 'Its name in Tokening');
   f.onsubmit = (e) => { e.preventDefault(); const n = i.value.trim(); if (n && n !== s.x.title) SIDE.named[s.id] = n; else delete SIDE.named[s.id]; keep('named', SIDE.named); shut(); sideK = ''; side(); draw(); }; from = b; pop.replaceChildren(f); pop.hidden = false; const r = b.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = r.bottom + 6 + 'px'; i.select(); i.focus();
 }
 function dots() {

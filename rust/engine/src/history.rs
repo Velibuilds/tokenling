@@ -22,7 +22,7 @@ pub fn clean(s: &str) -> String {
 fn texts(c: &Value) -> String { match c { Value::String(s) => s.clone(), Value::Array(l) => l.iter().filter(|x| x["type"] == "text").map(|x| text(x, "text")).collect::<Vec<_>>().join("\n\n"), _ => String::new() } }
 fn safe(s: &str) -> String { re!(ODD, r"[^\p{L}\p{N}._ -]+"); let s = ODD.replace_all(s, "-"); let s = cut(s.trim_start_matches(['.', ' ', '-']).trim_end_matches(['.', ' ']), 80); if s.is_empty() { "file".into() } else { s } }
 fn low(s: &str) -> String { s.replace('\\', "/").to_lowercase() }
-/// Tokenling's own agents, and anything that ran in a throwaway folder, aren't chats of yours. Calls are.
+/// Tokening's own agents, and anything that ran in a throwaway folder, aren't chats of yours. Calls are.
 fn ours(first: &str, cwd: &str, root: &Path) -> bool { re!(AGENT, r"^(Plan this task for this project\.|Do this task in this project\.|You are QA\.|They (typed|said):|Someone else did this work)"); re!(TEMP, r"/appdata/local/temp/|^(/private)?/(tmp|var/folders)/"); let (c, r) = (low(cwd), low(&root.to_string_lossy())); AGENT.is_match(first) || TEMP.is_match(&format!("{c}/")) || (!c.is_empty() && format!("{c}/").starts_with(&format!("{r}/")) && !c.ends_with("/call")) }
 fn walk(d: &Path) -> Vec<PathBuf> { let mut o = vec![]; for e in fs::read_dir(d).into_iter().flatten().flatten() { let Ok(t) = e.file_type() else { continue }; if t.is_symlink() { continue; } if t.is_dir() { o.extend(walk(&e.path())); } else { o.push(e.path()); } } o }
 fn when(v: &Value) -> i64 { v.as_str().and_then(parsed).unwrap_or(0) }

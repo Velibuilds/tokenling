@@ -1,4 +1,4 @@
-//! What the computer itself does for Tokenling: opening things, notifications, glass, music, starting when you log in. Windows and Mac each do it their own way.
+//! What the computer itself does for Tokening: opening things, notifications, glass, music, starting when you log in. Windows and Mac each do it their own way.
 use engine::sys::{es, is_dir, quiet, Res};
 use serde_json::{json, Value};
 use std::{path::Path, process::Command, sync::mpsc::Receiver};
@@ -43,7 +43,7 @@ pub fn your_name() -> String { let first = |s: String| s.split_whitespace().next
 const ID: &str = "app.tokenling.desktop";
 /// Windows only shows a notification from a program it knows by name.
 #[cfg(windows)]
-fn known() { use winreg::{enums::HKEY_CURRENT_USER, RegKey}; use windows::{core::HSTRING, Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID}; let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(ID)) }; let icon = crate::st().data.join("icon.png"); let _ = std::fs::write(&icon, include_bytes!("../icons/icon.png")); if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!(r"Software\Classes\AppUserModelId\{ID}")) { let _ = k.set_value("DisplayName", &"Tokenling"); let _ = k.set_value("IconUri", &icon.to_string_lossy().replace("/", "\\")); } }
+fn known() { use winreg::{enums::HKEY_CURRENT_USER, RegKey}; use windows::{core::HSTRING, Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID}; let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(ID)) }; let icon = crate::st().data.join("icon.png"); let _ = std::fs::write(&icon, include_bytes!("../icons/icon.png")); if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!(r"Software\Classes\AppUserModelId\{ID}")) { let _ = k.set_value("DisplayName", &"Tokening"); let _ = k.set_value("IconUri", &icon.to_string_lossy().replace("/", "\\")); } }
 #[cfg(windows)]
 pub fn notify(title: &str, body: &str, click: impl Fn() + Send + 'static) { use tauri_winrt_notification::Toast; static KNOWN: std::sync::Once = std::sync::Once::new(); KNOWN.call_once(known); if let Err(e) = Toast::new(ID).title(title).text1(body).on_activated(move |_| { click(); Ok(()) }).show() { eprintln!("notification: {e}"); } }
 #[cfg(target_os = "macos")]

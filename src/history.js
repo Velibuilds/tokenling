@@ -10,7 +10,7 @@ const hide = (s) => s.replace(/\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{
 const clean = (s) => hide(String(s || '').replace(/<(system-reminder|command-[a-z]+|local-command-[a-z]+|task-notification|ide_[a-z_]+)[^>]*>[\s\S]*?<\/\1>/g, '')).trim();
 const texts = (c) => (typeof c === 'string' ? c : arr(c).filter((x) => x && x.type === 'text').map((x) => x.text).join('\n\n'));
 const safe = (s) => String(s || '').replace(/[^\p{L}\p{N}._ -]+/gu, '-').replace(/^[. -]+|[. ]+$/g, '').slice(0, 80) || 'file';
-// Tokenling's own agents, and anything that ran in a throwaway folder, aren't chats of yours. Calls are.
+// Tokening's own agents, and anything that ran in a throwaway folder, aren't chats of yours. Calls are.
 const AGENT = /^(Plan this task for this project\.|Do this task in this project\.|You are QA\.|They (typed|said):|Someone else did this work)/;
 const ours = (e, root) => { const n = (s) => String(s || '').replace(/\\/g, '/').toLowerCase(), c = n(e.cwd), r = n(root); return AGENT.test(e.first || '') || /\/appdata\/local\/temp\/|^(\/private)?\/(tmp|var\/folders)\//.test(c + '/') || (!!c && (c + '/').startsWith(r + '/') && !/\/call$/.test(c)); };
 class Shelf {
@@ -82,7 +82,7 @@ function owner(cwd, list) {
 // The part the app talks to. Everything slow happens in the thread.
 class History {
   constructor({ root, changed = () => {}, chats }) { this.root = root; this.n = 0; this.wait = new Map(); this.busy = true; const w = this.w = new Worker(__filename, { workerData: { root, chats } }); w.unref(); w.on('message', (m) => { if (m.news !== undefined) { this.busy = m.busy; return changed(); } const p = this.wait.get(m.id); this.wait.delete(m.id); if (p) (m.error ? p[1](new Error(m.error)) : p[0](m.out)); }); w.on('error', (e) => { console.error('history:', e.message); this.busy = false; for (const p of this.wait.values()) p[1](e); this.wait.clear(); this.dead = true; }); }
-  ask(what, arg) { if (this.dead) return Promise.reject(new Error('The history stopped. Restart Tokenling')); return new Promise((ok, no) => { this.wait.set(++this.n, [ok, no]); this.w.postMessage({ id: this.n, what, arg }); }); }
+  ask(what, arg) { if (this.dead) return Promise.reject(new Error('The history stopped. Restart Tokening')); return new Promise((ok, no) => { this.wait.set(++this.n, [ok, no]); this.w.postMessage({ id: this.n, what, arg }); }); }
   stop() { this.w.terminate(); }
 }
 if (!isMainThread && workerData && workerData.root && parentPort) {

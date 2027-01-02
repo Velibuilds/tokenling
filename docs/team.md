@@ -1,6 +1,6 @@
 # A shared database for your team
 
-Everyone keeps their own Tokenling. One Postgres server holds what the team shares, and the **Team** page shows it: who works on which project, and where each release stands: iOS, Android, web, backend or desktop.
+Everyone keeps their own Tokening. One Postgres server holds what the team shares, and the **Team** page shows it: who works on which project, and where each release stands: iOS, Android, web, backend or desktop.
 
 | The team sees | It stays on your computer |
 |---|---|
@@ -12,13 +12,13 @@ Nothing is shared until you press **Share with team** on a project. Nobody can s
 
 ## Set up the server, once
 
-You need Postgres 14 or newer that everyone can reach over an encrypted connection: a hosted one, or your own server with a certificate. Create an empty database called `team`, then run this in the Tokenling folder with the administrator's address:
+You need Postgres 14 or newer that everyone can reach over an encrypted connection: a hosted one, or your own server with a certificate. Create an empty database called `team`, then run this in the Tokening folder with the administrator's address:
 
 ```bash
 psql "postgres://admin@server.example:5432/team" -v ON_ERROR_STOP=1 -1 -f db/team.sql
 ```
 
-Run it again after an update of Tokenling. It adds what is new and removes nothing.
+Run it again after an update of Tokening. It adds what is new and removes nothing.
 
 ## Add a teammate
 
@@ -31,7 +31,7 @@ create role sara login in role tokenling_team connection limit 5;
 
 Send Sara the address in a password manager, not in a chat: `postgres://sara:PASSWORD@server.example:5432/team`. She opens **Team**, pastes it and presses **Connect**. In the password, write `%` as `%25`, `@` as `%40`, `/` as `%2F`, `#` as `%23` and `?` as `%3F`.
 
-Everyone needs their own login. Postgres uses it to decide who may change what, and Tokenling refuses the administrator's.
+Everyone needs their own login. Postgres uses it to decide who may change what, and Tokening refuses the administrator's.
 
 To take someone off the team, use `alter role sara nologin;`. To clear their status as well: `delete from tokenling.status where member = 'sara';`
 
@@ -43,14 +43,14 @@ To take someone off the team, use `alter role sara nologin;`. To clear their sta
 | Releases | See, add, tick the checklist, change the stage | Remove it |
 | Tests | See, add | Change it |
 
-These rules are in the database, so they also hold for someone who connects without Tokenling.
+These rules are in the database, so they also hold for someone who connects without Tokening.
 
 ## Good to know
 
 - Status goes out within 20 seconds of a change, and only when something changed. Without internet your work goes on, and the latest status follows later.
 - Two people see one project when their copies have the same `origin` address. A fork has another address, so it shows up as another project. A project without an `origin` is matched by its name.
 - If your server uses its own certificate, add the certificate file to the address: `?sslrootcert=/path/to/server-ca.crt`
-- Each open Tokenling uses one connection for a few seconds at a time. For a large team, check the connection limit of your server.
-- Turn on backups at your host. Tokenling doesn't make them.
+- Each open Tokening uses one connection for a few seconds at a time. For a large team, check the connection limit of your server.
+- Turn on backups at your host. Tokening doesn't make them.
 - One server holds one team, because Postgres logins belong to the whole server.
 - **Disconnect** removes your status from the team and forgets the address.

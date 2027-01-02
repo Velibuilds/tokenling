@@ -1,5 +1,5 @@
 //! Signing in to Claude with Claude Code's own login. The browser opens, you finish there, and Claude Code keeps the login by itself.
-//! Tokenling never sees a password, a code or a key. It only asks Claude Code who is signed in.
+//! Tokening never sees a password, a code or a key. It only asks Claude Code who is signed in.
 use crate::{agents::claude_cmd, agents::there, store::text, sys::{cut, es, kill_tree, quiet, run, Res}};
 use regex::Regex;
 use serde_json::{json, Value};

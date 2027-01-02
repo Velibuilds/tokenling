@@ -1,4 +1,4 @@
-//! Two agents that keep going by themselves. The Improver suggests how Tokenling can work better, the Caretaker looks after your projects,
+//! Two agents that keep going by themselves. The Improver suggests how Tokening can work better, the Caretaker looks after your projects,
 //! one a day. They read and suggest. A suggestion waits on Your yes, and only then goes down the same pipeline as any other work.
 use crate::{agents::Job, board::parsed, clients::{bare, flat, list, yes}, inspect, papers::{inside as object, word}, projects::{folders, inside}, settings, store::{load, now, text}, sys::{b36, base, cut, es, millis, write_json, Res, WORDS}};
 use regex::Regex;
@@ -29,14 +29,14 @@ const CARE: &str = r#"You look after the software project "@NAME@", in this fold
 At most 2 ideas.
 
 "#;
-const IMPROVE: &str = r#"You make Tokenling better, the app in this folder: pixel cards on a desktop and a phone page that show agents at work and ask for a yes. Read README.md first. Then look at what happened lately, below. If something keeps going wrong or keeps being changed or refused, suggest what would stop that. If nothing did, read the code as someone who uses it every day and suggest only what would clearly help them.
+const IMPROVE: &str = r#"You make Tokening better, the app in this folder: pixel cards on a desktop and a phone page that show agents at work and ask for a yes. Read README.md first. Then look at what happened lately, below. If something keeps going wrong or keeps being changed or refused, suggest what would stop that. If nothing did, read the code as someone who uses it every day and suggest only what would clearly help them.
 - Keep its look (clay pixel style), its safety rules, and that nothing leaves without the person's yes. Never suggest weakening those, or letting an agent approve anything.
 - It is a public project. Never put a name of a person, client, company, other project, folder or address in an idea.
 At most 3 ideas.
 
 "#;
 
-/// list: your projects. start({project, folder, text}): begins a job. view(address, folder): takes pictures. busy: is anything else going on. log: the app's own error file. app: Tokenling's own code. changed only rings a bell.
+/// list: your projects. start({project, folder, text}): begins a job. view(address, folder): takes pictures. busy: is anything else going on. log: the app's own error file. app: Tokening's own code. changed only rings a bell.
 pub struct Around { pub think: Box<dyn Fn(&Job, &Path, String) -> Res<String> + Send + Sync>, pub list: Box<dyn Fn() -> Vec<Value> + Send + Sync>, pub start: Box<dyn Fn(&Value) -> Res<()> + Send + Sync>, pub view: Box<dyn Fn(&str, &Path) -> Res<Value> + Send + Sync>, pub busy: Box<dyn Fn() -> bool + Send + Sync>, pub changed: Box<dyn Fn() + Send + Sync>, pub log: PathBuf, pub app: PathBuf }
 struct Going { who: &'static str, job: Arc<Job>, project: Option<Value>, step: String }
 pub struct In { root: PathBuf, a: Around, now: Mutex<Vec<Going>>, closing: AtomicBool, books: Mutex<()> }
@@ -72,7 +72,7 @@ impl Keepers {
     pub fn stop_all(&self) { self.0.closing.store(true, SeqCst); let l: Vec<_> = self.0.now.lock().unwrap().iter().map(|g| g.job.clone()).collect(); for j in l { j.kill(); } }
     /// The Decisions card shows when each one last ran.
     fn report(&self, who: &str, ok: bool, note: &str) { let _one = self.0.books.lock().unwrap(); let f = self.0.root.join("health.json"); let mut h = load(&f).filter(|h| h.is_object()).unwrap_or_else(|| json!({})); let mut l: Vec<Value> = list(&h, "jobs").iter().filter(|j| j["name"] != title(who)).cloned().collect(); l.push(json!({ "name": title(who), "ok": ok, "last": now(), "note": flat(note, 200) })); h["jobs"] = json!(l); if let Err(e) = write_json(&f, &h) { eprintln!("health: {e}"); } }
-    pub fn hearing(&self) -> Vec<Value> { self.0.now.lock().unwrap().iter().map(|g| { let p = g.project.as_ref().map(|p| text(p, "name")); json!({ "id": g.who, "title": title(g.who), "agent": true, "lane": "working", "step": p.map_or(g.step.clone(), |p| format!("{p}: {}", g.step)), "project": p.unwrap_or("Tokenling") }) }).collect() }
+    pub fn hearing(&self) -> Vec<Value> { self.0.now.lock().unwrap().iter().map(|g| { let p = g.project.as_ref().map(|p| text(p, "name")); json!({ "id": g.who, "title": title(g.who), "agent": true, "lane": "working", "step": p.map_or(g.step.clone(), |p| format!("{p}: {}", g.step)), "project": p.unwrap_or("Tokening") }) }).collect() }
 
     /// The project you used last that has changed since the last check, then the one that waited longest. Folders under "leave" are never opened.
     pub fn pick(&self, name: &str) -> Option<Value> {
@@ -106,7 +106,7 @@ impl Keepers {
         let app = &self.0.a.app; let r = parse(&(self.0.a.think)(job, app, format!("{IMPROVE}What happened in the last two weeks:\n{what}\n{}\n{FORM}", before(&old)))?)?; let every = (self.0.a.list)(); let own = every.iter().position(|x| inside(&app.to_string_lossy(), &first(x)));
         // Its jobs end up on a public branch, so an idea that names one of your other projects is dropped.
         let others: Vec<String> = every.iter().enumerate().filter(|(i, _)| Some(*i) != own).map(|x| bare(text(x.1, "name"))).filter(|n| n.chars().count() > 3).collect(); let ideas: Vec<Value> = fresh(list(&r, "ideas"), &old, 3).into_iter().filter(|i| { let all = format!(" {} ", bare(&i.as_object().unwrap().values().map(word).collect::<Vec<_>>().join(" "))); !others.iter().any(|n| all.contains(&format!(" {n} "))) }).collect(); let n = ideas.len();
-        let p = own.map(|i| &every[i]); self.offer(who, ideas, p.map_or("Tokenling", |p| text(p, "name")), &p.map_or(app.to_string_lossy().into_owned(), first), None)?; Ok(match n { 0 => "No idea good enough this time".into(), 1 => "1 new idea".into(), n => format!("{n} new ideas") })
+        let p = own.map(|i| &every[i]); self.offer(who, ideas, p.map_or("Tokening", |p| text(p, "name")), &p.map_or(app.to_string_lossy().into_owned(), first), None)?; Ok(match n { 0 => "No idea good enough this time".into(), 1 => "1 new idea".into(), n => format!("{n} new ideas") })
     }
     fn offer(&self, who: &str, ideas: Vec<Value>, project: &str, folder: &str, pics: Option<&Path>) -> Res<()> {
         re!(PNG, r"^[\w-]+\.png$"); let t = b36(millis()); let mut new = vec![];

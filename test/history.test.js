@@ -1,5 +1,5 @@
 'use strict';
-// Old chats and memories, new projects, and work that was started before Tokenling.
+// Old chats and memories, new projects, and work that was started before Tokening.
 const assert = require('assert'), cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), { Shelf, owner, hide } = require('../src/history'), P = require('../src/projects'), { Runner } = require('../src/runner');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-')), put = (f, s) => { f = path.join(T, f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; }, git = (d, ...a) => cp.execFileSync('git', ['-C', d, '-c', 'core.autocrlf=false', '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const say = (type, content, o = {}) => JSON.stringify({ type, message: { role: type, content }, timestamp: '2026-12-01T10:00:00Z', cwd: 'C:\\Users\\old\\code\\shop\\api', entrypoint: 'cli', ...o }) + '\n';

@@ -1,5 +1,5 @@
 'use strict';
-// The Claude and Music cards (from PixelWidgets) and Tokenling (from the Claude Board).
+// The Claude and Music cards (from PixelWidgets) and Tokening (from the Claude Board).
 const show = (...k) => { box.replaceChildren(...k.filter(Boolean)); fit(); };
 const icon = (cls, s, px, tint, fn, name) => { const b = btn(sprite(s, px, tint), cls, fn, name); return b; };
 
@@ -78,7 +78,7 @@ if (CARD === 'stats') {
     const [a, b, ...body] = need && (!D || !D.days.length) ? [D ? 'No chats yet' : 'One moment', D ? 'Claude Code chats show up here' : wait] : pages[p][1]();
     const go = (n) => () => { p = (p + n + pages.length) % pages.length; draw(); };
     show(el('div', 'top', sprite(tokens < 5e4 ? 'lingasleep' : 'ling', 7, null, { T: tier[2], S: tier[3] }), el('div', 't', el('h1', 'm', a), el('div', 'sub', b)), el('div', 'flip', icon('sq', 'prev', 3, '#f0eee6', go(-1), 'Previous page'), icon('sq', 'next', 3, '#f0eee6', go(1), 'Next page'))),
-      el('div', 'page', ...body), note(end ? 'on' : D ? 'ok' : '', join(pages[p][0], p + 1 + ' of ' + pages.length, D ? 'Tokenling: ' + tier[1].toLowerCase() : '', end && p !== 5 ? 'focus ' + clock() : '')));
+      el('div', 'page', ...body), note(end ? 'on' : D ? 'ok' : '', join(pages[p][0], p + 1 + ' of ' + pages.length, D ? 'Tokening: ' + tier[1].toLowerCase() : '', end && p !== 5 ? 'focus ' + clock() : '')));
     if (f || fl) { const t = [...document.querySelectorAll('button')].find((x) => (fl ? x.getAttribute('aria-label') === fl : x.textContent === f)); if (t) t.focus({ focusVisible: false }); }
   };
   setInterval(() => { if (!end) return; if (Date.now() >= end) { phase = phase === 'work' ? 'break' : 'work'; left = phase === 'work' ? 25 * 60 : 5 * 60; end = Date.now() + left * 1000; const c = document.getElementById('card'); c.classList.add('ring'); setTimeout(() => c.classList.remove('ring'), 3200); } draw(); }, 1000);

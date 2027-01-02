@@ -28,7 +28,7 @@ app.on('second-instance', () => lift());
 // ---- the Everything Claude folder
 let last = null, gone = false, told = '', begun = false;
 const withPipe = (s) => ({ ...s, pipe });
-// A Windows or Mac notification, only when you aren't looking at Tokenling anyway.
+// A Windows or Mac notification, only when you aren't looking at Tokening anyway.
 let known = null, wasBusy = new Map();
 function ring(title, body, to) { if (demo || !Notification.isSupported() || settings.read(REAL).notify === false || BrowserWindow.getFocusedWindow()) return; const n = new Notification({ title, body: String(body || '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').slice(0, 180) }); n.on('click', () => { if (oneWin()) { openStudio(); if (studio) setTimeout(() => studio.webContents.send('go', to), 300); } else lift(); }); n.show(); }
 function newsOf(d) { const l = [...d.approvals, ...(d.needs || [])], ids = new Set(l.map((a) => a.id)); if (known && !demo) { const n = l.filter((a) => !known.has(a.id)); if (n.length === 1) ring('Needs your yes', n[0].title, { t: 'chat', id: MAINID }); else if (n.length) ring('Needs your yes', n.length + ' things are waiting for you', { t: 'chat', id: MAINID }); } if (!demo) known = ids; }
@@ -73,12 +73,12 @@ function pickLook() {
   if (!MAC) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => w.show()); w.on('closed', () => { picker = null; }); w.loadFile(path.join(__dirname, 'pick.html')).catch((e) => console.error('looks:', e.message));
 }
 const showCard = (c) => { if (c === 'wall') return openWall(); if (oneWin()) { if (c === 'chan') return goStudio({ t: 'chat', id: chan || MAINID }); asked4.add(c); keepOpen(); refresh(); return goStudio({ t: 'widget', id: c }); } asked4.add(c); keepOpen(); gone = false; refresh(); if (alive(c)) wins[c].showInactive(); topTill = Date.now() + 8000; layer(); };
-// ---- the one window. Closing it puts it away, Tokenling goes on in the tray.
+// ---- the one window. Closing it puts it away, Tokening goes on in the tray.
 // On a Mac a window that hides in full screen leaves an empty black screen behind, so it leaves full screen first.
 const putAway = (w) => { if (MAC && w.isFullScreen()) { w.once('leave-full-screen', () => w.hide()); w.setFullScreen(false); } else w.hide(); };
 function openStudio() {
   if (studio) { if (studio.isMinimized()) studio.restore(); studio.show(); return Promise.resolve(studio.focus()); } const b = cfg.studio || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1480, a.width), height = Math.min(b.height || 900, a.height), mac = process.platform === 'darwin';
-  const w = studio = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 760, minHeight: 480, show: false, title: 'Tokenling', backgroundColor: '#1a1a19', autoHideMenuBar: true, titleBarStyle: mac ? 'hiddenInset' : 'hidden', ...(mac ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#b4b2a8', height: 46 } }), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, sandbox: true } });
+  const w = studio = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 760, minHeight: 480, show: false, title: 'Tokening', backgroundColor: '#1a1a19', autoHideMenuBar: true, titleBarStyle: mac ? 'hiddenInset' : 'hidden', ...(mac ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#b4b2a8', height: 46 } }), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, sandbox: true } });
   if (!mac) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.webContents.on('will-frame-navigate', (e) => { if (!/^file:/.test(e.url)) e.preventDefault(); }); w.webContents.on('context-menu', (_e, p) => { if (!p.isEditable && !p.selectionText) openMenu(w); else Menu.buildFromTemplate([{ role: 'cut', enabled: p.isEditable }, { role: 'copy' }, { role: 'paste', enabled: p.isEditable }]).popup({ window: w }); });
   w.webContents.on('did-frame-finish-load', (_e, top) => { if (!top) tellMedia(); }); const keep = () => { cfg.studio = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }; w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); });
   w.on('close', (e) => { keep(); if (!app.quitting && oneWin()) { e.preventDefault(); putAway(w); } }); w.on('closed', () => { studio = null; }); return w.loadFile(path.join(__dirname, 'window.html'), { query: { look: 'window' } }).catch((e) => console.error('window:', e.message));
@@ -92,7 +92,7 @@ function setLayout(l) {
 function openWall() {
   if (oneWin()) return goStudio({ t: 'board' });
   if (wall) { if (wall.isMinimized()) wall.restore(); wall.show(); return wall.focus(); } const b = cfg.wall || {}, on = Number.isFinite(b.x) && onScreen(b), a = (on || home()).workArea, width = Math.min(b.width || 1360, a.width), height = Math.min(b.height || 840, a.height);
-  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokenling board', ...(looks.frost(look) ? looks.glass() : { backgroundColor: { pixel: '#1d1a17', glass: '#1a2632', liquid: '#dfe9f5', paper: '#fffefa' }[look] }), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const w = wall = new BrowserWindow({ width, height, x: on ? b.x : a.x + ((a.width - width) >> 1), y: on ? b.y : a.y + ((a.height - height) >> 1), minWidth: 560, minHeight: 420, show: false, title: 'Tokening board', ...(looks.frost(look) ? looks.glass() : { backgroundColor: { pixel: '#1d1a17', glass: '#1a2632', liquid: '#dfe9f5', paper: '#fffefa' }[look] }), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   if (!MAC) w.setMenu(null); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); w.once('ready-to-show', () => { if (b.max) w.maximize(); w.show(); }); w.on('close', () => { cfg.wall = { ...w.getNormalBounds(), max: w.isMaximized() }; save(); }); w.on('closed', () => { wall = null; }); w.loadFile(path.join(__dirname, 'wall.html'), { query: dress() }).catch((e) => console.error('board:', e.message));
 }
 function closeCard(c) { if (c === 'wall') return wall && wall.close(); if (c === 'all') return ['wall', ...KEYS.slice(1)].forEach(closeCard); if (c === 'claude' || !CARDS[c]) return; asked4.delete(c); keepOpen(); if (OWN.includes(c) && last) board.close(last, mem, pipe, c); if (alive(c)) wins[c].blur(); refresh(); if (alive(c)) { wins[c].destroy(); delete wins[c]; delete spots[c]; place(); } away(); }
@@ -178,7 +178,7 @@ function startHelper() {
   helper = MAC ? mac.music(heard, () => up('music')) : desk.run('desk', [], heard, () => { helper = null; });
 }
 
-// ---- Tokenling: usage read from the Claude Code chats on this computer
+// ---- Tokening: usage read from the Claude Code chats on this computer
 async function readUsage() {
   try { const d = await collector.refresh((p) => { if (!index) send('stats', 'usage', { reading: p }); }); if (d) { index = d; send('stats', 'usage', d); if (phone) phone.send('usage', d); } }
   catch (e) { console.error('usage:', e.message); if (!index) send('stats', 'usage', { error: 'Couldn’t read the chats' }); }
@@ -205,10 +205,10 @@ async function startPhone() {
   phone.look = () => look; phone.onPaired = () => lookPhone(); if (!(await phone.listen())) phone = null; await lookPhone(); setInterval(() => lookPhone(), 30000);
 }
 
-// Your own choices, kept in settings.json in your Tokenling folder.
+// Your own choices, kept in settings.json in your Tokening folder.
 let whatsapp = null, connected = [], askedApps = 0;
 const lookApps = () => { if (Date.now() - askedApps < 6e4) return; askedApps = Date.now(); const c = Runner.cmd(); settings.apps(c[0], c.slice(1)).then((l) => { if (l.length) connected = l; }); };
-function set(o) { try { settings.write(REAL, o); } catch (e) { dialog.showErrorBox('Tokenling', e.message + '.'); } tellMe({}); }
+function set(o) { try { settings.write(REAL, o); } catch (e) { dialog.showErrorBox('Tokening', e.message + '.'); } tellMe({}); }
 function setup() {
   lookApps(); whatsapp.look(true); const now = agents.chosen(REAL), s = settings.read(REAL), cals = core.outbox.calendars(), picked = Array.isArray(s.whatsapp) ? s.whatsapp : [], names = [...new Set([...picked, ...whatsapp.names])].sort((a, b) => a.localeCompare(b)), more = connected.filter((n) => /calendar/i.test(n) && !Object.values(cals).includes(n));
   return [{ label: 'Look', submenu: [...Object.entries(looks.LOOKS).map(([id, [name]]) => ({ label: name, type: 'radio', checked: look === id, click: () => setLook(id) })), { type: 'separator' }, { label: 'See them side by side', click: pickLook }] }, { label: 'The AI that does the work', submenu: [...Object.entries(agents.AGENTS).map(([id, name]) => { const there = agents.there(id); return { label: name + (there ? '' : ' (not installed)'), type: 'radio', enabled: there, checked: now.id === id, click: () => set({ agent: id }) }; }), ...(now.id === 'own' ? [{ label: now.name, type: 'radio', checked: true }] : [])] },
@@ -218,7 +218,7 @@ function setup() {
     { label: 'Open settings.json', click: () => { if (!fs.existsSync(path.join(REAL, 'settings.json'))) set({}); shell.openPath(path.join(REAL, 'settings.json')); } }];
 }
 
-const keeping = () => { const s = settings.read(REAL), go = (who) => { try { core.keepers.run(who); } catch (e) { dialog.showErrorBox('Tokenling', e.message + '.'); } }; return [['improver', 'Improver: ideas for Tokenling, once a day'], ['caretaker', 'Caretaker: checks one project a day']].map(([who, label]) => ({ label, type: 'checkbox', checked: s[who] === true, click: () => set({ [who]: s[who] !== true }) })).concat([{ type: 'separator' }, { label: 'Look for improvements now', enabled: !core.keepers.now.has('improver'), click: () => go('improver') }, { label: 'Check the next project now', enabled: !core.keepers.now.has('caretaker'), click: () => go('caretaker') }]); };
+const keeping = () => { const s = settings.read(REAL), go = (who) => { try { core.keepers.run(who); } catch (e) { dialog.showErrorBox('Tokening', e.message + '.'); } }; return [['improver', 'Improver: ideas for Tokening, once a day'], ['caretaker', 'Caretaker: checks one project a day']].map(([who, label]) => ({ label, type: 'checkbox', checked: s[who] === true, click: () => set({ [who]: s[who] !== true }) })).concat([{ type: 'separator' }, { label: 'Look for improvements now', enabled: !core.keepers.now.has('improver'), click: () => go('improver') }, { label: 'Check the next project now', enabled: !core.keepers.now.has('caretaker'), click: () => go('caretaker') }]); };
 const login = () => ({ path: process.execPath, args: [`"${path.join(__dirname, '..')}"`] });
 const menu = () => Menu.buildFromTemplate([
   { label: `Bring to front or hide (${keys('Control+Alt+E')})`, click: toggle },
@@ -237,14 +237,14 @@ const menu = () => Menu.buildFromTemplate([
   { label: 'Notifications', type: 'checkbox', checked: settings.read(REAL).notify !== false, click: () => set({ notify: settings.read(REAL).notify === false ? undefined : false }) }, { label: 'Use another Claude account for calls...', click: () => setUpCalls('own') },
   ...(core && orca.cli() ? [{ label: 'Run agents in Orca', type: 'checkbox', checked: !!core.orca, click: () => setOrca(!core.orca) }] : []),
   { label: 'Stay behind other windows', type: 'checkbox', checked: !!cfg.behind, click: () => { cfg.behind = !cfg.behind; save(); } },
-  { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = core.papers.clients.dir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: () => addProject().catch((e) => dialog.showErrorBox('Tokenling', e.message)) }, { label: 'Read usage again', click: readUsage },
-  { type: 'separator' }, MAC ? { label: 'Open at login', type: 'checkbox', checked: mac.atLogin(), click: (i) => { try { mac.setLogin(i.checked, process.execPath, path.join(__dirname, '..')); } catch (e) { dialog.showErrorBox('Tokenling', e.message); } } } : { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
+  { type: 'separator' }, { label: 'Demo work', type: 'checkbox', checked: demo, click: () => setDemo(!demo) }, { label: 'Open the folder', click: () => shell.openPath(root()) }, { label: 'My documents', enabled: !!(core && core.papers && core.papers.kinds().length), click: () => { const d = core.papers.clients.dir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } }, core.orca ? { label: 'Open Orca', click: () => openOrca() } : { label: 'Add a project folder...', click: () => addProject().catch((e) => dialog.showErrorBox('Tokening', e.message)) }, { label: 'Read usage again', click: readUsage },
+  { type: 'separator' }, MAC ? { label: 'Open at login', type: 'checkbox', checked: mac.atLogin(), click: (i) => { try { mac.setLogin(i.checked, process.execPath, path.join(__dirname, '..')); } catch (e) { dialog.showErrorBox('Tokening', e.message); } } } : { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings(login()).openAtLogin, click: (i) => app.setLoginItemSettings({ ...login(), openAtLogin: i.checked }) }, { label: 'Quit', click: () => app.quit() }]);
 
 // One right-click can arrive twice, from Windows and from the page. A second menu would close the first, and so would moving the cards while it is open.
 let menuAt = 0, menuOpen = false;
 function openMenu(w) { if (menuOpen || Date.now() - menuAt < 300) return; menuAt = Date.now(); menuOpen = true; const m = menu(); w.focus(); m.popup({ window: w, callback: () => { menuOpen = false; menuAt = Date.now(); away(); } }); }
 async function make(c) {
-  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? looks.glass() : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokenling: ' + CARDS[c],
+  const w = wins[c] = new BrowserWindow({ width: W, height: high[c], show: false, frame: false, ...(looks.frost(look) ? looks.glass() : { transparent: true }), hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, title: 'Tokening: ' + CARDS[c],
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: c !== 'stats' } });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault());
   w.on('system-context-menu', (e) => { e.preventDefault(); openMenu(w); }); w.webContents.on('context-menu', () => openMenu(w));
@@ -257,7 +257,7 @@ async function make(c) {
 // The Rust version may have the same folder open. Two at once would do every job twice.
 const taken = () => new Promise((ok) => { if (process.env.EVERYTHING_CLAUDE) return ok(false); const c = require('net').connect(Number(process.env.TOKENLING_PORT) || 4713, '127.0.0.1', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.setTimeout(800, () => { c.destroy(); ok(false); }); });
 app.whenReady().then(async () => {
-  if (await taken()) { dialog.showErrorBox('Tokenling', 'Tokenling is already open. Quit that one first, from its icon near the clock.'); return app.exit(0); }
+  if (await taken()) { dialog.showErrorBox('Tokening', 'Tokening is already open. Quit that one first, from its icon near the clock.'); return app.exit(0); }
   resetDemo(); orca = new Orca(); core = new Core(REAL, orca.cli() && settings.read(REAL).orca !== false ? orca : null); whatsapp = new WhatsApp({ root: REAL, chats: () => { const l = settings.read(REAL).whatsapp; return cfg.meetings && Array.isArray(l) ? l : []; } });
   core.outbox = new Outbox({ root: REAL, runner: core.runner, changed: () => core.push(), open: async ({ link, file }) => { if (link) return shell.openExternal(link); const e = await shell.openPath(file); if (e) throw new Error(e); } });
   core.meetings = new Meetings({ root: REAL, whatsapp, add: () => (!core.orca ? 'No projects yet. Right-click the card and choose Add a project folder' : core.orca.up ? 'Orca has no git projects yet. Add yours there, then answer again' : 'Orca is closed. Open it, then answer again'), invite: (o, m, key) => core.outbox.create('invite', o, m.text, { from: m.title, key }), runner: core.runner, list: () => core.list || [], start: (o) => core.runner.create(o), changed: () => core.push(), minutes: (m) => { if (core.papers.kinds().includes('minutes')) core.papers.create({ kind: 'minutes', about: m.text, title: m.title, meeting: m.title, at: m.at, exact: m.exact, key: m.id.replace(/[^a-z0-9]/gi, '').slice(-24).toLowerCase() }); }, offer: (o, m, key) => { if (core.papers.kinds().includes('proposal')) core.papers.create({ kind: 'proposal', key: 'offer' + key, title: o.client, about: `Write a proposal for ${o.client}: ${o.what}\n\nIt comes from this meeting:\n${m.text}` }); } }); core.papers = new Papers({ root: REAL, runner: core.runner, changed: () => core.push(), opened: ({ file, link }) => (link.startsWith('https://mail.google.com/') ? shell.openExternal(link) : shell.showItemInFolder(file)) }); core.on('data', push);
@@ -319,7 +319,7 @@ app.whenReady().then(async () => {
   takeKey(); (oneWin() ? openStudio() : make('claude')).then(() => { begun = true; startHelper(); startPhone(); collector.load().then(readUsage); refresh(); if (first && !demo && !oneWin()) pickLook(); });
   screen.on('display-metrics-changed', place); screen.on('display-removed', place); screen.on('display-added', place);
   const px = Buffer.alloc(16 * 16 * 4); for (let i = 0; i < 256; i++) { const x = i % 16, y = i >> 4, on = x > 1 && x < 14 && y > 2 && y < 13, eye = on && (x === 5 || x === 10) && y > 5 && y < 9; px.set(eye ? [19, 20, 20, 255] : on ? [87, 119, 217, 255] : [0, 0, 0, 0], i * 4); }
-  tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 })); tray.setToolTip('Tokenling'); const trayMenu = () => tray.popUpContextMenu(menu()); tray.on('click', MAC ? trayMenu : toggle); tray.on('right-click', trayMenu);
+  tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 })); tray.setToolTip('Tokening'); const trayMenu = () => tray.popUpContextMenu(menu()); tray.on('click', MAC ? trayMenu : toggle); tray.on('right-click', trayMenu);
   globalShortcut.register('Control+Alt+E', toggle);
   setInterval(settle, 1500); setInterval(() => tellMe({}), 60000); setInterval(readUsage, 5 * 60000);
 });

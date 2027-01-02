@@ -85,7 +85,7 @@ function yesCard() {
   const show = () => callYes(), e = el('div', 'box ask', el('div', 'top', el('span', '', ['Needs your yes', a.project, a.kind].filter(Boolean).join(' · ')), next), h, p, full, acts(hard ? ['Answer it', show, true] : [a.ask ? 'Start it' : a.yes || 'Approve', () => say('approve'), true], !hard && !a.ask && ['Change it', () => { reply = { id: a.id, title: a.title }; extra(); draw(); q.focus(); }], ['No', () => say('no')], (a.more || arr(a.files).length) && [open1 ? 'Hide the details' : 'Read the details', () => { yesOpen = open1 ? '' : a.id; draw(); }], a.picture && !hard && ['See the picture', show])); e.dataset.id = a.id; return e;
 }
 const acts = (...l) => el('div', 'acts', ...l.filter(Boolean).map(([t, fn, hot]) => { const b = el('button', hot ? 'hot' : '', t); b.type = 'button'; b.onclick = fn; return b; })), box = (t, p, a) => { const h = el('h3', '', t), x = el('p', '', p); h.dir = x.dir = 'auto'; return el('div', 'box', h, x, a); };
-// ---- work that was started before Tokenling
+// ---- work that was started before Tokening
 const lefts = {}; let leftBusy = false;
 async function leftOf(n) { try { lefts[n] = await window.live.unfinished(n); } catch (e) { lefts[n] = { ok: false, list: [], error: e.message }; } }
 const leftRow = (n, w) => box(w.own ? 'Unsaved work in your own folder' : w.branch || 'A copy without a name', [w.files ? w.files + (w.files === 1 ? ' unsaved file' : ' unsaved files') : '', w.commits ? w.commits + (w.commits === 1 ? ' commit' : ' commits') + ' not in the main version' : '', w.when ? 'last touched ' + new Date(w.when).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''].filter(Boolean).join(' · ') + (w.last && w.commits ? '\n' + w.last : ''), w.taken ? el('p', 'came', 'An agent has it') : acts(['Finish this', async () => { tell('Handing it over...'); const r = await window.live.bring(n, w.dir, ''); if (r.ok) w.taken = true; tell(r.ok ? 'An agent has it. It works on a copy and asks before anything goes out.' : r.error, !r.ok); drawn = ''; draw(); }]));
@@ -208,7 +208,7 @@ function paint() {
 // ---- writing
 // Hidden, the box has no height to measure. It is measured again when it shows.
 let tip = '', off = null;
-// What you were writing is kept on disk, so it is still there after Tokenling closes.
+// What you were writing is kept on disk, so it is still there after Tokening closes.
 let saving = 0; const save = () => { if (!window.live.drafts) return; clearTimeout(saving); saving = setTimeout(() => { drafts[key()] = q.value; const full = (o, is) => Object.fromEntries(Object.entries(o).filter(([, v]) => is(v))); window.live.drafts({ drafts: full(Box.keep(drafts), (v) => v && v.trim()), added: full(added, (v) => arr(v).length) }).catch(() => {}); }, 250); };
 function size() { $('#tab').hidden = !tip || !!q.value; if (PHONE) { const some = !!q.value.trim() || arr(added[key()]).length; $('#send').hidden = !some; $('#call').classList.toggle('off', !!some); } q.style.height = 'auto'; if (q.scrollHeight) q.style.height = Math.min(q.scrollHeight, 170) + 'px'; }
 // Above the message box: files you added, and what a change is about.
@@ -248,8 +248,8 @@ function account() {
 function loginCard() {
   const a = who(); if (PHONE || !window.live.login || (S && S.demo)) return null;
   if (a.busy) return box('Finish in your browser', 'Log in to Claude on the page that opened. This goes away by itself once you’re in.', acts(['Open the page again', () => work(window.live.login('page'), 'Opened in your browser')], ['Stop', () => window.live.login('stop')]));
-  if (a.state === 'missing') return box('Claude Code isn’t installed', 'Tokenling works through Claude Code and your own Claude plan. Install it, then press Look again.', acts(['Get Claude Code', () => window.live.openWeb('https://claude.com/claude-code'), true], ['Look again', () => window.live.login('look')]));
-  return a.state === 'out' ? box('Log in with Claude', (a.error ? a.error + '\n' : '') + 'Your browser opens and you log in there, with your own Claude plan. Tokenling never sees your password.', acts(['Log in with Claude', logIn, true])) : null;
+  if (a.state === 'missing') return box('Claude Code isn’t installed', 'Tokening works through Claude Code and your own Claude plan. Install it, then press Look again.', acts(['Get Claude Code', () => window.live.openWeb('https://claude.com/claude-code'), true], ['Look again', () => window.live.login('look')]));
+  return a.state === 'out' ? box('Log in with Claude', (a.error ? a.error + '\n' : '') + 'Your browser opens and you log in there, with your own Claude plan. Tokening never sees your password.', acts(['Log in with Claude', logIn, true])) : null;
 }
 if (!PHONE && window.live.login) { const w = $('#who'); w.disabled = false; w.onclick = account; }
 // A name asked for in the small menu.

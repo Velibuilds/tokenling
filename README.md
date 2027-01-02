@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="Tokenling. Your coding agents do the work. You say yes."></p>
+<p align="center"><img src="docs/banner.png" alt="Tokening. Your coding agents do the work. You say yes."></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d97757" alt="MIT license"></a>
@@ -17,15 +17,15 @@
   <a href="#the-rust-version">Rust</a>
 </p>
 
-Tokenling is one window for all your work with coding agents, on Windows or a Mac. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have, while you watch the pipeline move. The papers around the work, from the proposal to the receipt, are prepared as well. Nothing goes out until you press **Approve**, on your computer or your phone.
+Tokening is one window for all your work with coding agents, on Windows or a Mac. Say or type what you want and your coding agents plan it, build it and check it, on the Claude subscription you already have, while you watch the pipeline move. The papers around the work, from the proposal to the receipt, are prepared as well. Nothing goes out until you press **Approve**, on your computer or your phone.
 
 ![The cards on a desktop](docs/desktop.png)
 
-## Meet Tokenling
+## Meet Tokening
 
 It lives on the usage card. It sleeps until you use Claude Code, then grows through the day.
 
-![Tokenling from asleep to full](docs/stages.png)
+![Tokening from asleep to full](docs/stages.png)
 
 > [!WARNING]
 > This is an early version. It has been tested on Windows with practice projects. The Mac version is newer and less tested. Try it first on a project that is already pushed somewhere safe.
@@ -37,8 +37,8 @@ It lives on the usage card. It sleeps until you use Claude Code, then grows thro
 You need Windows 10 or 11, or a Mac, [Node.js](https://nodejs.org) 22 or newer, git, and [Claude Code](https://claude.com/claude-code), signed in with your subscription. [Codex](https://developers.openai.com/codex/cli) works too. [Orca](https://github.com/stablyai/orca) is optional.
 
 1. Download or clone this repository.
-2. Double-click `Tokenling.cmd`, or `Tokenling.command` on a Mac. The first start builds or downloads what it needs.
-3. Your projects show up by themselves when Orca is installed. Without it, Tokenling finds the ones you used Claude Code in last. Add others with **Add a project folder** in the right-click menu.
+2. Double-click `Tokening.cmd`, or `Tokening.command` on a Mac. The first start builds or downloads what it needs.
+3. Tokening finds the projects you used Claude Code in last. Add others with **New project** on the left, or **Add a project folder** in the right-click menu. In the Electron version, projects from Orca show up too when it is installed.
 4. Right-click anywhere and pick **Demo work** to see it with made-up work.
 
 `Ctrl` + `Alt` + `E` shows or hides the cards. Right-click any card to open others, choose screens, start with your computer, or quit. On a Mac, `Alt` is the `Option` key, calls start with `Ctrl` + `Option` + `V`, and the menu is in the menu bar too.
@@ -95,12 +95,12 @@ What each one can do:
 
 ## The cards
 
-Everything is the only card that is always there. It is the main Claude, and it sees all your work and channels. Press `Ctrl` + `Alt` + `Space` and say what you want, or type it: "fix the header on the web shop, and add a contact page to the bus app". It says back what it understood and the work starts. If another program has that shortcut, Tokenling takes `Ctrl` + `Alt` + `T`; the card shows which one.
+Everything is the only card that is always there. It is the main Claude, and it sees all your work and channels. Press `Ctrl` + `Alt` + `Space` and say what you want, or type it: "fix the header on the web shop, and add a contact page to the bus app". It says back what it understood and the work starts. If another program has that shortcut, Tokening takes `Ctrl` + `Alt` + `T`; the card shows which one.
 
 | Card | When | What it does |
 |---|---|---|
 | Everything | Always | Talk or type. Starts, changes and stops work, answers questions, opens the other cards |
-| The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokenling stays for a day with **Carry on** |
+| The pipeline | While anything moves | Every job is a bot that walks from Heard to Done. Click one to see its project or stop it. Work that was cut off by closing Tokening stays for a day with **Carry on** |
 | Your yes | When something needs you | One approval at a time: Approve, Change it, No. Agents in Orca that asked you something show up here too |
 | Board | When you ask | All work and clients in columns, to drag around |
 | Channels | When you ask | A Claude for each part of your work. Read what was said there, or talk to it yourself |
@@ -122,7 +122,7 @@ Approving is always a button. It can't be done by voice, because speech gets mis
 - Dropping never approves anything. A job dropped on Done opens with its details, and Approve is a button there.
 - Every move is also a button on the card itself, for the keyboard. With channels, the row on top shows one part of the work only.
 
-Your own list is `todo.json` in the Tokenling folder.
+Your own list is `todo.json` in the Tokening folder.
 
 ### One Claude, and channels behind it
 
@@ -130,15 +130,17 @@ You talk to one Claude, by typing, by calling and on your phone. It is one chat 
 
 Behind it are channels, one for each part of your work. "Make a channel for the web shop" makes one. Each has its own chat, notes and projects. The main Claude passes things on and tells you when a channel answers, so you can keep talking in the meantime. A channel can only read and start work, like the main one.
 
-They live in `channels\<name>` in the Tokenling folder: `channel.json` (`name`, `folders` for its projects, `brands` for the businesses it writes documents for), `memory.md` with its notes, and a `reference` folder for anything it should be able to look up.
+They live in `channels\<name>` in the Tokening folder: `channel.json` (`name`, `folders` for its projects, `brands` for the businesses it writes documents for), `memory.md` with its notes, and a `reference` folder for anything it should be able to look up.
 
 ### With or without Orca
 
-Tokenling runs the agents itself: each task gets its own copy and branch, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. No terminal opens. In the one window, every job is a session you can open, add to or stop.
+The Rust version runs everything itself and doesn't use Orca.
 
-With Claude Code and [Orca](https://github.com/stablyai/orca) installed, projects and agents come from Orca. Say the name of any project in Orca to work on it. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
+Tokening runs the agents itself: each task gets its own copy and branch, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. No terminal opens. In the one window, every job is a session you can open, add to or stop.
 
-To stop using Orca, untick **Run agents in Orca** in the right-click menu. Your Orca projects move into Tokenling's own list, and jobs that were under way there go on in the same copy.
+In the Electron version, with Claude Code and [Orca](https://github.com/stablyai/orca) installed, projects and agents come from Orca. Say the name of any project in Orca to work on it. A task gets its own copy and branch in Orca, one agent builds it, a fresh one checks it, and then it waits for your **Approve**. See [Safety](#safety) for what agents can and can't do.
+
+To stop using Orca, untick **Run agents in Orca** in the right-click menu. Your Orca projects move into Tokening's own list, and jobs that were under way there go on in the same copy.
 
 ### Meetings become work
 
@@ -151,7 +153,7 @@ Right-click the card and switch on **Take work from my meetings**. It is off unt
 - Calls, emails, invoices and other things a person has to do are left out.
 - The Claude that reads the meeting has no tools at all. Nothing said in a meeting can commit or push: that still takes your Approve.
 
-The transcript and the list of tasks are kept in `meetings` in the Tokenling folder. Text files you put in `meetings\inbox`, such as notes or an exported WhatsApp chat, are read the same way. Transcripts are sent to Claude to be read, so tell the people you meet.
+The transcript and the list of tasks are kept in `meetings` in the Tokening folder. Text files you put in `meetings\inbox`, such as notes or an exported WhatsApp chat, are read the same way. Transcripts are sent to Claude to be read, so tell the people you meet.
 
 ### WhatsApp
 
@@ -159,15 +161,15 @@ The transcript and the list of tasks are kept in `meetings` in the Tokenling fol
 - **Messages to people.** "Tell Omar on WhatsApp that the samples are ready." The message waits on Your yes. **Open WhatsApp** opens the chat on your computer with the words typed in, and you press Send there. The number needs its country code the first time. After that the name is enough. A file can't be added this way.
 - **Messages to you (Windows only).** With **Take work from my meetings** on, the chats you tick in My setup are read from the notifications Windows shows. When a chat has been quiet for five minutes, Claude looks for work in it. It only sees the other person's side, so it always asks you and never starts anything by itself. A chat that is muted, or open in front of you, sends no notification and isn't read. This part is new and has only been tried with made-up notifications.
 
-Tokenling doesn't sign in to WhatsApp or use an unofficial bot, because those can get your number banned.
+Tokening doesn't sign in to WhatsApp or use an unofficial bot, because those can get your number banned.
 
 ### Calendar invites
 
-"Set up a call with Lena tomorrow at three, lena@example.com." The invite waits on Your yes with the day, the time and every guest. Approve puts it in your Google Calendar and Google emails the guests. An address counts only if you said it or approved it before. If the connection drops, Tokenling asks you to look first instead of sending it twice.
+"Set up a call with Lena tomorrow at three, lena@example.com." The invite waits on Your yes with the day, the time and every guest. Approve puts it in your Google Calendar and Google emails the guests. An address counts only if you said it or approved it before. If the connection drops, Tokening asks you to look first instead of sending it twice.
 
 ### Documents wait for your yes
 
-With a `documents` folder in the Tokenling folder, a finished meeting also gets its minutes drafted, and you can ask for the rest: "make a proposal for the bakery, 3,400 for the site". The PDF waits on Your yes, where you can read it, change it in your own words, approve it or drop it.
+With a `documents` folder in the Tokening folder, a finished meeting also gets its minutes drafted, and you can ask for the rest: "make a proposal for the bakery, 3,400 for the site". The PDF waits on Your yes, where you can read it, change it in your own words, approve it or drop it.
 
 - The Claude that writes it has no tools. Quotes, document numbers, tax, email addresses and bank details are dropped if they aren't in the words it was given, and amounts that aren't there are pointed out.
 - If something is missing, the PDF is marked Draft and can't be approved until you add it.
@@ -188,16 +190,17 @@ These are fixed rules, not an AI deciding. Each step is prepared once and waits 
 | "They accepted" | The agreement, the first invoice if part is due before the start, and a question for each part of the work |
 | They accept a change | The extra work, and its price goes on the final invoice |
 | All agreed work is live | The handover and the final invoice |
-| An invoice is past its date | A reminder |
+| An invoice is past its date | A reminder. In the Rust version another one a week later, four at most, and none after you say no |
+| "They said no" (Rust version) | Nothing more is prepared. You can take it back |
 | "They paid" | The receipt. No on the receipt takes the payment back off the record |
 
-Invoices, receipts and reminders are worked out by the program, to the cent. No AI touches those amounts. Different currencies are never added together. Tokenling can't see your bank or your inbox, so you tell it when a client accepts or pays.
+Invoices, receipts and reminders are worked out by the program, to the cent. No AI touches those amounts. Different currencies are never added together. Tokening can't see your bank or your inbox, so you tell it when a client accepts or pays.
 
 ### Two agents that keep going
 
 Both are off until you switch them on under **Agents that keep going** in the right-click menu. Each looks once a day, when nothing else is running, and also when you ask: "check the web shop now", "what should we improve?"
 
-- **The Improver** makes Tokenling itself better. It reads which jobs failed, what the check agent found, what you changed or refused, and errors. Then it suggests at most three improvements.
+- **The Improver** makes Tokening itself better. It reads which jobs failed, what the check agent found, what you changed or refused, and errors. Then it suggests at most three improvements.
 - **The Caretaker** looks after your projects, one a day, starting with the one you used last. It checks for work that isn't saved or pushed, old branches, the last online build and a missing README. Then it builds and opens the project out of sight at phone and desktop size, looks at the pictures, and suggests at most two improvements to the order, the steps or the look. It keeps to each project's own design.
 
 They only read and suggest. An idea waits on Your yes with the reason and how it will be checked. **Start it** sends it down the same pipeline as any other task, so you are asked again before anything is pushed. What you refuse isn't suggested again, and with four ideas waiting they stop looking.
@@ -213,11 +216,11 @@ In `settings.json`, `"leave": ["D:\\Backup"]` lists folders the Caretaker must s
 - **History** has your old Claude Code chats from this computer, and what Claude remembered about each project. Search in all of them, open one, and press **Carry on from this**. To add chats from the Claude app, export your data there under Settings, Privacy, and pick the zip files with **Add chats from the Claude app**. Everything and the agents can look things up there too.
 - **Unfinished work** lists unsaved files and copies with commits that never reached the main version, for each project. **Finish this** gives one to an agent. It works on a copy, so what you had stays as it is, and it ends at your **Approve** like any other job.
 
-Claude Code's own files are only read. What was said is copied to `history` in the Tokenling folder, with keys and passwords it recognizes taken out.
+Claude Code's own files are only read. What was said is copied to `history` in the Tokening folder, with keys and passwords it recognizes taken out.
 
 ### Your team
 
-This is optional. Everyone keeps their own Tokenling, and the team shares one Postgres database, which someone has to set up first. The **Team** page is in the one window, on the computer only.
+This is optional. Everyone keeps their own Tokening, and the team shares one Postgres database, which someone has to set up first. The **Team** page is in the one window, on the computer only.
 
 Nothing is shared until you press **Share with team** on a project. Then the team sees the project's name, your login name, its stage and how many jobs are under way or waiting. It also sees the releases people add, with their test results.
 
@@ -228,7 +231,7 @@ The [team guide](docs/team.md) has the setup.
 ### In the chat
 
 - **Send more while it works.** Claude reads it after the step it is on and answers it all together. `Esc` or the stop button stops the answer. A message that is still waiting can be taken back.
-- **What needs your yes** shows up in the chat too, with the same buttons as the widget. When Tokenling isn't the window you are looking at, you get a notification. Switch those off in the right-click menu.
+- **What needs your yes** shows up in the chat too, with the same buttons as the widget. When Tokening isn't the window you are looking at, you get a notification. Switch those off in the right-click menu.
 - **Files and pictures.** Drop them on the window, paste a picture, or use the plus. They are copied to the chat's own folder.
 - **Speak instead of typing** with the microphone button, if you have [Wispr Flow](https://wisprflow.ai).
 - **Keys.** `Ctrl` + `/` lists them (`Cmd` on a Mac): search, new chat, tasks, hide the sidebar. The up arrow brings your last message back.
@@ -242,13 +245,13 @@ After an answer, the empty message box shows in grey what you may want to say ne
 
 **Call**, or `Ctrl` + `Alt` + `Space`, starts Claude Code's own `/voice call`: Claude's real voice, in a terminal that stays out of sight. Press it again to hang up.
 
-It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokenling within a few seconds. What you both said shows in the chat during the call and stays there. Approving is still a button.
+It knows your projects, jobs, documents and channels, and starts work the same way as in the chat. What it starts shows up in Tokening within a few seconds. What you both said shows in the chat during the call and stays there. Approving is still a button.
 
-The first time, a **Set up calls** button shows up if something is missing. It opens a terminal where you trust the call folder, or sign in. Not every Claude account has `/voice call` yet. If yours doesn't, Tokenling says so, and you can sign in there with one that does. That sign-in is for calls only, and your agents keep using the other one.
+The first time, a **Set up calls** button shows up if something is missing. It opens a terminal where you trust the call folder, or sign in. Not every Claude account has `/voice call` yet. If yours doesn't, Tokening says so, and you can sign in there with one that does. That sign-in is for calls only, and your agents keep using the other one.
 
 ## What happens to a task
 
-1. **A separate copy.** Tokenling, or Orca if you use it, makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
+1. **A separate copy.** Tokening, or Orca if you use it, makes a copy of the project on its own branch. Your folder isn't touched, and unsaved changes aren't included.
 2. **Build.** An agent reads the project's rules, makes a short plan and does the work.
 3. **QA.** A fresh agent checks it against what you asked, then for quality. There is one round of fixes.
 4. **Your yes.** Approve commits the work and puts it on your main branch online, so where a push to main goes live, this goes live. The card says so before you press. Change it sends your note back. No pushes nothing and keeps the work.
@@ -258,14 +261,14 @@ The first time, a **Set up calls** button shows up if something is missing. It o
    - Your own folder follows only when it is on main with no unsaved changes to its files.
    - If the commit or push fails, the job comes back here with the reason, and nothing is sent until you press **Try again**.
    - The Rust version picks the GitHub account by itself. Sign in to each one with `gh auth login`, and every project uses the one that can push to it. The account the rest of your computer uses doesn't change, and Git's credential manager isn't used.
-   - In the Rust version, if the same work reaches the main version another way while the card waits, Tokenling notices within a few minutes, closes the card and puts the job under Done.
+   - In the Rust version, if the same work reaches the main version another way while the card waits, Tokening notices within a few minutes, closes the card and puts the job under Done.
    - In the Rust version, **Ask me again** on a job you said no to brings the same card back. Nothing is sent until you approve it.
-5. **Afterwards.** With GitHub's `gh` signed in, Tokenling follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out.
+5. **Afterwards.** With GitHub's `gh` signed in, Tokening follows the online build. If it fails, you get a card with **Undo**, which takes only this work back out. In the Rust version every finished job has **Undo**, also after a restart.
 
 ## Safety
 
 - Agents can't push. Only your press on Approve does, and it goes to your main branch.
-- Before an agent starts, Tokenling puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
+- Before an agent starts, Tokening puts rules in its copy that block committing, pushing, the usual publish commands, web browsing and connected apps such as email.
 - To check work, agents can run a project's own build and tests. In the Rust version that includes `cargo build`, `cargo check`, `cargo test` and `cargo clippy`. It is the project's code running under your account.
 - With Orca, everything else follows your Orca settings. Orca may start Claude Code with permission prompts off, and then an agent can run any other command your user account can. Only use projects you trust.
 - Those rules are for Claude Code. Codex runs behind its own limits instead. It can only write in its copy, and git can't reach the internet from there, but on Windows other programs it runs can.
@@ -290,7 +293,7 @@ Talk to Claude is the same chat as the card on your computer, by typing or by ca
 
 ## The Rust version
 
-On Windows, `Tokenling.cmd` starts the Rust version when [Rust](https://rustup.rs) is installed. It does everything the Electron one does on the same folder, except for Orca, and takes about half the memory. New things are made for this version only, such as the hidden browser for every agent.
+On Windows, `Tokening.cmd` starts the Rust version when [Rust](https://rustup.rs) is installed. It does everything the Electron one does on the same folder, except for Orca, and takes about half the memory. New things are made for this version only, such as the hidden browser for every agent, logging in with Claude from the window, and renaming or removing projects and channels.
 
 - `rust/engine` does the work: tasks, documents, meetings, calls, the phone link.
 - `rust/app` is the window, made with Tauri. It shows the same pages from `src/`.
@@ -309,6 +312,6 @@ The way agents hand over work was shaped by [Superpowers](https://github.com/obr
 
 Fonts: Pixelify Sans and JetBrains Mono, SIL Open Font License. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 
-Tokenling is independent and isn't made or endorsed by Anthropic. Claude is a trademark of Anthropic. It isn't connected to OpenAI, Google or WhatsApp either.
+Tokening is independent and isn't made or endorsed by Anthropic. Claude is a trademark of Anthropic. It isn't connected to OpenAI, Google or WhatsApp either.
 
 MIT License.

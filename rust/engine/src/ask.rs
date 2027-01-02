@@ -1,5 +1,5 @@
 //! What you type or say to Claude. Claude Code runs without a window, reading only, and its steps show on the card.
-//! To get something done it ends its answer with DO lines, and Tokenling carries those out.
+//! To get something done it ends its answer with DO lines, and Tokening carries those out.
 use crate::{agents::{Answer, Chat, Job, Run}, clients::{list, yes}, papers::word, projects::{tool_text, words}, store::{load, text}, sys::{base, cut, es, millis, write_json, Res, WORDS}};
 use regex::{Captures, Regex};
 use serde_json::{json, Value};
@@ -39,8 +39,8 @@ Work means anything that changes a project: agents do it in a separate copy, and
 A request about a job below, like "make it shorter", is a change to that job, not new work. When it isn't clear which job, ask.
 A document for a client, such as a proposal, quote, invoice or letter, is a paper line, not work, and needs no project. Don't make up prices, numbers or dates for it and don't ask for them first: the draft shows what is missing. A change to a document that is waiting is a change line with its id. After their yes it gets its number and an email with it is put in their drafts, if that is connected. That sends nothing.
 A meeting to plan is an invite line, and something to tell a person on WhatsApp is a message line. Work out the day from Now. Leave out what they didn't say, and don't ask for it first: the yes widget shows what is missing, and a name is enough for someone under People. Set online to true only if they want a video link. A change to one that is waiting is a change line with its id. An invite goes to its guests only after their yes. A message is typed into WhatsApp after their yes, and they press Send there. Write a message the way that person would write it, short, and never promise anything they didn't say.
-A check line sends the Caretaker to look at one project: is everything saved, does it build, how does it look and feel. An improve line sends the Improver to look for ways to make Tokenling itself better. Both only look, and their ideas land on the yes widget. Use them when the person asks for a check or for ideas, not for work they already described. If the health list or the waiting ideas already answer the question, just answer.
-An accepted line is for when a client said yes. Tokenling then prepares the agreement, the first invoice and the agreed work by itself, so don't start those as well. Work a client wants on top is a change document with the price they gave. A paid line is for money that arrived: leave amount out when they paid all of it. The receipt follows by itself. A finished line is for a client's project that is done and live: the handover and the last invoice follow by themselves. Numbers are given on Approve, never by you. A folder line opens the folder with someone's documents.
+A check line sends the Caretaker to look at one project: is everything saved, does it build, how does it look and feel. An improve line sends the Improver to look for ways to make Tokening itself better. Both only look, and their ideas land on the yes widget. Use them when the person asks for a check or for ideas, not for work they already described. If the health list or the waiting ideas already answer the question, just answer.
+An accepted line is for when a client said yes. Tokening then prepares the agreement, the first invoice and the agreed work by itself, so don't start those as well. Work a client wants on top is a change document with the price they gave. A paid line is for money that arrived: leave amount out when they paid all of it. The receipt follows by itself. A finished line is for a client's project that is done and live: the handover and the last invoice follow by themselves. Numbers are given on Approve, never by you. A folder line opens the folder with someone's documents.
 A remember line keeps something for later chats. Use it when they ask for that, or say something that will still matter in a month. Never for passwords, keys or bank details.
 Approving, and answering an agent that waits for the person, only happen by pressing the button on the yes widget. If they ask for that, say so. Never say something is done when it has only started.
 When the person added files, their full paths are with the message: read them when they matter, and put the full path in the task when an agent needs the file.
@@ -85,9 +85,9 @@ impl Ask {
         let _ = fs::create_dir_all(home); let me = Ask(Arc::new(In { home: home.into(), who: who.into(), a, s: Default::default(), mem: Default::default() })); let k = me.kept();
         me.pick_up(); if yes(&k["q"]) || yes(&k["text"]) { me.0.s.lock().unwrap().now = Some(Turn { say: Say { q: text(&k, "q").into(), ..Default::default() }, text: text(&k, "text").into(), at: at(&k), tip: text(&k, "tip").into(), ..Default::default() }); } me
     }
-    /// What was still open when Tokenling closed goes into the chat, so nothing you wrote is lost. It doesn't start again by itself.
-    fn pick_up(&self) { let f = self.file("open.json"); for x in load(&f).and_then(|v| v.as_array().cloned()).unwrap_or_default() { let l = |k| list(&x, k).iter().map(word).collect::<Vec<_>>(); self.unanswered(&Say { q: text(&x, "q").into(), from: text(&x, "from").into(), files: l("files"), ..Default::default() }, &l("more"), text(&x, "text"), "Tokenling closed before this was answered"); } let _ = fs::remove_file(f); }
-    /// Keeps what is being answered and what waits behind it, in case Tokenling closes.
+    /// What was still open when Tokening closed goes into the chat, so nothing you wrote is lost. It doesn't start again by itself.
+    fn pick_up(&self) { let f = self.file("open.json"); for x in load(&f).and_then(|v| v.as_array().cloned()).unwrap_or_default() { let l = |k| list(&x, k).iter().map(word).collect::<Vec<_>>(); self.unanswered(&Say { q: text(&x, "q").into(), from: text(&x, "from").into(), files: l("files"), ..Default::default() }, &l("more"), text(&x, "text"), "Tokening closed before this was answered"); } let _ = fs::remove_file(f); }
+    /// Keeps what is being answered and what waits behind it, in case Tokening closes.
     fn hold(&self, s: &State) {
         if s.closing { return; } let one = |o: &Say, more: &[String], t: &str| json!({ "q": o.q, "from": o.from, "files": o.files, "more": more, "text": t }); let mut l: Vec<Value> = s.now.iter().filter(|n| n.busy).map(|n| one(&n.say, &n.more, &n.live)).collect(); l.extend(s.line.iter().map(|x| one(&x.0, &[], "")));
         let f = self.file("open.json"); if l.is_empty() { let _ = fs::remove_file(f); } else if let Err(e) = write_json(&f, &json!(l)) { eprintln!("chat: {e}"); }
@@ -141,7 +141,7 @@ impl Ask {
         let end = |mut n: Turn, r: Res<Turn>| { match r { Ok(d) => { n.text = d.text; n.tip = d.tip; n.at = d.at; } Err(e) => { n.text = n.live.clone(); n.live.clear(); n.at = millis() as i64; n.error = if n.job.stopped() { STOPPED.into() } else if e.to_lowercase().contains("safeguards flagged") { "Claude’s safety filter stopped this one. It can be wrong. Try again, or say it another way.".into() } else { cut(&e, 300) } } } n.busy = false; n.live.clear(); n.pipe = None; n };
         let (n, wait) = { let mut s = self.0.s.lock().unwrap(); let wait = std::mem::take(&mut s.wait); let here = s.now.as_ref().is_some_and(|x| x.id == id); let n = end(if here { s.now.clone().unwrap() } else { n }, r); if here { if !n.error.is_empty() && !s.closing { self.unanswered(&n.say, &n.more, &n.text, &n.error); } s.now = Some(n.clone()); } (n, wait) }; (self.0.a.changed)(); for w in wait { w(&n); }
     }
-    /// Words show up while they are written, without the lines that are meant for Tokenling.
+    /// Words show up while they are written, without the lines that are meant for Tokening.
     fn typed(&self, id: u64, t: Option<&str>) {
         re!(HALF, r"(^|\n)[ \t]*(D|DO|DO:|N|NE|NEX|NEXT|NEXT:)$"); { let mut s = self.0.s.lock().unwrap(); let Some(n) = s.now.as_mut().filter(|n| n.id == id) else { return }; match t { Some(t) => n.raw += t, None => n.raw.clear() } if s.late { return; } s.late = true; }
         let me = self.clone(); thread::spawn(move || { thread::sleep(Duration::from_millis(90)); let new = { let mut s = me.0.s.lock().unwrap(); s.late = false; s.now.as_mut().filter(|n| n.id == id && n.busy).is_some_and(|n| { let l = HALF.replace(&plain(&n.raw), |_: &Captures| "").into_owned(); let new = l != n.live; n.live = l; new }) }; if new { (me.0.a.changed)(); } });
@@ -167,7 +167,7 @@ impl Ask {
     }
     /// Stops the answer it is on. What waits behind it goes on, unless everything has to stop.
     pub fn stop(&self, all: bool) { let (l, job) = { let mut s = self.0.s.lock().unwrap(); let l: Vec<_> = if all { s.line.drain(..).collect() } else { vec![] }; self.hold(&s); (l, s.now.as_mut().filter(|n| n.busy).map(|n| { n.stop = true; n.job.clone() })) }; if let Some(j) = job { j.kill(); } l.into_iter().for_each(gone); (self.0.a.changed)(); }
-    /// Tokenling closes: what is open stays on file for the next start.
+    /// Tokening closes: what is open stays on file for the next start.
     pub fn close(&self) { let job = { let mut s = self.0.s.lock().unwrap(); self.hold(&s); s.closing = true; s.now.as_mut().filter(|n| n.busy).map(|n| { n.stop = true; n.job.clone() }) }; if let Some(j) = job { j.kill(); } }
     /// A new chat. The one before is kept until you write here, so you can go back to it.
     pub fn clear(&self) {

@@ -5,8 +5,8 @@ export PATH="$PATH:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
 stop() { echo; echo "$1"; echo; read -r -p "Press Return to close."; exit 1; }
 command -v cargo >/dev/null || stop "This needs Rust. Get it from https://rustup.rs and open this again."
 xcode-select -p >/dev/null 2>&1 || stop "This needs Apple's command line tools. Type this in Terminal, then open this again: xcode-select --install"
-APP="target/Tokenling.app"
-[ -d "$APP" ] || echo "First start: building Tokenling. This takes a few minutes, and only happens once."
+APP="target/Tokening.app"
+[ -d "$APP" ] || echo "First start: building Tokening. This takes a few minutes, and only happens once."
 cargo build --release || stop "It could not be built. The lines above say why."
 # A real app, so macOS can ask you once for the microphone and your music.
 if ! cmp -s target/release/tokenling target/built 2>/dev/null; then

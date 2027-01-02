@@ -28,8 +28,8 @@ class Team {
   // lock keeps the address unreadable for others on this computer: Electron's safeStorage.
   constructor({ root, file, lock, list, state }) { Object.assign(this, { root, file, lock, list, state, sent: '', error: '', line: Promise.resolve() }); }
   start() { try { this.open(address(this.lock.decryptString(fs.readFileSync(this.file)))); } catch (e) { if (e.code !== 'ENOENT') this.error = /npm install/.test(e.message) ? e.message : 'The saved address can’t be read. Connect again'; } this.timer = setInterval(() => this.tick(), 20000); this.tick(); }
-  // pg is only needed here, so Tokenling still starts after an update without npm install.
-  open(a) { let Pool; try { ({ Pool } = require('pg')); } catch { throw new Error('Run npm install in the Tokenling folder first, then start it again'); } this.pool = new Pool({ ...a, max: 1, idleTimeoutMillis: 5000, connectionTimeoutMillis: 8000, query_timeout: 10000, application_name: 'tokenling' }); this.pool.on('error', () => {}); this.host = a.host; this.member = a.user; this.sent = ''; this.error = ''; }
+  // pg is only needed here, so Tokening still starts after an update without npm install.
+  open(a) { let Pool; try { ({ Pool } = require('pg')); } catch { throw new Error('Run npm install in the Tokening folder first, then start it again'); } this.pool = new Pool({ ...a, max: 1, idleTimeoutMillis: 5000, connectionTimeoutMillis: 8000, query_timeout: 10000, application_name: 'tokenling' }); this.pool.on('error', () => {}); this.host = a.host; this.member = a.user; this.sent = ''; this.error = ''; }
   stop() { clearInterval(this.timer); if (this.pool) this.pool.end().catch(() => {}); this.pool = null; }
   shared() { const t = settings.read(this.root).team; return t && typeof t === 'object' ? t : {}; }
   // One thing at a time, so a report that is under way can't bring back what you just stopped sharing.

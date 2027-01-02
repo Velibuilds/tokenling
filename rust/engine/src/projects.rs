@@ -86,7 +86,7 @@ pub fn ready(dir: &str) -> Res<()> {
         let l = git_for(dir, &["ls-files", "-o", "--exclude-standard", "-z"], 60, &[])?; let l: Vec<_> = l.split('\0').filter(|x| !x.is_empty()).collect(); if l.is_empty() { return Err("There are no files in it to work on".into()); }
         let size: u64 = l.iter().filter_map(|f| fs::metadata(p.join(f)).ok()).map(|m| m.len()).sum(); if size > 1_000_000_000 || l.len() > 30000 { return Err(format!("It is too big to copy for every job ({} MB). Add the folder with the code in it instead", (size as f64 / 1e6).round())); }
         git_for(dir, &["add", "-A"], 300, &[])?; let who = git(dir, &["config", "user.email"]).unwrap_or_default();
-        let mut a = if who.is_empty() { vec!["-c", "user.name=Tokenling", "-c", "user.email=tokenling@localhost"] } else { vec![] }; a.extend(["commit", "-q", "-m", "First version"]); git_for(dir, &a, 300, &[]).map(|_| ())
+        let mut a = if who.is_empty() { vec!["-c", "user.name=Tokening", "-c", "user.email=tokenling@localhost"] } else { vec![] }; a.extend(["commit", "-q", "-m", "First version"]); git_for(dir, &a, 300, &[]).map(|_| ())
     };
     go().inspect_err(|_| if !had { let _ = fs::remove_dir_all(p.join(".git")); }) // only the one made just now
 }
@@ -100,7 +100,7 @@ pub fn create(root: &Path, name: &str, place: &str) -> Res<String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?; if let Err(e) = fs::write(dir.join("README.md"), format!("# {name}\n")).map_err(|e| e.to_string()).and_then(|_| ready(&d)) { let _ = fs::remove_dir_all(&dir); return Err(e); } add(root, &d)?; Ok(d)
 }
 
-// ---- work that was started before Tokenling, in your own folder or in another copy of the project
+// ---- work that was started before Tokening, in your own folder or in another copy of the project
 pub fn main_of(dir: &str) -> String { ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master", "HEAD"].iter().filter_map(|r| git(dir, &["rev-parse", "--verify", "-q", &format!("{r}^{{commit}}")]).ok()).find(|c| !c.is_empty()).unwrap_or_default() }
 pub fn left(dir: &str, ours: impl Fn(&str) -> bool) -> Res<Vec<Value>> {
     let main = main_of(dir); let mut out = vec![]; if main.is_empty() { return Ok(out); } let l = git(dir, &["worktree", "list", "--porcelain"])?.replace("\r\n", "\n"); let tmp = std::env::temp_dir().to_string_lossy().into_owned();

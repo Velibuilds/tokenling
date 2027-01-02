@@ -2,7 +2,7 @@
 name = "tokenling-engine"
 version = "0.3.0"
 edition = "2021"
-description = "Everything behind Tokenling's screens, with no window attached"
+description = "Everything behind Tokening's screens, with no window attached"
 
 [lib]
 name = "engine"

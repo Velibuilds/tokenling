@@ -36,7 +36,7 @@ const Box = (() => {
   const line = {}, held = (id) => (line[id] ? line[id].list : []), slot = (id) => 'session:' + id;
   function hold(id, t) { (line[id] = line[id] || { list: [] }).list.push(t); return true; }
   function unhold(id, i) { const w = line[id]; if (!w || w.going) return; const [t] = w.list.splice(i, 1); if (!w.list.length) delete line[id]; if (t) put([q.value, t].filter(Boolean).join('\n\n')); draw(); q.focus(); }
-  // When Tokenling closes first, it comes back as text in the box and is not sent by itself.
+  // When Tokening closes first, it comes back as text in the box and is not sent by itself.
   const keep = (d) => Object.keys(line).reduce((o, id) => ({ ...o, [slot(id)]: [...held(id), d[slot(id)]].filter(Boolean).join('\n\n') }), { ...d });
   async function flush() {
     for (const s of sessions()) {

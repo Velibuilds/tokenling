@@ -16,7 +16,7 @@ class WhatsApp {
     try { const q = db.prepare("select n.Id id, n.Payload p, n.ArrivalTime a from Notification n join NotificationHandler h on h.RecordId = n.HandlerId where h.PrimaryId like '%.WhatsAppDesktop%' and n.Type = 'toast' order by n.ArrivalTime"); q.setReadBigInts(true);
       return q.all().map((r) => { const l = [...Buffer.from(r.p || []).toString('utf8').matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => plain(m[1])).filter(Boolean); return { key: r.id + '-' + r.a, at: when(r.a), chat: base(l[0] || ''), text: l.slice(1).join(' ') }; }).filter((n) => n.chat && n.text && !EMPTY.test(n.text)); } finally { db.close(); }
   }
-  // Called every few seconds. From chats you didn't pick only the name is remembered, until Tokenling closes, so you can pick it.
+  // Called every few seconds. From chats you didn't pick only the name is remembered, until Tokening closes, so you can pick it.
   look(names = false) {
     const want = this.chats(); if ((!want.length && !names) || !this.found()) return; let l; try { l = this.notes(); this.error = ''; } catch (e) { this.error = e.message; return; }
     for (const n of l) { this.names.add(n.chat); if (this.had.has(n.key)) continue; this.had.add(n.key); if (n.at < this.from || !want.includes(n.chat)) continue; const o = this.open(n.chat); if (o.lines.some((x) => x.key === n.key)) continue; o.lines.push(n); o.last = Date.now(); this.keep(o); }

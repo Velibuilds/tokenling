@@ -147,7 +147,7 @@ impl Clients {
         let l = c["docs"].as_array_mut().ok_or("The documents can’t be read")?; l.retain(|y| text(y, "id") != id); l.push(r); self.save(&c)?; Ok(Some(c))
     }
     pub fn forget(&self, id: &str) -> Res<()> { for mut c in self.all()? { if list(&c, "docs").iter().any(|d| text(d, "id") == id) { if let Some(l) = c["docs"].as_array_mut() { l.retain(|d| text(d, "id") != id); } self.save(&c)?; } } Ok(()) }
-    /// The numbers already in use at that business, also from before Tokenling counted.
+    /// The numbers already in use at that business, also from before Tokening counted.
     fn used(&self, b: &str) -> Res<Vec<String>> { Ok(self.all()?.iter().filter(|c| text(c, "business") == b).flat_map(|c| list(c, "docs").iter().map(|d| text(d, "number").to_string())).filter(|n| !n.is_empty()).collect()) }
     pub fn take(&self, b: &str, kind: &str, date: &str, id: &str) -> Res<String> { numbers::take(&self.home(b), &self.used(b)?, kind, date, id) }
     pub fn claim(&self, b: &str, no: &str, id: &str) -> Res<()> { numbers::claim(&self.home(b), no, id) }

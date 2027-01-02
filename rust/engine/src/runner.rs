@@ -60,7 +60,7 @@ impl Runner {
     /// Work that was cut off when the app closed is marked, not silently restarted. What you had already approved is carried through.
     pub fn recover(&self) {
         for id in self.ids() { let Ok(v) = self.read(&id) else { continue }; if v["runner"] != json!(true) || self.is_live(&id) { continue; } let stage = text(&v, "stage").to_string(); let check = v["check"].is_object(); let t: Task = Arc::new(Mutex::new(v));
-            if STAGES[..4].contains(&&*stage) { self.save(&t, json!({ "stage": "stopped", "step": "Tokenling was closed while this was running", "cut": true })); } else if stage == "waiting" {
+            if STAGES[..4].contains(&&*stage) { self.save(&t, json!({ "stage": "stopped", "step": "Tokening was closed while this was running", "cut": true })); } else if stage == "waiting" {
                 // Closed in the middle of Ask me again: the card is back already, so the old No is taken away and not used again.
                 if load(&self.waiting(&id)).is_some() && load(&self.replied(&id)).is_some_and(|a| refused(&a)) { let _ = fs::remove_file(self.replied(&id)); self.relabel(&t); } else if self.replied(&id).exists() { self.answered(&id); } else { self.relabel(&t); }
             } else if check { self.watch(t); } else if stage == "stopped" && load(&self.replied(&id)).is_some_and(|a| refused(&a)) { let mut v = t.lock().unwrap().clone(); if v["refused"] != json!(true) { v["refused"] = json!(true); let _ = write_json(&self.p("tasks").join(format!("{id}.json")), &v); } } } // refused before this was noted down
@@ -68,7 +68,7 @@ impl Runner {
         for e in fs::read_dir(self.p("approvals/answered")).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().into_owned(); let Some(id) = n.strip_suffix(".json").filter(|n| n.starts_with("undo-")) else { continue }; let (Some(a), Ok(v)) = (load(&e.path()), self.read(&id[5..])) else { continue };
             if text(&a, "answer").is_empty() || a["answer"] == "no" || self.waiting(id).exists() || v["undone"] == json!(true) || v["fixing"] == json!(true) || text(&v, "commit").is_empty() || (a["answer"] == "change" && v["live"] == json!(true)) { continue; }
-            if crate::board::parsed(text(&a, "answeredAt")).is_some_and(|t| millis() as i64 - t < 86_400_000) { self.answered(id); } else if v["step"] == "Taking it back out" { self.offer(&v, &a["bad"], "Tokenling closed while it was taking this back out. "); }
+            if crate::board::parsed(text(&a, "answeredAt")).is_some_and(|t| millis() as i64 - t < 86_400_000) { self.answered(id); } else if v["step"] == "Taking it back out" { self.offer(&v, &a["bad"], "Tokening closed while it was taking this back out. "); }
         }
     }
     pub fn create(&self, project: &str, folder: &str, ask: &str, from: Value, start: &str) -> Res<Value> {
@@ -85,7 +85,7 @@ impl Runner {
     fn go_with(&self, t: Task, run: impl FnOnce(&Arc<Job>) -> R + Send + 'static) {
         let job = Arc::new(Job::default()); let id = text(&t.lock().unwrap(), "id").to_string(); self.0.live.lock().unwrap().insert(id.clone(), (job.clone(), t.clone())); let s = self.clone();
         thread::spawn(move || {
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job))).unwrap_or_else(|_| Err("something went wrong inside Tokenling".into()));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job))).unwrap_or_else(|_| Err("something went wrong inside Tokening".into()));
             if let Err(e) = r { if !job.cut.load(SeqCst) { let yours = job.stopped(); s.save(&t, json!({ "stage": "stopped", "step": if yours { "You stopped it".into() } else { format!("Stopped: {}", cut(&e.msg, 200)) }, "cut": if yours { Value::Null } else { json!(true) } })); } } // no internet or a used up limit passes, so it can carry on
             { let mut l = s.0.live.lock().unwrap(); if l.get(&id).is_some_and(|x| Arc::ptr_eq(&x.0, &job)) { l.remove(&id); } } (s.0.changed)(); s.next(); s.ended(&t);
         });
@@ -108,7 +108,7 @@ impl Runner {
     /// Your press on Ask me again. The card you said no to waits for you again, with the same work. Nothing is approved or sent.
     pub fn reopen(&self, id: &str) -> Res<()> {
         let one = hold(); let v = self.read(id)?; let (w, f, c) = (self.waiting(id), self.replied(id), self.copy(&v)); let card = load(&f).filter(|a| refused(a) && text(a, "id") == id);
-        if v["runner"] != json!(true) { return Err("Tokenling didn’t run this job itself, so it can’t ask again".into()); } if w.exists() || v["stage"] == "waiting" { return Err("It is waiting for your yes already".into()); } if v["stage"] != "stopped" || (v["refused"] != json!(true) && card.is_none()) { return Err("You didn’t say no to this one".into()); }
+        if v["runner"] != json!(true) { return Err("Tokening didn’t run this job itself, so it can’t ask again".into()); } if w.exists() || v["stage"] == "waiting" { return Err("It is waiting for your yes already".into()); } if v["stage"] != "stopped" || (v["refused"] != json!(true) && card.is_none()) { return Err("You didn’t say no to this one".into()); }
         if self.is_live(id) { return Err("It is still stopping. Try again in a moment".into()); } if !text(&v, "again").is_empty() { return Err("It was started again already".into()); } if todo::has(&self.0.root, id)? { return Err("It is back on your list already".into()); } if !Path::new(&c).join(".git").exists() { return Err("Its copy of the project isn’t there any more".into()); }
         let Some(mut a) = card else { return Err("Its card can’t be read any more".into()) }; if let Some(m) = a.as_object_mut() { for k in ["answer", "note", "answeredAt"] { m.shift_remove(k); } } a["updated"] = json!(now());
         // An answer always has to find the task waiting, so the task is saved first. The answered card goes last, so there is always one left.
@@ -278,7 +278,7 @@ impl Runner {
     }
     fn commit(&self, t: &Task, wd: &str) -> R {
         self.moment("commit", t);
-        let title = text(&t.lock().unwrap(), "title").to_string(); let go = || -> R { git_raw(wd, &["add", "-A"], 60, &[])?; git_raw(wd, &["reset", "-q", "--", ".claude/settings.local.json"], 15, &[])?; git_raw(wd, &["commit", "-m", &title, "-m", "Made with Tokenling. Reviewed by an AI QA pass and approved by hand."], 180, &[])?; Ok(()) };
+        let title = text(&t.lock().unwrap(), "title").to_string(); let go = || -> R { git_raw(wd, &["add", "-A"], 60, &[])?; git_raw(wd, &["reset", "-q", "--", ".claude/settings.local.json"], 15, &[])?; git_raw(wd, &["commit", "-m", &title, "-m", "Made with Tokening. Reviewed by an AI QA pass and approved by hand."], 180, &[])?; Ok(()) };
         if let Err(e) = go() { let _ = git(wd, &["reset", "-q"]); return Err(e); } self.save(t, json!({ "sent": git_raw(wd, &["rev-parse", "HEAD"], 15, &[])? })); Ok(())
     }
     fn send(&self, t: &Task, a: &Value) -> R {
@@ -288,7 +288,7 @@ impl Runner {
         if !text(&get(), "sent").is_empty() { if !now.is_empty() || !self.still(&get(), &wd)? { return Err("The work changed after you were asked, so nothing was sent".into()); } } // committed last time, only the push is left
         else {
             let (mut x, mut y) = (now.clone(), list(&a["files"])); x.sort(); y.sort(); if x != y { return Err("The files changed after you were asked, so nothing was sent".into()); } let bad: Vec<_> = now.iter().filter(|f| secret(f)).cloned().collect(); if !bad.is_empty() { return Err(format!("This would publish what looks like a secret: {}", bad.join(", ")).into()); }
-            let was = text(a, "print"); if !was.is_empty() { match print_of(&wd) { Ok(x) if x == was => {} Ok(_) if v["step"] == "Committing" => return self.uncommitted(t, a, &wd, "Tokenling was closed before the commit was finished", &git(&wd, &["status", "--short"]).unwrap_or_default().into()), Ok(_) => return Err("The files changed after you were asked, so nothing was sent".into()), Err(e) => return self.ask_again(t, a, "the files could not be compared", &Bad::from(e)) } } // a card from before this has none
+            let was = text(a, "print"); if !was.is_empty() { match print_of(&wd) { Ok(x) if x == was => {} Ok(_) if v["step"] == "Committing" => return self.uncommitted(t, a, &wd, "Tokening was closed before the commit was finished", &git(&wd, &["status", "--short"]).unwrap_or_default().into()), Ok(_) => return Err("The files changed after you were asked, so nothing was sent".into()), Err(e) => return self.ask_again(t, a, "the files could not be compared", &Bad::from(e)) } } // a card from before this has none
             self.save(t, json!({ "step": "Committing", "from0": git_raw(&wd, &["rev-parse", "HEAD"], 15, &[])? })); if let Err(e) = self.commit(t, &wd) { return self.uncommitted(t, a, &wd, "the commit failed", &e); }
         }
         let url = git(&folder, &["remote", "get-url", "origin"]).unwrap_or_default(); if url.is_empty() { return self.here(t, a, &wd); } self.save(t, json!({ "step": "Pushing" })); let sent = text(&get(), "sent").to_string(); let mut i = 0;
@@ -385,7 +385,7 @@ impl Runner {
         let r = go(); clean(); match r { Ok(main) => { let o = if local { "" } else { self.follow(&folder, &main, &format!("refs/remotes/origin/{main}")) }; self.save(&t, json!({ "live": false, "undone": true, "step": format!("Taken back out of the main version.{o}") })) } Err(e) => { self.save(&t, json!({ "step": format!("Not taken back: {}", cut(&e.msg, 160)) })); self.offer(&v, &a["bad"], &format!("That didn’t work: {}. ", if re!(r"(?i)conflict|could not revert").is_match(e.all()) { "newer work is built on it".into() } else { cut(&e.msg, 160) })) } }
     }
 }
-/// The command a call or another part of Tokenling starts Claude Code with.
+/// The command a call or another part of Tokening starts Claude Code with.
 pub fn cmd() -> Vec<String> { agents::claude_cmd() }
 /// What Quit asks first with this many jobs running. With none there is nothing to ask.
 pub fn ask_to_quit(n: usize) -> Option<String> { let (jobs, they) = match n { 0 => return None, 1 => ("1 job is".into(), "it stops"), n => (format!("{n} jobs are"), "they stop") }; Some(format!("{jobs} still running. If you quit now, {they}. You can press Carry on after the next start.")) }

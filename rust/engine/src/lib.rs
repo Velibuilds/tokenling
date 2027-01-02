@@ -1,4 +1,4 @@
-//! Everything behind Tokenling's screens. It works on the same folder and files as the Electron version.
+//! Everything behind Tokening's screens. It works on the same folder and files as the Electron version.
 pub mod agents;
 pub mod browser;
 pub mod clients;

@@ -35,7 +35,7 @@ const teamShare = () => [el('p', 'none', 'The team sees a shared project’s nam
 function teamDraw() {
   const d = T.d, k = document.activeElement && view.contains(document.activeElement) && document.activeElement.dataset.k, y = view.scrollTop; let out;
   if (!d) out = [el('p', 'none', 'Asking the team...')]; else if (!d.mine) out = [hello('Not here', d.error)]; else if (!d.on) out = [d.error && el('p', 'none', d.error), ...teamJoin()];
-  else out = [el('div', 'tabs', ...[['projects', 'Projects'], ['releases', 'Releases'], ['share', 'What I share']].map(([id, t]) => press(t, () => { T.tab = id; teamDraw(); }, T.tab === id)), el('small', 'none', `${d.me} on ${d.host}`)), d.error && box('The team can’t be reached', d.error + '. Tokenling keeps trying, and your own work goes on.'), ...(d.projects ? { projects: teamProjects, releases: teamReleases, share: teamShare }[T.tab]() : T.tab === 'share' ? teamShare() : [])];
+  else out = [el('div', 'tabs', ...[['projects', 'Projects'], ['releases', 'Releases'], ['share', 'What I share']].map(([id, t]) => press(t, () => { T.tab = id; teamDraw(); }, T.tab === id)), el('small', 'none', `${d.me} on ${d.host}`)), d.error && box('The team can’t be reached', d.error + '. Tokening keeps trying, and your own work goes on.'), ...(d.projects ? { projects: teamProjects, releases: teamReleases, share: teamShare }[T.tab]() : T.tab === 'share' ? teamShare() : [])];
   view.replaceChildren(el('div', 'flow top', ...out.filter(Boolean))); view.scrollTop = y; if (k) { const b = view.querySelector(`[data-k="${CSS.escape(k)}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 const teamPage = () => { teamDraw(); teamDo({ do: 'see' }); };

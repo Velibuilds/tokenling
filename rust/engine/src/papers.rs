@@ -95,7 +95,7 @@ impl Papers {
             if p["state"] == "writing" { self.go(p); } else if p["state"] == "finishing" {
                 let maybe = yes(&p["asking"]); let take = if maybe { json!(false) } else { p["take"].clone() }; let _ = self.save(&mut p, json!({ "state": "waiting", "asking": false, "take": take, "needs": if maybe { vec![PANEL] } else { vec![] } }));
                 let mail = if yes(&self.brand(&json!({ "brand": p["from"] }))["mail"]) { " Look in your Gmail drafts first, the email may be there already." } else { "" };
-                let _ = self.put(&p, json!({ "title": format!("Cut off: {}", text(&p, "name")), "detail": if maybe { "Tokenling closed while it took a number. Look in the panel, then press Change it and say the number.".into() } else { format!("Tokenling closed while it was finishing this. Press Approve to go on.{mail}") }, "pdf": true }));
+                let _ = self.put(&p, json!({ "title": format!("Cut off: {}", text(&p, "name")), "detail": if maybe { "Tokening closed while it took a number. Look in the panel, then press Change it and say the number.".into() } else { format!("Tokening closed while it was finishing this. Press Approve to go on.{mail}") }, "pdf": true }));
             }
         }
     }

@@ -32,7 +32,7 @@ fn win(l: &str) -> Option<WebviewWindow> { app().get_webview_window(l) }
 fn cards() -> Vec<(&'static str, WebviewWindow)> { CARDS.iter().filter_map(|c| Some((c.0, win(c.0)?))).collect() }
 pub fn one_win() -> bool { u(|u| u.window) }
 pub fn up(c: &str) -> bool { if one_win() { u(|u| u.within.iter().any(|x| x == c)) } else { win(c).is_some() } }
-pub fn sorry(e: &str) { use tauri_plugin_dialog::DialogExt; app().dialog().message(format!("{}.", e.trim_end_matches('.'))).title("Tokenling").show(|_| {}); }
+pub fn sorry(e: &str) { use tauri_plugin_dialog::DialogExt; app().dialog().message(format!("{}.", e.trim_end_matches('.'))).title("Tokening").show(|_| {}); }
 
 /// News for the pages with these names: a card, "wall" for the board, "window" for the one window itself.
 pub fn send(to: &[&str], ch: &str, d: &Value) {
@@ -43,7 +43,7 @@ fn phone(ch: &str, d: &Value) { if let Some(p) = st().phone.get() { p.send(ch, d
 
 // ---- what goes on in your folder
 pub fn with_pipe(mut s: Value) -> Value { s["pipe"] = json!(u(|u| u.pipe.clone())); s }
-/// A notification, only when you aren't looking at Tokenling anyway.
+/// A notification, only when you aren't looking at Tokening anyway.
 fn ring(title: &str, body: &str, to: Value) {
     let s = st(); if s.core.demo() || settings::read(&s.real).get("notify") == Some(&json!(false)) || focused() { return; }
     let b = engine::clients::flat(&body.replace("**", "").replace('`', ""), 180); desk::notify(title, &b, move || { let to = to.clone(); on(move || if one_win() { open_studio(); soon(300, move || send(&["window"], "go", &to)); } else { lift(); }) });
@@ -84,7 +84,7 @@ pub fn tell_ask() {
 }
 pub fn tell_media() { let v = st().media.lock().unwrap().clone(); send(&["music"], "media", &v); phone("media", &v); }
 
-// ---- the one window. Closing it puts it away, Tokenling goes on near the clock.
+// ---- the one window. Closing it puts it away, Tokening goes on near the clock.
 type Build<'a> = WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>;
 fn page(l: &str, at: &str) -> Build<'static> { WebviewWindowBuilder::new(app(), l, WebviewUrl::App(at.into())).visible(false).disable_drag_drop_handler().on_navigation(|x| x.scheme() == "tauri" || matches!(x.host_str(), Some("tauri.localhost" | "localhost"))).on_page_load(|w, p| if p.event() == tauri::webview::PageLoadEvent::Finished { let l = w.label().to_string(); on(move || loaded(&l)); }) }
 fn loaded(l: &str) { let Some(w) = win(l) else { return }; if name(l).is_some() { if l == "music" { tell_media(); } place(); if u(|u| u.topped) && !cfg!(target_os = "macos") { let _ = w.set_always_on_top(true); } if !u(|u| u.gone) { desk::show_quietly(&w); } settle(); } else if !w.is_visible().unwrap_or(true) { if some(&st().cfg(l)["max"]) { let _ = w.maximize(); } let _ = w.show(); let _ = w.set_focus(); } if l == "studio" { soon(300, tell_media); } }
@@ -96,7 +96,7 @@ fn sit(l: &str, w: f64, h: f64) -> Option<(PhysicalPosition<i32>, PhysicalSize<u
 fn seat(l: &str, w: f64, h: f64) { if let (Some(x), Some((p, s))) = (win(l), sit(l, w, h)) { let _ = x.set_position(p); let _ = x.set_size(s); let _ = x.set_position(p); } }
 pub fn open_studio() {
     if let Some(w) = win("studio") { if w.is_minimized().unwrap_or(false) { let _ = w.unminimize(); } let _ = w.show(); let _ = w.set_focus(); return; }
-    let b = page("studio", "window.html?look=window").title("Tokenling").inner_size(1480.0, 900.0).min_inner_size(760.0, 480.0).background_color(tauri::window::Color(26, 26, 25, 255)); #[cfg(target_os = "macos")] let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true); #[cfg(not(target_os = "macos"))] let b = b.decorations(false).shadow(true);
+    let b = page("studio", "window.html?look=window").title("Tokening").inner_size(1480.0, 900.0).min_inner_size(760.0, 480.0).background_color(tauri::window::Color(26, 26, 25, 255)); #[cfg(target_os = "macos")] let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true); #[cfg(not(target_os = "macos"))] let b = b.decorations(false).shadow(true);
     if let Err(e) = b.build() { return sorry(&e.to_string()); } seat("studio", 1480.0, 900.0);
 }
 pub fn go(to: Value) { let there = win("studio").is_some(); open_studio(); soon(if there { 0 } else { 900 }, move || send(&["window"], "go", &to)); }
@@ -106,7 +106,7 @@ pub fn set_layout(l: &str) {
 }
 pub fn open_wall() {
     if one_win() { return go(json!({ "t": "board" })); } if let Some(w) = win("wall") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); return; }
-    let l = u(|u| u.look.clone()); let b = page("wall", &format!("wall.html?{}", dress())).title("Tokenling board").inner_size(1360.0, 840.0).min_inner_size(560.0, 420.0); let b = if desk::frost(&l) { desk::glass(b) } else { let (r, g, x) = match l.as_str() { "glass" => (26, 38, 50), "liquid" => (223, 233, 245), "paper" => (255, 254, 250), _ => (29, 26, 23) }; b.background_color(tauri::window::Color(r, g, x, 255)) }; if tr_err(b.build()) { seat("wall", 1360.0, 840.0); }
+    let l = u(|u| u.look.clone()); let b = page("wall", &format!("wall.html?{}", dress())).title("Tokening board").inner_size(1360.0, 840.0).min_inner_size(560.0, 420.0); let b = if desk::frost(&l) { desk::glass(b) } else { let (r, g, x) = match l.as_str() { "glass" => (26, 38, 50), "liquid" => (223, 233, 245), "paper" => (255, 254, 250), _ => (29, 26, 23) }; b.background_color(tauri::window::Color(r, g, x, 255)) }; if tr_err(b.build()) { seat("wall", 1360.0, 840.0); }
 }
 pub fn show_card(c: &str) {
     if c == "wall" { return open_wall(); } if name(c).is_none() { return; } if one_win() && c == "chan" { let id = u(|u| u.chan.clone()); return go(json!({ "t": "chat", "id": if id.is_empty() { MAINID } else { &id } })); }
@@ -161,7 +161,7 @@ pub fn gone(_l: &str) {}
 
 /// A card: a window as big as what is drawn in it.
 pub fn make(c: &str) {
-    if win(c).is_some() || one_win() { return; } let Some(n) = name(c) else { return }; let h = u(|u| u.high[c]); let b = page(c, &format!("index.html?card={c}&{}", dress())).title(format!("Tokenling: {n}")).inner_size(W, h).decorations(false).shadow(false).resizable(false).maximizable(false).minimizable(false).skip_taskbar(true).focused(false).visible_on_all_workspaces(cfg!(target_os = "macos"));
+    if win(c).is_some() || one_win() { return; } let Some(n) = name(c) else { return }; let h = u(|u| u.high[c]); let b = page(c, &format!("index.html?card={c}&{}", dress())).title(format!("Tokening: {n}")).inner_size(W, h).decorations(false).shadow(false).resizable(false).maximizable(false).minimizable(false).skip_taskbar(true).focused(false).visible_on_all_workspaces(cfg!(target_os = "macos"));
     let b = if desk::frost(&u(|u| u.look.clone())) { desk::glass(b) } else { b.transparent(true) }; tr_err(b.build());
 }
 pub fn lift() { if one_win() { return open_studio(); } u(|u| { u.lifted = true; u.gone = false; u.mem.open_again(); }); refresh(); place(); let l = cards(); if cfg!(target_os = "macos") { settle(); } for (_, w) in &l { let _ = w.show(); let _ = w.set_always_on_top(true); if !u(|u| u.topped) { let _ = w.set_always_on_top(false); } } if let Some(w) = win("claude") { let _ = w.set_focus(); } }

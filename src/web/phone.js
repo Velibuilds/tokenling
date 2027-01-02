@@ -1,5 +1,5 @@
 'use strict';
-const ORDER = [['talk', 'Everything'], ['yes', 'Your yes'], ['chan', 'Channels'], ['clients', 'Clients'], ['work', 'Agents'], ['board', 'Tasks'], ['p1', 'Project 1'], ['p2', 'Project 2'], ['p3', 'Project 3'], ['p4', 'Project 4'], ['notes', 'Decisions'], ['music', 'Music'], ['stats', 'Tokenling']];
+const ORDER = [['talk', 'Everything'], ['yes', 'Your yes'], ['chan', 'Channels'], ['clients', 'Clients'], ['work', 'Agents'], ['board', 'Tasks'], ['p1', 'Project 1'], ['p2', 'Project 2'], ['p3', 'Project 3'], ['p4', 'Project 4'], ['notes', 'Decisions'], ['music', 'Music'], ['stats', 'Tokening']];
 const main = document.getElementById('cards'), off = document.getElementById('off'), frames = {}, last = {}; let cols = [], es;
 for (const [c, name] of ORDER) { const f = document.createElement('iframe'); f.src = '/index.html?card=' + c; f.title = name; f.allow = 'microphone; autoplay; screen-wake-lock'; f.style.height = '300px'; frames[c] = f; f.onload = () => { for (const ch in last) tell(f, ch); }; }
 const tell = (f, ch) => f.contentWindow && f.contentWindow.postMessage({ ch, d: last[ch] }, location.origin);

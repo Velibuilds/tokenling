@@ -9,7 +9,7 @@ function pipeline(s, mem, now = Date.now()) {
   for (const t of s.tasks.filter((x) => x.runner || s.demo).reverse()) {
     if (BUSY.includes(t.stage) || t.stage === 'waiting') { mem.ends.set(t.id, 0); mem.lanes.set(t.id, t.stage); bot(t.id, t.project, t.stage, t.stage === 'waiting' && s.approvals.some((a) => a.id === t.id) ? 'waiting' : 'busy', t.step, true); continue; }
     if (t.stage === 'stopped' && t.cut === true) { if (now - Date.parse(t.updated) < CUT) bot(t.id, t.project, mem.lanes.get(t.id) || 'working', 'stopped', t.step, true, true); continue; } // cut off by closing: it can still carry on
-    if (!mem.ends.has(t.id)) continue; if (!mem.ends.get(t.id)) mem.ends.set(t.id, now); // finished before Tokenling started: old news
+    if (!mem.ends.has(t.id)) continue; if (!mem.ends.get(t.id)) mem.ends.set(t.id, now); // finished before Tokening started: old news
     if (now - mem.ends.get(t.id) < (AFTER[t.stage] || 0)) bot(t.id, t.project, t.stage === 'done' ? 'done' : mem.lanes.get(t.id) || 'working', t.stage, t.step, true);
   }
   for (const h of s.hearing || []) bot(h.id, h.title, h.lane || 'heard', h.failed ? 'stopped' : 'busy', h.step ? h.step : h.failed ? 'Couldn’t read it: ' + h.why : 'Reading the meeting');

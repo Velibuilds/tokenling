@@ -1,5 +1,5 @@
 'use strict';
-// How Tokenling looks. Pixel is the one it was made with; the others sit on top of it in looks.css.
+// How Tokening looks. Pixel is the one it was made with; the others sit on top of it in looks.css.
 // Kept as "look" in settings.json, so it is yours and not the repository's.
 const os = require('os'), settings = require('./settings');
 const LOOKS = { pixel: ['Pixel', 'Clay, chunky and a bit silly'], glass: ['Frosted glass', 'Dark glass, your desktop blurred behind it'], liquid: ['Liquid glass', 'Bright, round and see-through'], paper: ['Paper', 'Black ink on cream, with a sticker or two'] };

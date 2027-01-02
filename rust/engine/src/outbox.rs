@@ -21,7 +21,7 @@ pub fn event(o: &Value) -> Value {
 pub fn ics(o: &Value, id: &str) -> String {
     let e = event(o); let utc = |t: DateTime<Utc>| t.format("%Y%m%dT%H%M%SZ").to_string(); let when = |k: &str| NaiveDateTime::parse_from_str(text(&e, k), "%Y-%m-%dT%H:%M:%S").ok().and_then(|t| here(&t)).map(|t| utc(t.with_timezone(&Utc))).unwrap_or_default();
     let x = |s: &str| s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace("\r\n", "\\n").replace('\n', "\\n");
-    let mut l: Vec<String> = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tokenling//EN", "METHOD:PUBLISH", "BEGIN:VEVENT"].map(String::from).to_vec(); l.extend([format!("UID:{id}@tokenling"), format!("DTSTAMP:{}", utc(Utc::now())), format!("DTSTART:{}", when("startTime")), format!("DTEND:{}", when("endTime")), format!("SUMMARY:{}", x(text(o, "title")))]);
+    let mut l: Vec<String> = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tokening//EN", "METHOD:PUBLISH", "BEGIN:VEVENT"].map(String::from).to_vec(); l.extend([format!("UID:{id}@tokenling"), format!("DTSTAMP:{}", utc(Utc::now())), format!("DTSTART:{}", when("startTime")), format!("DTEND:{}", when("endTime")), format!("SUMMARY:{}", x(text(o, "title")))]);
     for (k, n) in [("place", "LOCATION"), ("notes", "DESCRIPTION")] { if yes(&o[k]) { l.push(format!("{n}:{}", x(text(o, k)))); } } l.extend(list(o, "guests").iter().map(|g| format!("ATTENDEE;RSVP=TRUE:mailto:{}", text(g, "email")))); l.extend(["END:VEVENT".into(), "END:VCALENDAR".into()]);
     let fold = |l: &String| { let (mut out, mut s) = (String::new(), String::new()); for c in l.chars() { if s.len() + c.len_utf8() > 73 { out += &s; out += "\r\n"; s = " ".into(); } s.push(c); } out + &s + "\r\n" }; l.iter().map(fold).collect()
 }
@@ -104,7 +104,7 @@ impl Outbox {
         for g in list(&o, "guests") { if yes(&g["name"]) { self.know(text(g, "name"), "email", text(g, "email"))?; } } self.save(p, "done")
     }
     /// Cut off when the app closed: nothing is sent twice by itself.
-    pub fn recover(&self) { for mut p in self.all() { if p["state"] == "changing" { self.go(p); } else if p["state"] == "sending" { let n = ["title", "to"].iter().map(|k| text(&p["o"], k)).find(|x| !x.is_empty()).unwrap_or("something you approved").to_string(); let _ = self.ask(&mut p, &format!("Cut off: {n}"), "Tokenling closed while it was doing this. Look whether it is there already before you approve it again."); } } }
+    pub fn recover(&self) { for mut p in self.all() { if p["state"] == "changing" { self.go(p); } else if p["state"] == "sending" { let n = ["title", "to"].iter().map(|k| text(&p["o"], k)).find(|x| !x.is_empty()).unwrap_or("something you approved").to_string(); let _ = self.ask(&mut p, &format!("Cut off: {n}"), "Tokening closed while it was doing this. Look whether it is there already before you approve it again."); } } }
     pub fn hearing(&self) -> Vec<Value> { self.0.busy.lock().unwrap().iter().map(|p| { let (o, m) = (&p["o"], p["kind"] == "message"); json!({ "id": p["id"], "title": if yes(&o["title"]) { text(o, "title").to_string() } else if yes(&o["to"]) { format!("WhatsApp to {}", text(o, "to")) } else { "WhatsApp".into() }, "lane": "working", "step": if p["state"] == "changing" { "Changing it" } else if m { "Opening WhatsApp" } else { "Putting it in the calendar" } }) }).collect() }
     pub fn change(&self, id: &str, words: &str) -> Res<bool> { if !self.read(id)?.is_some_and(|p| p["state"] == "waiting") { return Ok(false); } store::answer(&self.0.root, id, "change", words)?; self.answered(id)?; Ok(true) }
 }

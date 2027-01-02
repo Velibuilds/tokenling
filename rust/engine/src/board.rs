@@ -22,7 +22,7 @@ pub fn pipeline(s: &Value, mem: &mut Memory, now: i64) -> Vec<Value> {
         if BUSY.contains(&stage) || stage == "waiting" { mem.ends.insert(id.into(), 0); mem.lanes.insert(id.into(), stage.into()); out.push(bot(id, project, stage, if stage == "waiting" && approvals.iter().any(|a| a["id"] == t["id"]) { "waiting" } else { "busy" }, step, true, false)); continue; }
         let lane = mem.lanes.get(id).cloned().unwrap_or_else(|| "working".into());
         if stage == "stopped" && t["cut"] == json!(true) { if parsed(text(t, "updated")).is_some_and(|u| now - u < 86_400_000) { out.push(bot(id, project, &lane, "stopped", step, true, true)); } continue; } // cut off by closing: it can still carry on
-        let Some(end) = mem.ends.get_mut(id) else { continue }; if *end == 0 { *end = now; } // finished before Tokenling started: old news
+        let Some(end) = mem.ends.get_mut(id) else { continue }; if *end == 0 { *end = now; } // finished before Tokening started: old news
         if now - *end < after(stage) { out.push(bot(id, project, if stage == "done" { "done" } else { &lane }, stage, step, true, false)); }
     }
     let or = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };

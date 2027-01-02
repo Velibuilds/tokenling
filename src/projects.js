@@ -38,7 +38,7 @@ async function ready(dir) {
     await git(dir, ['init', '-q', '-b', 'main']); made = true; fs.mkdirSync(path.join(dir, '.git', 'info'), { recursive: true }); fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\nnode_modules/\ndist/\nbuild/\n.next/\n.expo/\nvenv/\n.venv/\n__pycache__/\n.env*\n*.pem\n*.key\n*.p12\n*.keystore\n*credential*\n*password*\n*secret*\n.DS_Store\n');
     const l = (await git(dir, ['ls-files', '-o', '--exclude-standard', '-z'], 60000)).split('\0').filter(Boolean); if (!l.length) throw new Error('There are no files in it to work on'); let size = 0; for (const f of l) try { size += fs.statSync(path.join(dir, f)).size; } catch {}
     if (size > 1e9 || l.length > 30000) throw new Error(`It is too big to copy for every job (${Math.round(size / 1e6)} MB). Add the folder with the code in it instead`);
-    await git(dir, ['add', '-A'], 300000); const who = await git(dir, ['config', 'user.email']).catch(() => ''); await git(dir, [...(who ? [] : ['-c', 'user.name=Tokenling', '-c', 'user.email=tokenling@localhost']), 'commit', '-q', '-m', 'First version'], 300000);
+    await git(dir, ['add', '-A'], 300000); const who = await git(dir, ['config', 'user.email']).catch(() => ''); await git(dir, [...(who ? [] : ['-c', 'user.name=Tokening', '-c', 'user.email=tokenling@localhost']), 'commit', '-q', '-m', 'First version'], 300000);
   } catch (e) { if (made) fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true, maxRetries: 3 }); throw e; } // only the one made just now
 }
 // Only this one folder is marked as safe for this one command; the restored files can carry the old Windows owner.
@@ -50,7 +50,7 @@ async function create(root, name, place) {
   if (place && (!path.isAbsolute(place) || !isDir(place))) throw new Error('That place isn’t there: ' + place); const dir = path.join(place || usual || path.join(root, 'code'), name); if (fs.existsSync(dir)) throw new Error('There is already a folder ' + dir);
   fs.mkdirSync(dir, { recursive: true }); try { fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n`); await ready(dir); } catch (e) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); throw e; } add(root, dir); return dir;
 }
-// ---- work that was started before Tokenling, in your own folder or in another copy of the project
+// ---- work that was started before Tokening, in your own folder or in another copy of the project
 async function mainOf(dir) { for (const r of ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master', 'HEAD']) { const c = await git(dir, ['rev-parse', '--verify', '-q', r + '^{commit}']).catch(() => ''); if (c) return c; } return ''; }
 async function left(dir, ours = () => false) {
   const main = await mainOf(dir), out = []; if (!main) return out; const l = (await git(dir, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).map((b) => ({ dir: (/^worktree (.*)$/m.exec(b) || [])[1], branch: (/^branch refs\/heads\/(.*)$/m.exec(b) || [])[1] || '' }));

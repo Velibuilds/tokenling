@@ -1,10 +1,10 @@
 'use strict';
 // A call is Claude's own: Claude Code runs /voice call in Everything's call folder, in a terminal that stays out of sight.
-// That Claude gets the same rules and the same view of your work. What you ask for it writes as a small file, and Tokenling carries it out.
+// That Claude gets the same rules and the same view of your work. What you ask for it writes as a small file, and Tokening carries it out.
 const crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path'), { NEVER, Runner } = require('./runner'), { RULE } = require('./ask');
 const NAME = /^[a-z0-9][a-z0-9-]{0,60}\.json$/i, MAX = 20000;
 const HOW = `This is a voice call. Speak in one or two short sentences, with no file paths, ids or code, and never read a file or JSON out loud.
-To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokenling carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
+To get something done, use the Write tool instead of ending with DO lines: one file per thing in the folder do, with a new short name such as do/fix-header.json. Its content is exactly one of the objects below, without "DO:", plus "said": the person's own words. Tokening carries it out within a few seconds and writes what happened in a file with the same name ending in .answer.txt. Read that before you say it worked. Never write anywhere else, and never do the work yourself.
 Read NOW.md before you answer anything about projects, jobs, documents or channels. It is kept up to date, so read it again each time. Your notes from other chats are in ../memory.md.`;
 const ALLOW = ['Read', 'Glob', 'Grep', 'Write(do/**)', 'Edit(do/**)']; // only its own requests
 // What came of it, for the chat.

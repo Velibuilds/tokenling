@@ -10,7 +10,7 @@ const NEVER = ['Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)',
 const SECRET = /(^|\/)(\.env(?!\.example)(\..*)?|.*creds.*|.*credential.*|.*password.*|.*\.pem|.*\.p12|.*\.jks|.*\.keystore|id_rsa.*|.*service-?account.*\.json)$/i;
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'task';
 
-const OURS = ':(exclude).claude/settings.local.json'; // the rule file Tokenling puts in an Orca copy, never part of the work
+const OURS = ':(exclude).claude/settings.local.json'; // the rule file Tokening puts in an Orca copy, never part of the work
 const short = (s, n) => (s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '...');
 // The task with every change asked for since, so QA checks against what you want now.
 const want = (t) => t.ask + (t.notes && t.notes.length ? '\n\nLater the person also asked for this, and where it differs it replaces the above:\n' + t.notes.map((n) => '- ' + n).join('\n') : '');
@@ -27,7 +27,7 @@ class Runner {
   read(id) { if (!/^[a-z0-9][a-z0-9-]{0,80}$/i.test(id)) throw new Error('No such task'); return JSON.parse(fs.readFileSync(this.file(id), 'utf8')); }
   save(t, o = {}) { Object.assign(t, o, { updated: new Date().toISOString() }); const f = this.file(t.id); fs.writeFileSync(f + '.new', JSON.stringify(t, null, 2)); fs.renameSync(f + '.new', f); this.changed(); return t; }
   // Work that was cut off when the app closed is marked, not silently restarted. What you had already approved is carried through.
-  recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokenling was closed while this was running', cut: true }); else if (t.runner && t.stage === 'waiting' && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); else if (t.runner && t.stage === 'waiting') this.relabel(t); else if (t.runner && t.check) this.watch(t); } catch {} } }
+  recover() { let l = []; try { l = fs.readdirSync(path.join(this.root, 'tasks')); } catch {} for (const n of l) if (n.endsWith('.json')) { try { const t = this.read(n.slice(0, -5)); if (t.runner && ['heard', 'planned', 'working', 'qa'].includes(t.stage) && !this.live.has(t.id)) this.save(t, { stage: 'stopped', step: 'Tokening was closed while this was running', cut: true }); else if (t.runner && t.stage === 'waiting' && fs.existsSync(path.join(this.root, 'approvals', 'answered', t.id + '.json'))) this.answered(t.id); else if (t.runner && t.stage === 'waiting') this.relabel(t); else if (t.runner && t.check) this.watch(t); } catch {} } }
 
   create({ project, folder, text, from, start }) {
     text = String(text || '').trim().slice(0, 4000); if (!text) throw new Error('Say what to do'); if (!isDir(folder)) throw new Error('That folder isn’t there'); if (!fs.existsSync(path.join(folder, '.git'))) throw new Error('That folder isn’t a git project');
@@ -47,7 +47,7 @@ class Runner {
   ended(t) { if (t.stage === 'done' && !t.check && this.over) this.over(t); }
   // Something said while it is being built. The running job holds its own copy of the task, so that one is changed.
   note(id, text) { const j = this.live.get(id); if (j && j.t) this.save(j.t, { notes: [...(j.t.notes || []), text] }); }
-  // The same where Tokenling runs the agent: QA checks against it, and what the builder missed is fixed after that.
+  // The same where Tokening runs the agent: QA checks against it, and what the builder missed is fixed after that.
   add(id, text) { const j = this.live.get(id), t = j ? j.t : this.read(id); if (!t || !(j ? ['heard', 'planned', 'working'] : ['heard']).includes(t.stage)) return false; this.save(t, { notes: [...(t.notes || []), text] }); return true; }
   stop(id) { const j = this.live.get(id); if (!j) { let t; try { t = this.read(id); } catch { return false; } if (t.runner !== true || t.stage !== 'heard') return false; this.save(t, { stage: 'stopped', step: 'You stopped it' }); return true; } // still in the queue
     j.stop = true; if (j.child) j.child.kill(); return true; }
@@ -63,7 +63,7 @@ class Runner {
   // Where work that was started earlier left the main version.
   async fork(t) { if (!isDir(t.start)) throw new Error('That earlier copy isn’t there any more'); return git(t.start, ['merge-base', await P.mainOf(t.folder), 'HEAD']); }
   async carry(t, job, note) {
-    // Orca runs Claude Code, with Tokenling's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
+    // Orca runs Claude Code, with Tokening's rules in its copy. Those rules are Claude's own, so another AI runs here, behind its own fence.
     // A project that isn't in Orca runs here as well.
     // A copy Orca once made is still a normal copy, so without Orca the work goes on in it.
     if (t.dir && this.orca) return this.inOrca(t, job, note); const wd = this.copy(t.id); if (t.making) await this.unmake(t, wd); const had = isDir(wd);
@@ -156,7 +156,7 @@ class Runner {
     if (a.answer === 'change') { this.save(t, { notes: [...(t.notes || []), a.note], joined: undefined, stage: 'working', step: 'Your change: ' + a.note.slice(0, 80) }); if (t.sent) try { await this.undo(t); } catch (e) { return void this.save(t, { stage: 'stopped', step: 'Stopped: ' + e.message.slice(0, 200) }); } return this.go(t, a.note); }
     return this.queue(t.folder, () => this.send(t, a)).catch((e) => (e.full ? this.askAgain(t, a, 'git could not finish', e) : null) || this.save(t, { stage: 'stopped', step: 'Not sent: ' + e.message.slice(0, 220) }));
   }
-  async commit(t, wd) { try { await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokenling. Reviewed by an AI QA pass and approved by hand.'], 180000); } catch (e) { await git(wd, ['reset', '-q']).catch(() => {}); throw e; } this.save(t, { sent: await git(wd, ['rev-parse', 'HEAD']) }); }
+  async commit(t, wd) { try { await git(wd, ['add', '-A']); await git(wd, ['reset', '-q', '--', '.claude/settings.local.json']); await git(wd, ['commit', '-m', t.title, '-m', 'Made with Tokening. Reviewed by an AI QA pass and approved by hand.'], 180000); } catch (e) { await git(wd, ['reset', '-q']).catch(() => {}); throw e; } this.save(t, { sent: await git(wd, ['rev-parse', 'HEAD']) }); }
   async send(t, a) {
     const wd = this.copy(t.id); await this.unlock(wd); if (t.moving) await this.putBack(t, wd); const now = await this.changes(wd);
     // Closed between the commit and the note about it: the commit is there, with exactly the files you said yes to.

@@ -31,7 +31,7 @@ fn has_git(d: &str) -> bool { P::has_first(d) }
 fn answer(r: Res<Value>) -> Value { match r { Ok(mut v) => { v["ok"] = json!(true); v } Err(e) => json!({ "ok": false, "error": cut(&e, 200) }) } }
 
 impl Core {
-    /// app: Tokenling's own code, for the Improver. log: its error file.
+    /// app: Tokening's own code, for the Improver. log: its error file.
     pub fn new(root: &Path, hooks: Arc<dyn Hooks>, app: &Path, log: &Path) -> Self {
         let since = Arc::new(AtomicI64::new(0));
         let core = Core(Arc::new_cyclic(|w: &Back| {
@@ -113,7 +113,7 @@ impl Core {
     fn named(&self, name: &str) -> Option<Value> { self.list().into_iter().find(|p| p["name"] == name) }
     fn main_folder(&self, name: &str) -> Option<String> { P::folders(&self.named(name)?).into_iter().find(|d| has_git(d)) }
     fn left(&self, name: &str) -> Res<Vec<Value>> { if self.demo() { return Ok(vec![]); } let Some(d) = self.main_folder(name) else { return Ok(vec![]) }; let s = store::read_all(&self.0.real); let t = list(&s, "tasks"); let busy: HashSet<String> = t.iter().map(|t| P::norm(text(t, "dir"))).filter(|d| !d.is_empty()).collect(); let taken: HashSet<String> = t.iter().filter(|t| yes(&t["start"]) && !["done", "stopped"].contains(&text(t, "stage"))).map(|t| P::norm(text(t, "start"))).collect(); let real = self.0.real.to_string_lossy().into_owned(); Ok(P::left(&d, |x| P::inside(x, &real) || busy.contains(&P::norm(x)))?.into_iter().map(|mut x| { x["taken"] = json!(taken.contains(&P::norm(text(&x, "dir")))); x }).collect()) }
-    /// Work that was started before Tokenling: your own unsaved files, and copies made by hand.
+    /// Work that was started before Tokening: your own unsaved files, and copies made by hand.
     pub fn unfinished(&self, name: &str) -> Value { match self.left(name) { Ok(l) => json!({ "ok": true, "list": l }), Err(e) => json!({ "ok": false, "list": [], "error": cut(&e, 200) }) } }
     pub fn bring(&self, name: &str, dir: &str, words: &str) -> Value {
         answer((|| { let l = self.left(name)?; let w = l.iter().find(|x| x["dir"] == dir).ok_or("That work isn’t there any more")?; if yes(&w["taken"]) { return Err("An agent already has this one".into()); } let d = self.main_folder(name).ok_or("That folder isn’t there")?; let b = text(w, "branch").rsplit('/').next().unwrap_or(""); let what = if b.is_empty() { "the earlier work".into() } else { b.split(['-', '_']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ") };

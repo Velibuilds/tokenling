@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Tokenling in Rust. The screens are the same pages as before; the engine does the work, and this puts the two together.
+//! Tokening in Rust. The screens are the same pages as before; the engine does the work, and this puts the two together.
 //! Windows are only touched on one thread of their own (see ui::on), so nothing here can wait on itself.
 mod lock;
 mod desk;
@@ -25,7 +25,7 @@ impl St {
     pub fn save(&self) { let v = self.cfg.lock().unwrap().clone(); if let Err(e) = write_json(&self.data.join("cards.json"), &v) { eprintln!("settings: {e}"); } }
     pub fn cfg(&self, k: &str) -> Value { self.cfg.lock().unwrap()[k].clone() }
     pub fn keep(&self, k: &str, v: Value) { self.cfg.lock().unwrap()[k] = v; self.save(); }
-    /// One of your own choices, in settings.json in your Tokenling folder.
+    /// One of your own choices, in settings.json in your Tokening folder.
     pub fn set(&self, k: &str, v: Option<Value>) { if let Err(e) = settings::write(&self.real, &[(k, v)]) { ui::sorry(&e); } ui::tell_me(json!({})); }
 }
 
@@ -39,7 +39,7 @@ impl Hooks for Window {
     fn calling(&self) -> bool { S.get().is_some_and(|s| s.call.state() != "idle") }
 }
 
-/// Where Tokenling's own code is, for the Improver: the folder this program was built in.
+/// Where Tokening's own code is, for the Improver: the folder this program was built in.
 fn code() -> PathBuf { if let Some(p) = std::env::var_os("TOKENLING_CODE") { return p.into(); } let e = std::env::current_exe().unwrap_or_default(); e.ancestors().find(|d| d.join("rust").join("engine").is_dir()).map(Path::to_path_buf).unwrap_or_default() }
 static DEMO: &[(&str, &[u8])] = &include!(concat!(env!("OUT_DIR"), "/demo.rs"));
 pub static STARTER: &[(&str, &[u8])] = &include!(concat!(env!("OUT_DIR"), "/starter.rs"));
@@ -103,7 +103,7 @@ fn main() {
         .on_window_event(|w, e| { if S.get().is_none() { return; } let l = w.label().to_string(); match e {
             WindowEvent::CloseRequested { api, .. } if ui::may_close(&l) => { let _ = api; } WindowEvent::CloseRequested { api, .. } => { api.prevent_close(); ui::on(move || ui::closing(&l)); }
             WindowEvent::Moved(p) => { let p = *p; ui::on(move || ui::moved(&l, p)); } WindowEvent::Resized(_) => ui::on(move || ui::sized(&l)), WindowEvent::Focused(false) => ui::away(), WindowEvent::ScaleFactorChanged { .. } => ui::on(ui::place), WindowEvent::Destroyed => ui::on(move || ui::gone(&l)), _ => {} } })
-        .setup(|app| { if !alone() { use tauri_plugin_dialog::DialogExt; app.dialog().message("Tokenling is already open. Quit that one first, from its icon near the clock.").title("Tokenling").show(|_| std::process::exit(0)); return Ok(()); } set_up(app.handle())?; Ok(()) }).build(tauri::generate_context!()).expect("Tokenling could not start");
+        .setup(|app| { if !alone() { use tauri_plugin_dialog::DialogExt; app.dialog().message("Tokening is already open. Quit that one first, from its icon near the clock.").title("Tokening").show(|_| std::process::exit(0)); return Ok(()); } set_up(app.handle())?; Ok(()) }).build(tauri::generate_context!()).expect("Tokening could not start");
     a.run(|_, e| match e { RunEvent::ExitRequested { code: None, api, .. } => if S.get().is_none_or(|s| !s.quitting.load(SeqCst)) { api.prevent_exit() }, RunEvent::Exit => stop(), #[cfg(target_os = "macos")] RunEvent::Reopen { .. } => if ui::one_win() { ui::on(ui::open_studio) }, _ => {} });
 }
 /// Nothing here is a real question: is there something in it?

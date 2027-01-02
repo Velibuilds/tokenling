@@ -1,4 +1,4 @@
-//! Your choices, in settings.json in your own Tokenling folder.
+//! Your choices, in settings.json in your own Tokening folder.
 use crate::{store::load, sys::{run, write_json, Res}};
 use serde_json::{Map, Value};
 use std::{path::Path, process::Command, time::Duration};
