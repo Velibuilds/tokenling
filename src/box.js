@@ -1,12 +1,14 @@
 'use strict';
-// What makes the box under a Claude Code chat smart: a suggestion you take with Tab, / for commands, @ for files, and the arrows for what you wrote before.
+// What makes the message box smart: a suggestion you take with Tab and the arrows for what you wrote before, and in a Claude Code chat / for commands and @ for files.
 const Box = (() => {
   const tips = {}, cmds = {}; let asked = '', timer = 0, want = '', list = null, sel = 0, start = 0, closed = '', seq = 0, past = null;
   const chat = () => { if (at.t !== 'session') return null; const s = sessions().find((x) => x.id === at.id); return s && s.kind === 'chat' && !s.x.orca && ((talks[s.id] || {}).d || {}).ok ? s : null; }, keyOf = (s) => s.id + ':' + s.x.at;
+  // What you have open, if it can suggest something. Everything and your channels mostly do that in their answer (c.tip), so this is for the answers without.
+  const current = () => { if (at.t !== 'chat') return chat(); const c = chan(at.id), l = c && arr(c.said).slice(-1)[0]; return l && !reply && !c.error && !c.tip ? { id: c.id, busy: c.busy, x: { at: l.at } } : null; };
   const tipOn = () => !$('#tab').hidden, put = (t, caret = t.length) => { q.value = t; q.setSelectionRange(caret, caret); size(); save(); };
   // Asked once for each last message, and only while you look at a finished chat with an empty box.
-  function tip(s) {
-    if (!s || s.kind !== 'chat' || s.x.orca || s.busy || q.value || held(s.id).length || !can()) return ''; const k = keyOf(s); if (k in tips) return tips[k]; if (asked === k) return ''; asked = k; clearTimeout(timer); const here = () => at.t === 'session' && at.id === s.id, still = () => here() && sessions().some((x) => x.id === s.id && !x.busy && keyOf(x) === k);
+  function tip() {
+    const s = current(); if (!s || s.busy || q.value || held(s.id).length || !can()) return ''; const k = keyOf(s); if (k in tips) return tips[k]; if (asked === k) return ''; asked = k; clearTimeout(timer); const here = () => (current() || {}).id === s.id, still = () => { const o = current(); return !!o && !o.busy && keyOf(o) === k; };
     timer = setTimeout(async () => { if (!still() || !document.hasFocus() || q.value) { asked = ''; return; } const r = await window.live.talkTip(s.id).catch(() => null); tips[k] = (r && r.ok && r.tip) || ''; if (!here()) return; if (want === k && !q.value && tips[k]) put(tips[k]); want = ''; draw(); }, 700); return '';
   }
   // ---- the list above the box
@@ -47,7 +49,7 @@ const Box = (() => {
   function key(e) {
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false; const did = (x = true) => { if (x) e.preventDefault(); return x; }, d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (list) { if (d) { mark(sel + d); return did(); } if (e.key === 'Escape') { closed = q.value.slice(0, q.selectionStart); hide(); e.stopPropagation(); return did(); } if (e.key === 'Tab' || e.key === 'Enter') { if (e.key === 'Enter' && list[sel].whole === q.value) { hide(); return false; } pick(sel); return did(); } return false; }
-    if (d) return did(back(d < 0)); if (e.key === 'Tab' && !q.value && !tipOn()) { const s = chat(); if (s && asked === keyOf(s) && !(asked in tips)) { want = asked; return did(); } } return false; // Tab before the suggestion is there takes it as soon as it is
+    if (d) return did(back(d < 0)); if (e.key === 'Tab' && !q.value && !tipOn()) { const s = current(); if (s && asked === keyOf(s) && !(asked in tips)) { want = asked; return did(); } } return false; // Tab before the suggestion is there takes it as soon as it is
   }
   return { tip, look, key, hold, held, unhold, keep, flush, reset: () => { seq++; past = null; closed = ''; hide(); }, hide };
 })();
