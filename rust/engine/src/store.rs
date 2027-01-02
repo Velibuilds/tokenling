@@ -50,6 +50,15 @@ pub fn answer(root: &Path, id: &str, choice: &str, note: &str) -> Result<(), Str
     f.write_all(serde_json::to_string_pretty(&v).unwrap().as_bytes()).map_err(|e| e.to_string())?;
     fs::remove_file(from).map_err(|e| e.to_string())
 }
+/// Why you said no to a code job or an idea, added afterwards. Only the note changes: nothing is answered again and nothing starts.
+pub fn reason(root: &Path, id: &str, note: &str) -> Result<(), String> {
+    if !ok_id(id) { return Err("Not a valid answer".into()); }
+    let note: String = note.trim().chars().take(2000).collect(); if note.is_empty() { return Err("Say why".into()); }
+    let f = root.join("approvals/answered").join(format!("{id}.json"));
+    let _one = hold(); let mut v = load(&f).ok_or("That answer isn’t there any more")?;
+    if v["answer"] != "no" || !(v["kind"] == "Code" || v["idea"].is_object()) { return Err("A reason only goes with a No to a job or an idea".into()); }
+    v["note"] = json!(note); crate::sys::write_json(&f, &v)
+}
 
 #[cfg(test)]
 mod tests {
@@ -64,5 +73,16 @@ mod tests {
         answer(&r, "one", "approve", "").unwrap(); assert_eq!(load(&r.join("approvals/answered/one.json")).unwrap()["answer"], "approve");
         assert!(answer(&r, "../two", "approve", "").is_err()); assert!(answer(&r, "two", "change", " ").is_err()); assert!(answer(&r, "one", "no", "").is_err()); assert!(answer(&r, "two", "delete", "").is_err());
         assert_eq!(read_all(&r)["approvals"].as_array().unwrap().len(), 1); let _ = fs::remove_dir_all(&r);
+    }
+    #[test]
+    fn a_reason_only_goes_with_a_no() {
+        let r = std::env::temp_dir().join(format!("lb-why-{}", std::process::id())); let _ = fs::remove_dir_all(&r); ensure(&r).unwrap();
+        for (id, more) in [("job", r#""kind":"Code""#), ("idea-x", r#""kind":"Improver’s idea","idea":{"who":"improver"}"#), ("paper", r#""kind":"Invoice""#), ("yes", r#""kind":"Code""#), ("change", r#""kind":"Code""#), ("open", r#""kind":"Code""#)] { fs::write(r.join(format!("approvals/waiting/{id}.json")), format!(r#"{{"id":"{id}",{more}}}"#)).unwrap(); }
+        for (id, c, n) in [("job", "no", ""), ("idea-x", "no", ""), ("paper", "no", "typed"), ("yes", "approve", ""), ("change", "change", "red")] { answer(&r, id, c, n).unwrap(); }
+        let get = |id: &str| load(&r.join(format!("approvals/answered/{id}.json"))).unwrap(); let mut was = get("job");
+        reason(&r, "job", "  Looks wrong ").unwrap(); reason(&r, "idea-x", "Not needed").unwrap(); was["note"] = json!("Looks wrong"); assert_eq!(get("job"), was); assert_eq!(get("idea-x")["note"], "Not needed");
+        for id in ["paper", "yes", "change", "open", "nobody", "../answered/job", ""] { assert!(reason(&r, id, "x").is_err(), "{id}"); } assert!(reason(&r, "job", " \n").is_err());
+        assert_eq!(get("job"), was); assert_eq!(get("paper")["note"], "typed"); assert_eq!(get("yes")["note"], ""); assert_eq!(get("change")["note"], "red"); assert!(!r.join("approvals/answered/open.json").exists());
+        reason(&r, "job", &"é".repeat(2500)).unwrap(); assert_eq!(text(&get("job"), "note").chars().count(), 2000); assert_eq!(read_all(&r)["approvals"].as_array().unwrap().len(), 1); let _ = fs::remove_dir_all(&r);
     }
 }

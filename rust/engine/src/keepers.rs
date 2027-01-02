@@ -121,9 +121,14 @@ impl Keepers {
         let detail = [text(a, "error"), t("change"), t("why")].into_iter().find(|x| !x.is_empty()).unwrap_or("");
         write_json(&self.approvals().join("waiting").join(format!("{id}.json")), &json!({ "id": id, "title": a["title"], "project": a["project"], "kind": format!("{}’s idea", title(t("who"))), "yes": "Start it", "picture": a["picture"], "detail": detail, "more": more, "idea": i, "updated": now() }))?; (self.0.a.changed)(); Ok(())
     }
+    /// An answered card with an idea of one of the two.
+    fn reply(&self, id: &str) -> Option<Value> { load(&self.approvals().join("answered").join(format!("{id}.json"))).filter(|a| yes(&a["idea"]) && !title(text(&a["idea"], "who")).is_empty()) }
+    /// What you said, in its own list, so it isn't suggested again.
+    fn mark(&self, id: &str, who: &str, answer: &str, note: &Value) { let _ = fs::remove_file(self.dir().join("ideas").join(format!("{id}.png"))); self.save(who, |s| for x in s["ideas"].as_array_mut().into_iter().flatten() { if x["id"] == id { x["answer"] = json!(answer); x["note"] = json!(flat(&word(note), 200)); } }); }
+    /// The reason for a No that came after it.
+    pub fn reason(&self, id: &str) { if let Some(a) = self.reply(id).filter(|a| a["answer"] == "no") { self.mark(id, text(&a["idea"], "who"), "refused", &a["note"]); } }
     pub fn answered(&self, id: &str) -> Res<()> {
-        let Some(mut a) = load(&self.approvals().join("answered").join(format!("{id}.json"))).filter(|a| yes(&a["idea"]) && !title(text(&a["idea"], "who")).is_empty()) else { return Ok(()) }; let i = a["idea"].clone(); let note = a["note"].clone();
-        let mark = |answer: &str| { let _ = fs::remove_file(self.dir().join("ideas").join(format!("{id}.png"))); self.save(text(&i, "who"), |s| for x in s["ideas"].as_array_mut().into_iter().flatten() { if x["id"] == id { x["answer"] = json!(answer); x["note"] = json!(flat(&word(&note), 200)); } }); };
+        let Some(mut a) = self.reply(id) else { return Ok(()) }; let i = a["idea"].clone(); let note = a["note"].clone(); let mark = |answer: &str| self.mark(id, text(&i, "who"), answer, &note);
         if a["answer"] == "no" { mark("refused"); return Ok(()); } if a["answer"] == "change" { let mut l = list(&i, "notes").to_vec(); l.push(note.clone()); a["idea"]["notes"] = json!(l); return self.put(&a); }
         let notes = list(&i, "notes"); let words = format!("{}\n\n{}{}{}", text(&i, "title"), text(&i, "task"), if notes.is_empty() { String::new() } else { format!("\n\nThe person added, and this counts most:\n{}", notes.iter().map(|n| format!("- {}", word(n))).collect::<Vec<_>>().join("\n")) }, if yes(&i["test"]) { format!("\n\nHow to check it: {}", text(&i, "test")) } else { String::new() });
         match (self.0.a.start)(&json!({ "project": a["project"], "folder": i["folder"], "text": cut(&words, WORDS) })) { Ok(()) => { mark("started"); Ok(()) } Err(e) => { a["error"] = json!(format!("Couldn’t start it: {}", flat(&e, 120))); self.put(&a) } }

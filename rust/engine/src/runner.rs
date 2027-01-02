@@ -111,7 +111,7 @@ impl Runner {
         if self.is_live(id) { return Err("It is still stopping. Try again in a moment".into()); } if !text(&v, "again").is_empty() { return Err("It was started again already".into()); } if todo::has(&self.0.root, id)? { return Err("It is back on your list already".into()); } if !Path::new(&c).join(".git").exists() { return Err("Its copy of the project isn’t there any more".into()); }
         let Some(mut a) = card else { return Err("Its card can’t be read any more".into()) }; if let Some(m) = a.as_object_mut() { for k in ["answer", "note", "answeredAt"] { m.shift_remove(k); } } a["updated"] = json!(now());
         // An answer always has to find the task waiting, so the task is saved first. The answered card goes last, so there is always one left.
-        let mut n = v.clone(); self.put(&mut n, json!({ "stage": "waiting", "agent": "", "step": "Waiting for your yes again", "refused": null })); if !self.read(id).is_ok_and(|x| x["stage"] == "waiting") { return Err("The job couldn’t be saved, so nothing changed".into()); }
+        let mut n = v.clone(); self.put(&mut n, json!({ "stage": "waiting", "agent": "", "step": "Waiting for your yes again", "refused": null, "reason": null })); if !self.read(id).is_ok_and(|x| x["stage"] == "waiting") { return Err("The job couldn’t be saved, so nothing changed".into()); }
         if let Err(e) = write_json(&w, &a).and_then(|_| fs::remove_file(&f).map_err(es)) { let _ = fs::remove_file(&w); if !w.exists() { let _ = write_json(&self.p("tasks").join(format!("{id}.json")), &v); } return Err(format!("The card couldn’t be brought back: {e}")); }
         drop(one); self.relabel(&Arc::new(Mutex::new(n))); (self.0.changed)(); Ok(())
     }
@@ -263,12 +263,17 @@ impl Runner {
     fn line(&self, key: &str) -> Arc<Mutex<()>> { self.0.lines.lock().unwrap().entry(key.into()).or_default().clone() }
     /// Called after you answer on a card or on your phone. The rest happens in the background.
     pub fn answered(&self, id: &str) { if let Some(rest) = self.begin(id) { thread::spawn(rest); } }
+    /// The reason for your No, kept with the stopped job. It only shows there, and the job keeps its place in the lists.
+    pub fn reason(&self, id: &str) -> Res<()> {
+        let _one = hold(); let (Some(a), Ok(mut v)) = (load(&self.replied(id)), self.read(id)) else { return Ok(()) }; if !refused(&a) || v["runner"] != json!(true) || v["stage"] != "stopped" { return Ok(()); } // in turn with Ask me again
+        v["reason"] = a["note"].clone(); write_json(&self.p("tasks").join(format!("{id}.json")), &v)
+    }
     /// Marks what your answer changes right away, and gives back the part that takes longer.
     pub fn begin(&self, id: &str) -> Option<Box<dyn FnOnce() + Send>> { if id.starts_with("undo-") { let (s, id) = (self.clone(), id.to_string()); return Some(Box::new(move || s.take_back(&id))); } self.reply(id) }
     fn reply(&self, id: &str) -> Option<Box<dyn FnOnce() + Send>> {
         let (a, v) = (load(&self.replied(id))?, self.read(id).ok()?); if v["runner"] != json!(true) || v["stage"] != "waiting" { return None; } let folder = text(&v, "folder").to_string(); let sent = !text(&v, "sent").is_empty(); let mut notes = list(&v["notes"]); let (s, t): (_, Task) = (self.clone(), Arc::new(Mutex::new(v)));
         match text(&a, "answer") {
-            "no" => self.save(&t, json!({ "stage": "stopped", "refused": true, "step": "You said no. The work is kept on your computer, nothing was pushed." })),
+            "no" => { let mut o = json!({ "stage": "stopped", "refused": true, "step": "You said no. The work is kept on your computer, nothing was pushed." }); if !text(&a, "note").is_empty() { o["reason"] = a["note"].clone(); } self.save(&t, o) }
             "" => {}
             "change" => { let n = text(&a, "note").to_string(); notes.push(n.clone()); self.save(&t, json!({ "notes": notes, "joined": null, "approved": null, "stage": "working", "step": format!("Your change: {}", cut(&n, 80)) })); if !sent { self.go(t, n); return None; } return Some(Box::new(move || match s.undo(&t) { Err(e) => s.save(&t, json!({ "stage": "stopped", "step": format!("Stopped: {}", cut(&e.msg, 200)) })), Ok(()) => s.go(t, n) })); }
             _ => return Some(Box::new(move || { let l = s.line(&folder); let _one = l.lock().unwrap(); if let Err(e) = s.send(&t, &a) { if e.full.is_none() || s.ask_again(&t, &a, "git could not finish", &e).is_err() { s.save(&t, json!({ "stage": "stopped", "step": format!("Not sent: {}", cut(&e.msg, 220)), "cut": true })); } } })),

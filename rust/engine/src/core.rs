@@ -85,6 +85,7 @@ impl Core {
     pub fn hear_meetings(&self, since: i64) { self.0.since.store(since, SeqCst); self.0.meetings.switch(since > 0, since); if since > 0 { let m = self.0.meetings.clone(); thread::spawn(move || m.look()); } }
 
     fn reload(&self) { let l = P::load_all(&self.0.real); *self.0.list.lock().unwrap() = l; }
+    pub fn looking(&self) -> bool { self.0.looking.load(SeqCst) }
     /// The projects, and what git says about the four that are shown.
     pub fn look(&self) { if self.0.looking.swap(true, SeqCst) { return; } self.reload(); for p in self.list().iter().take(4) { let l: Vec<Value> = P::folders(p).iter().map(|d| P::info(d)).collect(); self.0.infos.lock().unwrap().insert(text(p, "id").into(), json!(l)); } self.0.looking.store(false, SeqCst); self.push(); }
     pub fn state(&self) -> Value {
@@ -103,6 +104,8 @@ impl Core {
     pub fn answer(&self, id: &str, choice: &str, note: &str) -> Value {
         let r = store::answer(&self.root(), id, choice, note).and_then(|_| { if !self.demo() { self.0.runner.answered(id); self.0.meetings.answered(id)?; if id.starts_with("paper-") { self.0.papers.answered(id)?; } self.0.outbox.answered(id)?; self.0.keepers.answered(id)?; if id.starts_with("ask-job-") { self.0.flow.safely(); } } Ok(json!({})) }); self.push(); answer(r)
     }
+    /// Why you said no, added after it. It is only kept and shown: no step that acts on an answer runs here.
+    pub fn reason(&self, id: &str, note: &str) -> Value { let r = store::reason(&self.root(), id, note).and_then(|_| { if !self.demo() { self.0.runner.reason(id)?; self.0.keepers.reason(id); } Ok(json!({})) }); self.push(); answer(r) }
     /// One chat from the list as a conversation, with what isn't committed in its folder.
     fn chat_file(&self, id: &str) -> Option<PathBuf> { self.0.seen.lock().unwrap().keys().find(|f| f.file_stem().is_some_and(|s| s == id)).cloned() }
     pub fn carry(&self, id: &str, words: &str) -> Res<Value> { let c = P::chats(&mut self.0.seen.lock().unwrap()).into_iter().find(|c| c["id"] == id).map(carry::mark); let (f, me) = (self.chat_file(id), self.clone()); carry::send(c.zip(f.as_deref()), id, words, move || me.push()) }

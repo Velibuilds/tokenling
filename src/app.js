@@ -9,16 +9,33 @@ const ago = (d) => { const m = Math.round((Date.now() - Date.parse(d)) / 6e4); r
 const arr = (x) => (Array.isArray(x) ? x : []);
 const join = (...a) => a.filter(Boolean).join(' · ');
 const head = (s, a, b, extra) => el('div', 'top', sprite(s, 7), el('div', 't', a, b), extra);
-const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text), CARD !== 'claude' && window.live.closeMe ? btn('Close', 'tiny', () => window.live.closeMe()) : null);
+const note = (dot, text) => el('div', 'status', el('i', 'dot ' + dot), el('span', '', text), CARD !== 'claude' && window.live.closeMe ? btn('Close', 'tiny', () => { whyEnd(); window.live.closeMe(); }) : null);
 const demoNote = () => (S.demo ? 'Demo, made-up work' : '');
 
 // Your approvals first, then agents in Orca that need you.
 const items = (s) => [...s.approvals, ...(s.needs || []).map((n) => { const p = n.text.trim().split(/\n\s*\n/).pop(); return { ...n, orca: true, detail: p || 'It is waiting for you', more: n.text.trim() !== p ? n.text : '', kind: n.stuck ? 'Needs you in Orca' : 'Asked you something' }; })];
 // The item on show was swapped for another: its answer buttons rest a moment, so a press meant for the old one can't land on the new one.
 const free = () => { clearTimeout(held); held = 0; }, hold = () => { free(); held = setTimeout(() => { held = 0; render(); }, 700); };
+// After a No to a job or an idea: a line that asks why, and goes away by itself. What you pick is only kept and shown.
+const WHYS = ['Not needed', 'Looks wrong', 'Doesn’t work'], keepMe = (on) => { if (parent !== window) parent.postMessage({ why: on }, '*'); }; // in the one window this card would go with its last question
+let whyNo = null;
+const whyEnd = () => { if (!whyNo) return; clearTimeout(whyNo.timer); whyNo = null; keepMe(false); render(); };
+const whyRun = () => { const w = whyNo; if (!w) return; clearTimeout(w.timer); w.timer = setTimeout(() => { const i = document.activeElement; if (w.text.trim() && i && i.id === 'why') whyRun(); else whyEnd(); }, 20000); };
+async function whySay(text) {
+  const w = whyNo; text = text.trim(); if (!w || w.busy || !text) return; w.busy = true; clearTimeout(w.timer); render();
+  let r; try { r = await window.live.reason(w.id, text); } catch (e) { r = { ok: false, error: e.message }; } if (w !== whyNo) return; w.busy = false;
+  if (r && r.ok) { flash = 'Reason saved'; setTimeout(() => { flash = ''; render(); }, 5000); whyEnd(); } else { w.error = (r && r.error) || 'That didn’t work'; whyRun(); render(); }
+}
+function whyLine() {
+  const w = whyNo; if (!w) return null; const i = el('input'), b = (t, fn) => { const x = btn(t, '', fn); x.type = 'button'; x.disabled = busy || w.busy; return x; };
+  i.id = 'why'; i.dir = 'auto'; i.maxLength = 2000; i.enterKeyHint = 'send'; i.autocomplete = 'off'; i.value = w.text; i.placeholder = 'Or type it and press Enter'; i.setAttribute('aria-label', 'Why you said no'); i.oninput = () => { w.text = i.value; whyRun(); }; i.onfocus = whyRun;
+  i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); whySay(i.value); } else if (e.key === 'Escape') whyEnd(); };
+  const l = el('div', 'why', el('p', '', 'Want to say why?'), el('div', 'row', ...WHYS.map((t) => b(t, () => whySay(t))), b('Not now', whyEnd)), i, w.error ? el('p', 'bad', w.error) : null); l.setAttribute('role', 'group'); l.setAttribute('aria-label', 'Why you said no to: ' + w.title); return l;
+}
 async function reply(id, choice, note, orca) {
-  if (busy) return; busy = true; mine = id; render();
-  const r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note)); busy = false;
+  if (busy) return; whyEnd(); const a = items(S).find((x) => x.id === id), ask = choice === 'no' && !orca && !!window.live.reason && !!a && (a.kind === 'Code' || !!a.idea); if (ask) keepMe(true); busy = true; mine = id; render();
+  let r; try { r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note)); } catch (e) { r = { ok: false, error: e.message }; } busy = false;
+  if (ask && r.ok) { whyNo = { id, title: a.title, text: '' }; whyRun(); } else if (ask) keepMe(false);
   if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else { flash = r.error; mine = ''; if (showing && showing !== id) hold(); } // someone else was first
   setTimeout(() => { flash = ''; render(); }, 5000); S = await window.live.get(); render();
 }
@@ -29,7 +46,7 @@ const views = {
   yes() {
     const l = items(S), n = l.length, p = place(l, showing, at), a = l[p.at]; if (!a) free(); else if (p.gone && showing !== mine) hold();
     at = p.at; showing = p.id; if (!l.some((x) => x.id === mine)) mine = '';
-    if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), note('', flash || demoNote() || 'Your yes will be asked for here')];
+    if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), whyLine(), note('', flash || demoNote() || 'Your yes will be asked for here')];
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
       el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null)];
     if (editing === a.id) {
@@ -45,7 +62,7 @@ const views = {
       if (held) r.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       if (n > 1) r.append(btn(sprite('next', 3, '#f0eee6'), 'sq', () => { free(); ({ at, id: showing } = after(items(S), showing, at)); render(); }, 'Next one')); out.push(r);
     }
-    out.push(note(a.urgent ? 'on' : 'ok', flash || join(n > 1 ? `${at + 1} of ${n}` : '', a.project, a.kind, a.urgent ? 'urgent' : '', S.demo ? 'demo' : ''))); return out;
+    out.push(whyLine(), note(a.urgent ? 'on' : 'ok', flash || join(n > 1 ? `${at + 1} of ${n}` : '', a.project, a.kind, a.urgent ? 'urgent' : '', S.demo ? 'demo' : ''))); return out;
   },
   work() {
     const w = busyNow(S), eq = el('div', 'eq'); for (let i = 0; i < 8; i++) eq.append(el('i'));
@@ -68,8 +85,8 @@ const views = {
 function bars() { const on = S && busyNow(S).length > 0; document.querySelectorAll('.eq i').forEach((b, i) => { const h = [30, 50, 40, 60, 30, 50, 20, 40][i]; b.style.height = (on ? Math.max(10, Math.round((h * (calm ? 1 : Math.abs(Math.sin(tick * 0.35 + i * 1.7)))) / 10) * 10) : 10) + 'px'; }); }
 function render() {
   if (!S) return; if (editing && !items(S).some((a) => a.id === editing)) { editing = null; draft = ''; }
-  const n = document.getElementById('note'), sel = n && document.activeElement === n ? [n.selectionStart, n.selectionEnd] : null;
-  const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = document.getElementById('note'); if (sel && m) { m.focus(); m.setSelectionRange(...sel); }
+  const n = document.activeElement, sel = n && ['note', 'why'].includes(n.id) ? [n.id, n.selectionStart, n.selectionEnd] : null;
+  const pre = box.querySelector('pre'), sc = pre ? pre.scrollTop : 0; box.replaceChildren(...views[CARD]().filter(Boolean)); if (sc && box.querySelector('pre')) box.querySelector('pre').scrollTop = sc; bars(); const m = sel && document.getElementById(sel[0]); if (m) { m.focus(); m.setSelectionRange(sel[1], sel[2]); }
   fit();
 }
 const take = (d) => { S = d; const k = JSON.stringify({ ...d, at: 0 }); const w = document.activeElement; if (k !== shown && !(w && w.id === 'which' && items(S).some((x) => x.id === editing))) { shown = k; render(); } }; // an open list stays open
