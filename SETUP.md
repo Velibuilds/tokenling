@@ -6,7 +6,7 @@ About these steps: only the first three are needed. Everything after that is opt
 |---|---|---|
 | [1. Node.js and git](#1-nodejs-and-git) | What Tokening runs on | Yes |
 | [2. Claude](#2-connect-claude) | The AI that does the work | Yes |
-| [3. Tokening](#3-start-tokenling) | The cards | Yes |
+| [3. Tokening](#3-start-tokening) | The cards | Yes |
 | [4. Your projects](#4-add-your-projects) | Something to work on | To build things |
 | [5. Wispr Flow](#5-connect-wispr-flow) | Meetings turn into work | No |
 | [6. Gmail and Google Calendar](#6-connect-gmail-and-google-calendar) | Email drafts and invites | No |
@@ -59,10 +59,10 @@ If something is off, `claude doctor` tells you what.
 1. Get the files. With git:
 
    ```bash
-   git clone https://github.com/Velibuilds/tokenling.git
+   git clone https://github.com/Velibuilds/tokening.git
    ```
 
-   Tokening used to be called Tokenling. The address, and a few folder and setting names, still say so.
+   Tokening used to be called Tokenling. The old address still works, and a few folder and setting names still say so.
 
    Or press **Code**, **Download ZIP** on the GitHub page and unpack it.
 2. Open the folder and double-click **Tokening.cmd** on Windows, or **Tokening.command** on a Mac. The first start builds or downloads what it needs, which takes a few minutes.
@@ -168,6 +168,19 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 - **Messages you send:** say "tell Omar on WhatsApp that the samples are ready". After your yes, WhatsApp opens with the words typed in, and you press Send. You need the WhatsApp app on this computer.
 - **Chats that become work (Windows only):** keep WhatsApp notifications on, then tick a chat under **My setup**, **WhatsApp chats to read**. A chat shows up there after it has sent you a notification. This part is new and hasn't been tried much.
 
+## 11. Social media (Content)
+
+Posts go out through your own [Buffer](https://buffer.com) account, and the numbers of your posts come back the same way. Nobody's account comes with Tokening: you connect yours.
+
+1. Make a Buffer account and connect your pages there, such as Instagram or LinkedIn.
+2. Connect **Buffer** at [claude.ai/customize/connectors](https://claude.ai/customize/connectors), signed in with the same account you use in Claude Code.
+3. In Tokening, open the channel **Content**. Under **Results**, press **Get the newest numbers** to see how your posts did. This only reads, and works without switching anything else on.
+4. To have posts made too, add an account under **Accounts**, pick the matching Buffer account and switch it on. Nothing is posted before you press Approve.
+
+Your accounts, numbers and posts stay in the Everything Claude folder on your computer, never in the code.
+
+This needs the Rust version.
+
 ## Is everything connected?
 
 | Try this | You should see |
@@ -176,6 +189,7 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 | "What projects do you see?" | Your projects. If not, step 4 |
 | Open the menu | **Take work from my meetings** without "not found". If not, step 5 |
 | Menu, My setup, Calendar for invites | Your calendar with a tick. If not, step 6 |
+| Content, Results, **Get the newest numbers** | Your posts with their views. If not, step 11 |
 | Click **Tasks** on the left | The board |
 
 ## What is different on a Mac
@@ -198,4 +212,4 @@ Finished documents are in the `clients` folder and on the board, under **Documen
 | "Claude wasn't found on this computer" | Do step 2 again, then quit and start Tokening |
 | Tokening is hidden | `Ctrl` + `Alt` + `E` on Windows, `Ctrl` + `Option` + `E` on a Mac |
 | Approve says the push failed | Run `git push` in that project yourself once and sign in, then press **Try again** |
-| Still stuck | [Open an issue](https://github.com/Velibuilds/tokenling/issues) and say what you did and what you saw. Leave out names and private details |
+| Still stuck | [Open an issue](https://github.com/Velibuilds/tokening/issues) and say what you did and what you saw. Leave out names and private details |

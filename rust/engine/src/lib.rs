@@ -2,6 +2,10 @@
 pub mod agents;
 pub mod browser;
 pub mod clients;
+pub mod content;
+pub mod draw;
+pub mod film;
+pub mod reels;
 pub mod flow;
 pub mod login;
 pub mod github;

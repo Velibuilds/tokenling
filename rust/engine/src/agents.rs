@@ -6,6 +6,11 @@ use std::{fs, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, proc
 pub const LOOK: [&str; 6] = ["Read", "Glob", "Grep", "Bash(git diff *)", "Bash(git log *)", "Bash(git status *)"];
 pub const CHECK: [&str; 27] = ["Bash(npm ci)", "Bash(npm run build *)", "Bash(npm run build)", "Bash(npm run lint)", "Bash(npm run typecheck)", "Bash(npm test)", "Bash(npm run test)", "Bash(yarn install --frozen-lockfile)", "Bash(yarn build)", "Bash(yarn lint)", "Bash(yarn test)", "Bash(yarn tsc --noEmit)", "Bash(npx tsc --noEmit)", "Bash(flutter analyze)", "Bash(flutter test)", "Bash(pnpm install --frozen-lockfile)", "Bash(pnpm build)", "Bash(pnpm lint)", "Bash(pnpm test)", "Bash(cargo build)", "Bash(cargo build *)", "Bash(cargo check)", "Bash(cargo check *)", "Bash(cargo test)", "Bash(cargo test *)", "Bash(cargo clippy)", "Bash(cargo clippy *)"];
 pub const NEVER: [&str; 13] = ["Bash(git push *)", "Bash(git commit *)", "Bash(git checkout *)", "Bash(git reset *)", "Read(**/.env)", "Read(**/.env.*)", "Read(**/*creds*)", "Read(**/*credential*)", "Read(**/*password*)", "Read(**/*.pem)", "Edit(**/.env*)", "WebFetch", "WebSearch"];
+/// For looking something up: the web, and files in the folder it runs in. It has no other tools at all.
+pub const WEB: [&str; 3] = ["WebSearch", "WebFetch", "Read(./**)"];
+
+/// For looking at pictures the app made itself: only the folder it runs in, and only reading.
+pub const EYES: [&str; 1] = ["Read(./**)"];
 
 /// Installed by npm, a program is a small .cmd file on Windows. The script behind it is started directly, so nothing you type passes through a shell.
 pub fn find(name: &str) -> Option<Vec<String>> { let mut d = vec![home().join(".local/bin")]; d.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())); find_in(name, &d) }
@@ -61,8 +66,8 @@ pub fn think(root: &Path, r: Run, saw: &mut dyn FnMut(&[Value])) -> Res<Answer> 
     let cmd = match a.id {
         "claude" => {
             let own = Some(r.cwd).filter(|_| r.browser).and_then(browser::config); if own.is_some() { prompt += browser::HINT; } let mut l = r.allow.clone(); if own.is_some() { l.push("mcp__browser"); } let tools = own.unwrap_or_else(|| r#"{"mcpServers":{}}"#.into());
-            let (turns, allow, never) = (r.turns.to_string(), l.join(","), NEVER.join(",")); add(&["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", r.mode, "--max-turns", &turns, "--strict-mcp-config", "--mcp-config", &tools]);
-            if r.allow.is_empty() { add(&["--tools", ""]); } else { add(&["--allowedTools", &allow]); } add(&["--disallowedTools", &never]); if !a.model.is_empty() { add(&["--model", &a.model]); }
+            let (turns, allow, never) = (r.turns.to_string(), l.join(","), NEVER.iter().filter(|x| !r.allow.contains(x)).copied().collect::<Vec<_>>().join(",")); add(&["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", r.mode, "--max-turns", &turns, "--strict-mcp-config", "--mcp-config", &tools]);
+            if r.allow.is_empty() { add(&["--tools", ""]); } else { if r.allow.contains(&"WebSearch") { add(&["--tools", "WebSearch,WebFetch,Read"]); } else if r.allow == EYES { add(&["--tools", "Read"]); } add(&["--allowedTools", &allow]); } add(&["--disallowedTools", &never]); if !a.model.is_empty() { add(&["--model", &a.model]); }
             if r.chat.is_some() { add(&["--input-format", "stream-json", "--replay-user-messages", "--include-partial-messages"]); } if !r.resume.is_empty() { add(&["--resume", &r.resume]); } claude_cmd()
         }
         // Codex keeps its own fence: writing only inside this folder, so it can't commit. Your other Codex settings and connected apps stay out.

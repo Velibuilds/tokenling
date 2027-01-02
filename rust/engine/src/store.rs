@@ -36,14 +36,16 @@ pub fn read_all(root: &Path) -> Value {
 /// Held for a moment while a waiting card is answered, closed or rewritten, so these never cross.
 pub fn hold() -> MutexGuard<'static, ()> { static ONE: Mutex<()> = Mutex::new(()); ONE.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Only records the answer. The step that sends, commits or pushes reads it later.
-pub fn answer(root: &Path, id: &str, choice: &str, note: &str) -> Result<(), String> {
+pub fn answer(root: &Path, id: &str, choice: &str, note: &str) -> Result<(), String> { answer_seen(root, id, choice, note, "") }
+/// seen: when the card was written that the person read. An Approve never counts for a card that was rewritten since. Empty: the page doesn’t know.
+pub fn answer_seen(root: &Path, id: &str, choice: &str, note: &str, seen: &str) -> Result<(), String> {
     if !ok_id(id) || !["approve", "change", "no"].contains(&choice) { return Err("Not a valid answer".into()); }
     let note: String = note.trim().chars().take(2000).collect();
     if choice == "change" && note.is_empty() { return Err("Say what to change".into()); }
     let from = root.join("approvals/waiting").join(format!("{id}.json"));
     let to = root.join("approvals/answered").join(format!("{id}.json"));
     let _one = hold(); if !from.exists() { return Err("This was already answered".into()); }
-    let mut v = load(&from).ok_or("That file can’t be read")?;
+    let mut v = load(&from).ok_or("That file can’t be read")?; if choice == "approve" && !seen.is_empty() && text(&v, "updated") != seen { return Err("It changed while you were reading. Look at it again first.".into()); }
     v["answer"] = json!(choice); v["note"] = json!(note); v["answeredAt"] = json!(now());
     fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
     let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&to).map_err(|_| "Already answered")?;

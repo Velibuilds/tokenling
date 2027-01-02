@@ -34,7 +34,7 @@ function whyLine() {
 }
 async function reply(id, choice, note, orca) {
   if (busy) return; whyEnd(); const a = items(S).find((x) => x.id === id), ask = choice === 'no' && !orca && !!window.live.reason && !!a && (a.kind === 'Code' || !!a.idea); if (ask) keepMe(true); busy = true; mine = id; render();
-  let r; try { r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note)); } catch (e) { r = { ok: false, error: e.message }; } busy = false;
+  let r; try { r = await (orca ? window.live.orcaReply(id, note) : window.live.answer(id, choice, note, choice === 'approve' && a ? a.updated : '')); } catch (e) { r = { ok: false, error: e.message }; } busy = false;
   if (ask && r.ok) { whyNo = { id, title: a.title, text: '' }; whyRun(); } else if (ask) keepMe(false);
   if (r.ok) { editing = null; draft = ''; flash = S.demo ? 'Demo answer saved, nothing real happened' : 'Answer saved'; } else { flash = r.error; mine = ''; if (showing && showing !== id) hold(); } // someone else was first
   setTimeout(() => { flash = ''; render(); }, 5000); S = await window.live.get(); render();
@@ -42,13 +42,16 @@ async function reply(id, choice, note, orca) {
 // Agents we started, plus every Claude Code chat that is busy on this computer.
 const busyNow = (s) => [...(s.hearing || []).filter((h) => h.agent).map((h) => ({ title: h.title, step: h.step, project: h.project, updated: new Date().toISOString() })), ...s.tasks.filter((t) => t.stage === 'working' || t.stage === 'qa' || (t.runner && t.stage === 'planned')), ...(s.chats || []).filter((c) => c.state === 'working').map((c) => ({ title: c.title, step: c.step, project: c.project, agent: c.orca ? 'Orca' : 'your chat', model: c.orca ? '' : 'Claude Code', updated: new Date(c.at).toISOString() }))];
 const photos = {}, photo = (id) => { const i = el('img', 'photo'); i.alt = 'How it looks now'; i.onload = () => fit(); if (photos[id]) i.src = photos[id]; else window.live.picture(id).then((d) => { if (typeof d === 'string' && d.startsWith('data:image/')) i.src = photos[id] = d; else i.remove(); }, () => i.remove()); return i; };
+// The pictures of a post, one at a time, with where it goes. What you approve is what you see here.
+const shots = {}, shotAt = {}, shotOf = (a, i) => { const k = [a.id, a.updated, i].join(), p = el('img', 'shot'); p.alt = `Picture ${i + 1} of ${a.pictures.length}`; const put = (d) => { if (d) p.src = d; else p.replaceWith(el('p', '', 'This picture can’t be shown')); fit(); }; p.onload = () => fit(); if (shots[k]) p.src = shots[k]; else window.live.contentPicture(a.id.replace(/^content-/, ''), i + 1).then((d) => put(typeof d === 'string' && d.startsWith('data:image/') ? (shots[k] = d) : ''), () => put('')); return p; };
+const post = (a) => { const n = window.live.contentPicture ? arr(a.pictures).length : 0, i = Math.min(shotAt[a.id] || 0, n - 1), go = (by, name) => { const b = btn(sprite(by > 0 ? 'next' : 'prev', 3, '#f0eee6'), 'sq', () => { shotAt[a.id] = (i + by + n) % n; render(); document.querySelector(`.shots [aria-label="${name}"]`).focus(); }, name); return b; }; if (i >= 0) for (const k of [i + 1]) if (k < n && !shots[[a.id, a.updated, k].join()]) window.live.contentPicture(a.id.replace(/^content-/, ''), k + 1).then((d) => { if (typeof d === 'string' && d.startsWith('data:image/')) shots[[a.id, a.updated, k].join()] = d; }, () => {}); return [a.place ? el('p', 'goes', a.place) : null, n > 0 ? el('div', 'shots', n > 1 ? go(-1, 'Picture before') : null, el('div', 'frame', shotOf(a, i), n > 1 ? el('small', '', `${i + 1} of ${n}`) : null), n > 1 ? go(1, 'Next picture') : null) : null]; };
 const views = {
   yes() {
     const l = items(S), n = l.length, p = place(l, showing, at), a = l[p.at]; if (!a) free(); else if (p.gone && showing !== mine) hold();
     at = p.at; showing = p.id; if (!l.some((x) => x.id === mine)) mine = '';
     if (!a) return [head('calm', el('h1', '', 'All clear,'), el('h1', '', 'nothing to sign')), document.documentElement.classList.contains('web') ? null : el('div', 'row', btn('Open folder', '', () => window.live.openFolder()), btn(S.demo ? 'Leave demo' : 'See demo', 'hot', () => { flash = ''; window.live.demo(!S.demo); })), whyLine(), note('', flash || demoNote() || 'Your yes will be asked for here')];
     const out = [head('letter', el('h1', '', n === 1 ? 'One thing' : (['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || n) + ' things'), el('h1', '', n === 1 ? 'needs your yes' : 'need your yes')),
-      el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null)];
+      el('div', 'field', el('h2', '', a.title), editing === a.id ? null : more === a.id ? el('pre', 'nodrag', moreText) : el('p', '', a.detail || ''), a.picture && more === a.id && editing !== a.id ? photo(a.id) : null), ...post(a)];
     if (editing === a.id) {
       const t = el('textarea', ''); t.id = 'note'; t.dir = 'auto'; t.value = draft; t.placeholder = a.orca || a.ask ? 'Your answer' : 'What should change?'; t.setAttribute('aria-label', t.placeholder); t.oninput = () => { draft = t.value; };
       t.onkeydown = (e) => { if (e.key === 'Escape') { editing = null; render(); } };

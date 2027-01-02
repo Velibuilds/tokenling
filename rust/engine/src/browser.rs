@@ -102,11 +102,18 @@ fn tools() -> Value {
 
 /// Everything this program starts ends with it, also when it is stopped from outside.
 #[cfg(windows)]
-fn together() {
-    use std::ffi::c_void; #[link(name = "kernel32")] unsafe extern "system" { fn CreateJobObjectW(a: *const c_void, n: *const u16) -> *mut c_void; fn SetInformationJobObject(j: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32; fn AssignProcessToJobObject(j: *mut c_void, p: *mut c_void) -> i32; fn GetCurrentProcess() -> *mut c_void; }
+fn together() { unsafe extern "system" { fn GetCurrentProcess() -> *mut std::ffi::c_void; } tied(unsafe { GetCurrentProcess() }); }
+/// The same for one program it started.
+#[cfg(windows)]
+pub(crate) fn tie(kid: &std::process::Child) { use std::os::windows::io::AsRawHandle; tied(kid.as_raw_handle().cast()); }
+#[cfg(unix)]
+pub(crate) fn tie(_: &std::process::Child) {}
+#[cfg(windows)]
+fn tied(who: *mut std::ffi::c_void) {
+    use std::ffi::c_void; #[link(name = "kernel32")] unsafe extern "system" { fn CreateJobObjectW(a: *const c_void, n: *const u16) -> *mut c_void; fn SetInformationJobObject(j: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32; fn AssignProcessToJobObject(j: *mut c_void, p: *mut c_void) -> i32; }
     #[repr(C)] #[derive(Default)] struct Limits { times: [i64; 2], flags: u32, sizes: [usize; 2], active: u32, affinity: usize, class: [u32; 2], io: [u64; 6], memory: [usize; 4] }
     let l = Limits { flags: 0x2000, ..Default::default() }; // end them all when the last handle closes. The handle is ours, and stays open until we are gone
-    unsafe { let j = CreateJobObjectW(std::ptr::null(), std::ptr::null()); if !j.is_null() && SetInformationJobObject(j, 9, (&raw const l).cast(), size_of::<Limits>() as u32) != 0 { AssignProcessToJobObject(j, GetCurrentProcess()); } }
+    unsafe { let j = CreateJobObjectW(std::ptr::null(), std::ptr::null()); if !j.is_null() && SetInformationJobObject(j, 9, (&raw const l).cast(), size_of::<Limits>() as u32) != 0 { AssignProcessToJobObject(j, who); } }
 }
 #[cfg(unix)] static ASKED: AtomicBool = AtomicBool::new(false);
 #[cfg(unix)]

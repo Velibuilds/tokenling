@@ -28,6 +28,9 @@ DO: {"do":"declined","client":"exact client name","number":"the offer they said 
 DO: {"do":"unaccept","client":"exact client name","number":"an offer that was marked as accepted by mistake"}
 DO: {"do":"again","client":"exact client name","project":"","kind":"a document the person said no to and wants after all, such as invoice"}
 DO: {"do":"client","client":"exact client name","contact":"","email":"","address":"","currency":""}
+DO: {"do":"post","about":"what a new post for their own social media is about, complete, in their words","account":"exact account name, only if they said it","lang":"ar|tr|en, only if they said it","kind":"post|carousel|story, only if they said it"}
+DO: {"do":"research","why":"only when they ask to look up new topics for their social media"}
+DO: {"do":"lead","name":"someone who may become a client, or the exact name of a lead to change","about":"what they want","from":"the account they came from, only if they said it","stage":"new|talking|won|lost","note":""}
 DO: {"do":"folder","client":"","project":"","what":"invoices|quotes|proposals|minutes|agreements|receipts, or empty"}
 DO: {"do":"channel","name":"a new channel, only when they ask for one"}
 DO: {"do":"remember","text":"one lasting fact, decision or wish, with the date if it has one"}

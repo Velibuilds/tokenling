@@ -53,19 +53,23 @@ impl Tab {
 static OWN: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
 pub(crate) fn sweep() { for d in OWN.lock().unwrap().iter() { for _ in 0..20 { if !d.exists() || fs::remove_dir_all(d).is_ok() { break; } sleep(Duration::from_millis(100)); } } }
 fn start(job: Option<&Job>) -> Res<(Tab, Open)> {
-    let exe = browser().ok_or("Chrome or Edge is needed to look at pages")?; let own = std::env::temp_dir().join(format!("tokenling-look-{}-{}", std::process::id(), b36(millis()))); fs::create_dir_all(&own).map_err(es)?; let mut c = Command::new(exe); quiet(&mut c); #[cfg(unix)] { use std::os::unix::process::CommandExt; c.process_group(0); }
+    let exe = browser().ok_or("Chrome or Edge is needed to look at pages")?; let own = std::env::temp_dir().join(format!("tokenling-look-{}-{}{}", std::process::id(), b36(millis()), dice(4))); fs::create_dir_all(&own).map_err(es)?; let mut c = Command::new(exe); quiet(&mut c); #[cfg(unix)] { use std::os::unix::process::CommandExt; c.process_group(0); }
     c.arg(format!("--user-data-dir={}", own.display())).args(["--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--mute-audio", "--hide-scrollbars", "--window-size=1280,900", "about:blank"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     OWN.lock().unwrap().push(own.clone()); let open = Open { kid: c.spawn().map_err(es)?, dir: own.clone() }; if let Some(j) = job { j.hold_tree(open.kid.id()); } let from = Instant::now(); let (port, path) = loop { if let Some((p, q)) = fs::read_to_string(own.join("DevToolsActivePort")).ok().and_then(|s| { let (p, q) = s.trim().split_once('\n')?; Some((p.trim().parse::<u16>().ok()?, q.trim().to_string())) }) { break (p, q); } if from.elapsed() > Duration::from_secs(30) { return Err("The browser didn’t start".into()); } sleep(Duration::from_millis(80)); };
     let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}{path}")).map_err(|e| cut(&e.to_string(), 160))?; if let MaybeTlsStream::Plain(s) = ws.get_mut() { let _ = s.set_read_timeout(Some(Duration::from_millis(250))); }
     let mut t = Tab { ws, id: 0, session: String::new(), news: VecDeque::new(), errors: vec![], rules: None, target: String::new(), closed: false }; t.ask("Browser.setDownloadBehavior", json!({ "behavior": "deny" }))?; let id = t.ask("Target.createTarget", json!({ "url": "about:blank" }))?["targetId"].clone(); t.target = id.as_str().unwrap_or("").into(); t.session = text(&t.ask("Target.attachToTarget", json!({ "targetId": id, "flatten": true }))?, "sessionId").into();
     for k in ["Page", "Runtime", "Log"] { t.ask(&format!("{k}.enable"), json!({}))?; } t.ask("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false }))?; Ok((t, open))
 }
+/// For a page of the app's own, such as the cutting table. Nobody else can reach it.
+pub(crate) fn own() -> Res<(Tab, Open)> { start(None) }
 /// One that only loads what the rules allow. A new tab is closed before it loads anything.
 pub(crate) fn guarded(rules: Rules, job: &Job) -> Res<(Tab, Open)> {
     let ports = json!(rules.ports()); let (mut t, open) = start(Some(job))?; t.rules = Some(rules); t.ws_fast(); t.top("Target.setAutoAttach", json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true }))?;
     t.ask("Network.enable", json!({}))?; t.ask("Network.setBypassServiceWorker", json!({ "bypass": true }))?; t.ask("Fetch.enable", json!({ "patterns": [{ "urlPattern": "*" }] }))?;
     t.ask("Page.addScriptToEvaluateOnNewDocument", json!({ "source": GUARD.replace("PORTS", &ports.to_string()) }))?; Ok((t, open))
 }
+/// One for pages this program wrote itself, with no way to the internet.
+pub(crate) fn alone() -> Res<(Tab, Open)> { let (mut t, open) = start(None)?; t.ws_fast(); t.ask("Network.enable", json!({}))?; t.ask("Network.setBlockedURLs", json!({ "urls": ["http://*", "https://*", "ws://*", "wss://*", "ftp://*"] }))?; t.ask("Network.emulateNetworkConditions", json!({ "offline": true, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1 }))?; Ok((t, open)) }
 /// Live connections don't pass the rules, so they are held back in the page itself.
 const GUARD: &str = r"{const W=WebSocket,ok=PORTS;window.WebSocket=new Proxy(W,{construct(t,a){const u=new URL(a[0],location.href);if(!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)||!ok.includes(+u.port))throw new DOMException('Not from this browser','SecurityError');return new t(...a)}});delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection}";
 pub fn view(url: &str, dir: &Path) -> Res<Value> {
